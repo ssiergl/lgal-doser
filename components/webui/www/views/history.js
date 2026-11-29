@@ -36,7 +36,7 @@ add({
     'hc.delay_timeout': 'lock time too long', 'hc.pump_disabled': 'pump off', 'hc.pump_manual_only': 'manual only',
     'hc.driver_unavailable': 'driver not reachable', 'hc.time_invalid': 'no valid time', 'hc.dose_too_small': 'dose too small',
     'hc.dose_too_large': 'dose too large', 'hc.pump_busy': 'pump busy', 'hc.collision_lock': 'lock time',
-    'hc.container_low': 'container almost empty', 'hc.tube_worn': 'replace the tube',
+    'hc.container_low': 'container almost empty', 'hc.container_empty': 'container empty', 'hc.tube_worn': 'replace the tube',
     'hc.rtc_fault': 'clock module does not answer', 'hc.supply_missing': 'no 24 V supply', 'hc.supply_low': '24 V supply too low',
     'hc.set': 'changed', 'hc.refilled': 'refilled', 'hc.other': 'other',
     'hk.boost': 'Boost', 'hk.mode': 'Mode', 'hk.schedule': 'Schedule', 'hk.settings': 'Settings', 'hk.locks': 'Lock rules',

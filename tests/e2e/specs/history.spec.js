@@ -181,6 +181,8 @@ test('events: the text of every kind', async ({ page }) => {
     [ev('locks', 0, 'manual', 'set', { rules: 2 }), 'Lock rules · manual', '2 rules', 'changed', 'mut'],
     [ev('settings', 0, 'api', 'key_added'), 'Settings · API', '', 'API key added', 'mut'],
     [ev('alarm', 0, '', 'supply_low'), 'Alarm', '', '24 V supply too low', 'err'],
+    [ev('alarm', 2, '', 'container_low'), 'Alarm', '', 'container almost empty', 'warn'],
+    [ev('alarm', 2, '', 'container_empty'), 'Alarm', '', 'container empty', 'err'],
     [ev('alarm_end', 2, '', 'container_low'), 'Alarm over', '', 'container almost empty', 'ok'],
     [ev('system', 0, '', 'boot', { reason: 'crash' }), 'System', 'after a crash', 'started', 'warn'],
     [ev('system', 0, '', 'boot', { reason: 'power_on' }), 'System', 'power on', 'started', 'mut'],

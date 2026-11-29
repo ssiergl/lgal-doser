@@ -213,13 +213,15 @@ static void test_states() {
 
     DeviceState ds;
     ds.critical = true;
-    ds.conditions = uint16_t((1u << alarms::kRtcBit) | alarms::cond_bit(0, alarms::Cond::ContainerLow) |
-                             alarms::cond_bit(4, alarms::Cond::TubeWorn));
+    ds.conditions = (uint32_t(1u) << alarms::kRtcBit) | alarms::cond_bit(0, alarms::Cond::ContainerLow) |
+                    alarms::cond_bit(4, alarms::Cond::TubeWorn) | alarms::cond_bit(4, alarms::Cond::ContainerLow) |
+                    alarms::cond_bit(4, alarms::Cond::ContainerEmpty);
     lgal::Json j3;
     write_device_state(j3, ds);
     CHECK(std::string(j3.c_str()) ==
-          R"({"critical":true,"warning":false,"conditions":["rtc_fault","pump1_container_low","pump5_tube_worn"]})");
-    ds.conditions = uint16_t((1u << alarms::kSupplyMissingBit) | (1u << alarms::kSupplyLowBit));
+          R"({"critical":true,"warning":false,"conditions":["rtc_fault","pump1_container_low","pump5_container_low",)"
+          R"("pump5_tube_worn","pump5_container_empty"]})");
+    ds.conditions = (uint32_t(1u) << alarms::kSupplyMissingBit) | (uint32_t(1u) << alarms::kSupplyLowBit);
     lgal::Json j3b;
     write_device_state(j3b, ds);
     CHECK(std::string(j3b.c_str()) ==

@@ -104,6 +104,7 @@ doser::alarms::Input alarm_input(const lgal::timesync::Status& ts) {
         a.limit_hit_today = today >= 0 && s.last_skip_reason && std::strcmp(s.last_skip_reason, "daily_limit") == 0 &&
                             doser::sched::day_of(doser::scheduler::to_local(s.last_skip_at)) == today;
         a.tracked = d.settings.capacity_ul > 0;
+        a.empty = d.state.remaining_ul <= 0;
         a.low_days = doser::dose::low_days(d.settings, eng);
         a.remaining_days = s.remaining_days;
         if (eng.tube_life_h) a.tube_percent = static_cast<float>(d.state.tube_ms) / 36000.0f / eng.tube_life_h;
@@ -114,24 +115,24 @@ doser::alarms::Input alarm_input(const lgal::timesync::Status& ts) {
 // History entries when an alarm condition starts or ends. Conditions already
 // present at boot were logged before the restart; without a valid clock
 // record() drops.
-void log_alarm_changes(uint16_t now) {
+void log_alarm_changes(uint32_t now) {
     using doser::alarms::Cond;
     namespace history = doser::history;
     static bool first = true;
-    static uint16_t prev = 0;
+    static uint32_t prev = 0;
     if (first) {
         first = false;
         prev = now;
         return;
     }
-    const uint16_t started = now & ~prev, ended = prev & ~now;
+    const uint32_t started = now & ~prev, ended = prev & ~now;
     prev = now;
     for (const auto& [bits, kind] : {std::pair{started, history::Kind::Alarm}, std::pair{ended, history::Kind::AlarmEnd}}) {
         if (!bits) continue;
-        if (bits & (1u << doser::alarms::kRtcBit)) history::note(kind, -1, history::Source::None, "rtc_fault");
-        if (bits & (1u << doser::alarms::kSupplyMissingBit))
+        if (bits & (uint32_t(1u) << doser::alarms::kRtcBit)) history::note(kind, -1, history::Source::None, "rtc_fault");
+        if (bits & (uint32_t(1u) << doser::alarms::kSupplyMissingBit))
             history::note(kind, -1, history::Source::None, "supply_missing");
-        if (bits & (1u << doser::alarms::kSupplyLowBit)) history::note(kind, -1, history::Source::None, "supply_low");
+        if (bits & (uint32_t(1u) << doser::alarms::kSupplyLowBit)) history::note(kind, -1, history::Source::None, "supply_low");
         for (int i = 0; i < doser::kMaxPumps; ++i)
             for (int c = 0; c < doser::alarms::kConds; ++c)
                 if (bits & doser::alarms::cond_bit(i, static_cast<Cond>(c)))
@@ -245,7 +246,7 @@ void update_status_led() {
     if (tick++ % 4 == 0) {
         const auto in = alarm_input(ts);
         al = doser::alarms::evaluate(in);
-        const uint16_t conditions = doser::alarms::conditions(in);
+        const uint32_t conditions = doser::alarms::conditions(in);
         log_alarm_changes(conditions);
         log_boot(ts);
         doser::mqtt_ha::set_alarms(al.critical, al.warning, conditions);

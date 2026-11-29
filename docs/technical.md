@@ -887,7 +887,7 @@ the history too; the engineering menu deletes it on its own and starts the amoun
 | `container` | container set or refilled (`remaining_ml`, `capacity_ml`) |
 | `calibration` | applied calibration (`ul_per_rev`, `measured_ml`, `target_ml`) |
 | `tube` | tube counter set (`hours`) |
-| `alarm` | start of an alarm: `container_low`, `tube_worn`, `rtc_fault`, `supply_missing`, `supply_low` (pump 0 = device); driver faults and daily limit are already in as result or skipped dose |
+| `alarm` | start of an alarm: `container_low`, `container_empty` (at 0 ml together with `container_low`, both end on refill), `tube_worn`, `rtc_fault`, `supply_missing`, `supply_low` (pump 0 = device); driver faults and daily limit are already in as result or skipped dose |
 | `alarm_end` | end of an alarm, same codes |
 | `boost` | `started` (`total_ml`, `days` or `doses`), `cancelled` (by hand, `done_ml` so far), `finished` (by itself: all doses given or period over, `done_ml`) |
 | `mode` | mode changed (`mode`: `auto`, `manual_only`, `disabled`) |
@@ -931,7 +931,7 @@ the broker. Client ID and Home Assistant IDs depend on the MAC and never change:
 | Topic | Content |
 |---|---|
 | `<base>/status` | `online` / `offline` (last will) |
-| `<base>/state` | `{"critical","warning","conditions":["pump1_container_low","rtc_fault","supply_missing",…]}`, on board v1.1 also `"supply_v"` (24 V supply in V, sent again from a change of 0.2 V) |
+| `<base>/state` | `{"critical","warning","conditions":["pump1_container_low","pump1_container_empty","rtc_fault","supply_missing",…]}` (an empty container sets both `container_low` and `container_empty`, and `critical`), on board v1.1 also `"supply_v"` (24 V supply in V, sent again from a change of 0.2 V) |
 | `<base>/pump/<n>/state` | `{"activity","total_ml","planned_ml","remaining_ml","days","next","schedule","amount_ml","tube_h","last"}` – on change, otherwise every 5 min |
 | `<base>/event` | every history event on its own (QoS 1), fields as `GET /api/v1/history` plus `"replay"`; see below |
 | `<base>/pump/<n>/dose/set` | `PRESS` = configured amount, or amount in ml (`2.5`) – only with control |
@@ -1027,7 +1027,7 @@ LED states, highest priority first:
 
 | Colour | Meaning |
 |---|---|
-| red, fast blinking | alarm: a scheduled dose skipped today because of the daily limit, last run with driver fault, clock module not answering, no 24 V supply (board v1.1) |
+| red, fast blinking | alarm: container empty (tracked, 0 ml left), a scheduled dose skipped today because of the daily limit, last run with driver fault, clock module not answering, no 24 V supply (board v1.1) |
 | white, fast blinking | firmware update running |
 | magenta pulsing | calibration or priming |
 | blue pulsing | pump running |

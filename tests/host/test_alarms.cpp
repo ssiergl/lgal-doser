@@ -34,21 +34,24 @@ static void test_supply() {
     in.supply_missing = true;
     auto o = alarms::evaluate(in);
     CHECK(o.critical && !o.warning);
-    CHECK(alarms::conditions(in) == (1u << alarms::kSupplyMissingBit));
+    CHECK(alarms::conditions(in) == (uint32_t(1u) << alarms::kSupplyMissingBit));
     in = {};
     in.supply_low = true;
     o = alarms::evaluate(in);
     CHECK(!o.critical && o.warning);
-    CHECK(alarms::conditions(in) == (1u << alarms::kSupplyLowBit));
+    CHECK(alarms::conditions(in) == (uint32_t(1u) << alarms::kSupplyLowBit));
     // device bits stay clear of the pump bits
     in = {};
     for (auto& p : in.pumps) {
         p.tracked = true;
         p.remaining_days = 0.0f;
+        p.empty = true;
         p.tube_percent = 100.0f;
     }
-    const uint16_t pumps = alarms::conditions(in);
-    CHECK(!(pumps & (1u << alarms::kSupplyMissingBit | 1u << alarms::kSupplyLowBit | 1u << alarms::kRtcBit)));
+    const uint32_t pumps = alarms::conditions(in);
+    CHECK(!(pumps & (uint32_t(1u) << alarms::kSupplyMissingBit | uint32_t(1u) << alarms::kSupplyLowBit |
+                     uint32_t(1u) << alarms::kRtcBit)));
+    CHECK(pumps & alarms::cond_bit(4, alarms::Cond::ContainerEmpty));  // highest pump bit is set
 }
 
 static void test_alarms() {
@@ -86,6 +89,24 @@ static void test_alarms() {
     p = {};  // not tracked: no warning
     p.remaining_days = 0.5f;
     CHECK(!eval_one(p).warning);
+
+    // empty container: critical, and almost empty as well; only when tracked
+    p = {};
+    p.tracked = true;
+    p.empty = true;
+    p.remaining_days = 0.0f;
+    o = eval_one(p);
+    CHECK(o.critical && o.warning);
+    p.remaining_days = -1.0f;  // no schedule: still both
+    o = eval_one(p);
+    CHECK(o.critical && o.warning);
+    p.low_days = 0.0f;  // "almost empty" off: empty stays an alarm
+    o = eval_one(p);
+    CHECK(o.critical && !o.warning);
+    p = {};
+    p.empty = true;  // not tracked: nothing
+    o = eval_one(p);
+    CHECK(!o.critical && !o.warning);
 
     // tube lifetime, no valid time
     p = {};
@@ -163,13 +184,25 @@ static void test_conditions() {
     in.pumps[2].remaining_days = 2.0f;
     in.pumps[4].tube_percent = 120.0f;
     in.pumps[3].fault = true;  // logged as dose result, no condition
-    const uint16_t m = alarms::conditions(in);
-    CHECK(m == (uint16_t(1u << alarms::kRtcBit) | alarms::cond_bit(0, alarms::Cond::ContainerLow) |
+    const uint32_t m = alarms::conditions(in);
+    CHECK(m == ((uint32_t(1u) << alarms::kRtcBit) | alarms::cond_bit(0, alarms::Cond::ContainerLow) |
                 alarms::cond_bit(2, alarms::Cond::ContainerLow) | alarms::cond_bit(4, alarms::Cond::TubeWorn)));
-    CHECK(alarms::cond_bit(4, alarms::Cond::TubeWorn) < (1u << alarms::kRtcBit));
+    CHECK(alarms::cond_bit(4, alarms::Cond::ContainerEmpty) < (uint32_t(1u) << alarms::kSupplyLowBit));
     in.pumps[0].active = false;
     CHECK(!(alarms::conditions(in) & alarms::cond_bit(0, alarms::Cond::ContainerLow)));
     CHECK(std::string(alarms::cond_code(alarms::Cond::ContainerLow)) == "container_low");
+
+    // empty: both conditions at once, they end together on refill
+    in = {};
+    in.pumps[1].tracked = true;
+    in.pumps[1].empty = true;
+    in.pumps[1].remaining_days = 0.0f;
+    CHECK(alarms::conditions(in) ==
+          (alarms::cond_bit(1, alarms::Cond::ContainerLow) | alarms::cond_bit(1, alarms::Cond::ContainerEmpty)));
+    in.pumps[1].empty = false;
+    in.pumps[1].remaining_days = 30.0f;
+    CHECK(alarms::conditions(in) == 0);
+    CHECK(std::string(alarms::cond_code(alarms::Cond::ContainerEmpty)) == "container_empty");
 }
 
 int main() {

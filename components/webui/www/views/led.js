@@ -12,7 +12,7 @@ import { SaveBar, Seg, useMsg } from '../lib/ui.js';
 add({
   en: {
     'led.title': 'Status LED', 'led.now': 'Now', 'led.legend': 'What the colours mean',
-    'led.s.critical': 'Red, fast blinking – alarm: daily limit reached, driver or clock module fault',
+    'led.s.critical': 'Red, fast blinking – alarm: container empty, daily limit reached, driver or clock module fault',
     'led.s.ota': 'White, fast blinking – firmware update running, pumps locked',
     'led.s.service': 'Magenta pulsing – calibration or filling the tube',
     'led.s.dosing': 'Blue pulsing – a pump is dosing',

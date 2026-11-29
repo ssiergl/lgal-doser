@@ -274,6 +274,7 @@ itself and can be ended earlier. It needs a schedule and mode "automatic".
 | Message | Meaning, what to do |
 |---|---|
 | Container almost empty | the stock lasts only a few more days → refill |
+| Container empty | the tracked content is 0 ml (red LED); the pump keeps dosing to its schedule, the content is calculated, not measured → refill and press "Refilled" |
 | Daily limit reached | a dose was skipped → check schedule and limit |
 | Driver fault in the last run | check motor or cable; if it happens again: set the pump to "off" |
 | Calibration missing / too old | calibrate the pump |
@@ -358,7 +359,7 @@ The LED always shows the most important state:
 
 | LED | Meaning |
 |---|---|
-| red, fast blinking | alarm (daily limit, driver fault, clock module, no 24 V supply) |
+| red, fast blinking | alarm (container empty, daily limit, driver fault, clock module, no 24 V supply) |
 | white, fast blinking | firmware update running |
 | magenta pulsing | calibrating or filling the tube |
 | blue pulsing | a pump is running |

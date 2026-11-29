@@ -369,7 +369,7 @@ void init() {
 
 void update_changed() { wake(false, true); }
 
-void set_alarms(bool critical, bool warning, uint16_t conditions) {
+void set_alarms(bool critical, bool warning, uint32_t conditions) {
     portENTER_CRITICAL(&s_mux);
     const bool changed =
         s_alarms.critical != critical || s_alarms.warning != warning || s_alarms.conditions != conditions;

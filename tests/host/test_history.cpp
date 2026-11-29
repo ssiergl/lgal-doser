@@ -81,6 +81,8 @@ static void test_codec() {
     CHECK(!decode(zero, &d));  // padding from a torn write
 
     CHECK(std::strcmp(code_str(code_of("container_low")), "container_low") == 0);
+    CHECK(std::strcmp(code_str(code_of("container_empty")), "container_empty") == 0);
+    CHECK(code_of("container_empty") == code_of("container_low") + 1);
     CHECK(code_of("nonsense") == 0 && std::strcmp(code_str(0), "other") == 0);
     CHECK(std::strcmp(code_str(250), "other") == 0);
     Kind k;

@@ -69,7 +69,7 @@ void write_pump_state(lgal::Json& j, const PumpState& s);
 struct DeviceState {
     bool critical = false;
     bool warning = false;
-    uint16_t conditions = 0;  // alarms::conditions() bits
+    uint32_t conditions = 0;  // alarms::conditions() bits
     float supply_v = -1.0f;   // 24 V supply in V, < 0 = no sense input (key left out)
 };
 void write_device_state(lgal::Json& j, const DeviceState& s);

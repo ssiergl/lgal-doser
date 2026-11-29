@@ -9,6 +9,20 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ## Unreleased – 0.1.1
 
+### Breaking
+
+- History: the new alarm code `container_empty` sits next to `container_low` in the code table,
+  so the codes after it moved by one. Entries recorded before 0.1.1 show wrong texts for
+  alarms, refills, boosts, system events and settings changes. **To do after the update:**
+  delete the history once (Engineering → "Delete history", or `DELETE /api/v1/history`).
+
+### Added
+
+- Alarm "container empty" (`container_empty`) when a tracked container is at 0 ml: red LED,
+  history entry, MQTT/Home Assistant (`critical` with `pumpN_container_empty`). It holds
+  together with "almost empty", and both end when the container is refilled; the web UI shows
+  only the more urgent of the two. The pump keeps dosing, as the content is calculated.
+
 ### Changed
 
 - Web UI: the warning and error outline of the container graphic runs around the cap as well,
