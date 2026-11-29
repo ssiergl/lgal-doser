@@ -105,7 +105,7 @@ void write_pump(Writer& w, const DeviceInfo& d, const Names& n, int p) {
         w.name(label, n.remaining);
         j.kv("state_topic", state).kv("value_template", "{{ value_json.remaining_ml }}");
         j.kv("unit_of_measurement", "mL").kv("device_class", "volume_storage").kv("state_class", "measurement");
-        j.kv("suggested_display_precision", 0).end();
+        j.kv("suggested_display_precision", 2).end();
     }
     if (w.open(key + "days", "sensor", on)) {
         w.name(label, n.days);
@@ -211,7 +211,7 @@ void fmt_iso_utc(int64_t utc, char (&out)[26]) {
 void write_pump_state(lgal::Json& j, const PumpState& s) {
     j.obj().kv("activity", s.activity).kv("total_ml", ml(static_cast<int64_t>(s.total_ul)), 3);
     j.kv("planned_ml", ml(s.planned_ul), 3);
-    if (s.tracked) j.kv("remaining_ml", ml(s.remaining_ul), 1);
+    if (s.tracked) j.kv("remaining_ml", ml(s.remaining_ul), 2);
     else j.null("remaining_ml");
     if (s.days >= 0) j.kv("days", static_cast<double>(s.days), 1);
     else j.null("days");

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, liveCall, liveOpen, qs } from '../lib/api.js';
 import { html } from '../lib/html.js';
-import { add, getLang, num, t } from '../lib/i18n.js';
+import { add, decimalSep, getLang, num, t } from '../lib/i18n.js';
 import { hm, usePrefs } from '../lib/prefs.js';
 import { Container, Ic, PumpStats, PumpTabs, alerts, fittedOf, pumpColor, pumpName, status, whenLocal } from '../lib/pumps.js';
 import { reloadPumps, reloadSched, useStore } from '../lib/store.js';
@@ -84,6 +84,8 @@ add({
 
 const refresh = () => { reloadPumps(); reloadSched(); };
 const dec = v => String(v).replace(',', '.');
+// Container amount for an input field: always 2 decimals, no thousands separator
+const mlText = v => Number(v).toFixed(2).replace('.', decimalSep());
 
 // ---------------------------------------------------------------------------
 
@@ -107,8 +109,8 @@ function ContainerCard({ p, sp, nowLocal }) {
   const [rem, setRem] = useState('');
   const msg = useMsg();
   const open = () => {
-    setCap(c.tracked ? String(Math.round(c.capacity_ml)) : '');
-    setRem(c.tracked ? String(Math.round(c.remaining_ml)) : '');
+    setCap(c.tracked ? mlText(c.capacity_ml) : '');
+    setRem(c.tracked ? mlText(c.remaining_ml) : '');
     msg.clear();
     setEdit(true);
   };
@@ -129,8 +131,8 @@ function ContainerCard({ p, sp, nowLocal }) {
         <div class="hero-info">
           <h2>${t('ct.title')}</h2>
           <div class="hero-amt">${c.tracked ? html`
-            <div class="big num">${num(c.remaining_ml, 0)} ml</div>
-            <div class="mut">${t('ct.of', { cap: num(c.capacity_ml, 0) })}</div>`
+            <div class="big num">${num(c.remaining_ml, 2)} ml</div>
+            <div class="mut">${t('ct.of', { cap: num(c.capacity_ml, 2) })}</div>`
           : html`<div class="mut">${t('ct.off')}</div><p class="mut small">${t('ct.off.hint')}</p>`}</div>
           <div class="pc-stats hero-stats"><${PumpStats} p=${p} sp=${sp} nowLocal=${nowLocal} boostNote/></div>
         </div>

@@ -13,6 +13,13 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 - Web UI: the warning and error outline of the container graphic runs around the cap as well,
   not only around the body (overview and pump page).
+- Container amounts with 2 decimals everywhere: overview, pump page, history and the edit
+  form, which used to round to whole ml (0.5 ml left showed as 1 ml, and saving the form
+  unchanged wrote 1 ml back). The Home Assistant sensor reports 2 decimals as well.
+- Range in whole days, rounded down: less than a day shows "0 days" instead of "< 1 day",
+  and an empty container shows "Empty".
+- The container graphic shows no waves at "0%" (a few drops left showed wave crests above the
+  bottom).
 
 ### Fixed
 

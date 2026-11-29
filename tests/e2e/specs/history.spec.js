@@ -97,7 +97,7 @@ test('events (pro view): paging, filters, empty period', async ({ page }) => {
   await expect(c.getByText('No events in this period.')).toBeVisible();
   await c.getByRole('radio', { name: '30 days' }).click();
   await expect(rows).toHaveCount(1);
-  await expect(rows.locator('.hi-d')).toHaveText(/^2,?000 of 2,?000 ml$/);
+  await expect(rows.locator('.hi-d')).toHaveText(/^2,?000\.00 of 2,?000\.00 ml$/);
   await expect(rows.locator('.hi-c')).toHaveText('refilled');
 
   // device events: restart, update with versions
@@ -169,7 +169,7 @@ test('events: the text of every kind', async ({ page }) => {
     [ev('calib_run', 1, 'manual', 'success', { target_ml: 10, done_ml: 10 }), 'Calibration run · manual', '10.00 ml', 'done', 'mut'],
     [ev('skip', 1, 'schedule', 'missed', { count: 3 }), 'Skipped', '3 doses', 'missed (device off)', 'warn'],
     [ev('skip', 2, 'schedule', 'daily_limit', { target_ml: 2, count: 1 }), 'Skipped', '2.00 ml', 'daily limit reached', 'warn'],
-    [ev('container', 2, 'manual', 'set', { remaining_ml: 1500, capacity_ml: 2000 }), 'Container · manual', /^1,?500 of 2,?000 ml$/, 'changed', 'mut'],
+    [ev('container', 2, 'manual', 'set', { remaining_ml: 1500, capacity_ml: 2000 }), 'Container · manual', /^1,?500\.00 of 2,?000\.00 ml$/, 'changed', 'mut'],
     [ev('calibration', 1, 'manual', 'set', { ul_per_rev: 245, measured_ml: 9.87, target_ml: 10 }), 'Calibration · manual', '0.245 ml/rev. · measured 9.87 of 10.00 ml', 'changed', 'mut'],
     [ev('tube', 3, 'manual', 'set', { hours: 12 }), 'Tube · manual', '12 h', 'changed', 'mut'],
     [ev('boost', 1, 'manual', 'started', { total_ml: 6, days: 3 }), 'Boost · manual', '6.00 ml over 3 days', 'started', 'mut'],

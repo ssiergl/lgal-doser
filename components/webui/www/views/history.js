@@ -253,7 +253,7 @@ function detail(e, nameOf) {
       return e.lock_overridden ? amount + ' · ' + t('hd.over', { p: nameOf(e.lock_overridden) }) : amount;
     }
     case 'skip': return e.count > 1 ? t('hd.slots', { n: e.count }) : e.target_ml ? t('hd.done', { d: num(e.target_ml, 2) }) : '';
-    case 'container': return t('hd.ct', { r: num(e.remaining_ml, 0), c: num(e.capacity_ml, 0) });
+    case 'container': return t('hd.ct', { r: num(e.remaining_ml, 2), c: num(e.capacity_ml, 2) });
     case 'calibration': return t('hd.cal', { v: num(e.ul_per_rev / 1000, 3), m: num(e.measured_ml, 2), t: num(e.target_ml, 2) });
     case 'tube': return t('hd.tube', { h: e.hours });
     case 'boost': {

@@ -11,14 +11,14 @@ add({
     'pump': 'Pump {n}',
     'st.idle': 'Ready', 'st.dosing': 'Dosing', 'st.priming': 'Priming', 'st.calibrating': 'Calibrating',
     'st.disabled': 'Off', 'st.manual_only': 'Manual only',
-    'al.low': 'Container almost empty', 'al.days': 'Lasts {d} more days',
+    'al.low': 'Container almost empty', 'al.empty': 'Container empty', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day',
     'al.uncal': 'Not calibrated', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New tube – calibrate again', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the tube',
     'al.fault': 'Last run stopped: driver fault',
     'al.delayed': 'Dose waiting (lock time)', 'al.skipped': '{n} doses skipped today', 'al.calib': 'Enter the measured amount',
     'day.tomorrow': 'tomorrow',
     'ct.untracked': 'not tracked',
     'ov.today': 'Today', 'ov.range': 'Lasts', 'ov.next': 'Next', 'ov.none': '–',
-    'ov.days': '{d} days', 'ov.day1': '< 1 day', 'ov.next.boost': 'incl. {ml} ml boost', 'ov.boost.note': 'incl. boost (+{ml} ml per dose)',
+    'ov.days': '{d} days', 'ov.day1': '1 day', 'ov.empty': 'Empty', 'ov.next.boost': 'incl. {ml} ml boost', 'ov.boost.note': 'incl. boost (+{ml} ml per dose)',
   },
 });
 
@@ -35,6 +35,10 @@ export function status(p) {
 
 // Days the container lasts with the schedule (null = unknown)
 export const daysLeft = sp => (sp && sp.remaining_days !== null && sp.remaining_days !== undefined ? sp.remaining_days : null);
+
+// The range as text: whole days, rounded down (less than a day is "0 days"), "Empty" at 0 ml
+const isEmpty = c => c.tracked && c.remaining_ml <= 0;
+const daysText = d => Math.floor(d) === 1 ? t('ov.day1') : t('ov.days', { d: num(Math.floor(d), 0) });
 
 // Colour class of a supply in days against the container thresholds in
 // effect (device values, 0 = off; defaults for older firmware)
@@ -57,8 +61,10 @@ export function alerts(p, sp) {
   if (p.last && p.last.result === 'fault') out.push({ cls: 'err', text: t('al.fault') });
   if (p.calibration.pending) out.push({ cls: 'warn', text: t('al.calib') });
   const dc = c.tracked ? daysCls(d, c) : '';
-  if (dc === 'err') out.push({ cls: 'err', text: t('al.low') });
-  else if (dc === 'warn') out.push({ cls: 'warn', text: t('al.days', { d: num(d, 0) }) });
+  // an empty container is an alarm even without a schedule (no range then)
+  if (isEmpty(c)) out.push({ cls: 'err', text: t('al.empty') });
+  else if (dc === 'err') out.push({ cls: 'err', text: t('al.low') });
+  else if (dc === 'warn') out.push({ cls: 'warn', text: Math.floor(d) === 1 ? t('al.day1') : t('al.days', { d: num(Math.floor(d), 0) }) });
   if (sp && sp.delayed) out.push({ cls: 'warn', text: t('al.delayed') });
   if (p.daily.limit_ml && p.daily.used_ml >= p.daily.limit_ml) out.push({ cls: 'warn', text: t('al.limit') });
   if (sp && sp.skipped) out.push({ cls: 'warn', text: t('al.skipped', { n: sp.skipped }) });
@@ -112,7 +118,9 @@ const wavePath = (y, bottom) => `M-70 ${y} q15 -5 30 0 t30 0 t30 0 t30 0 t30 0 t
 const outlinePath = 'M47 3H73A3 3 0 0 1 76 6V15H71V24H90A16 16 0 0 1 106 40V138A16 16 0 0 1 90 154'
   + 'H30A16 16 0 0 1 14 138V40A16 16 0 0 1 30 24H49V15H44V6A3 3 0 0 1 47 3Z';
 
-// sp: schedule status of the pump (range in days for the outline colour)
+// sp: schedule status of the pump (range in days for the outline colour).
+// The waves follow the shown percentage: none at "0%" (a few drops left would
+// otherwise show wave crests above the bottom) and none at "100%".
 export function Container({ p, sp, size = 'm', style }) {
   const c = p.container;
   const id = 'ct' + (++clipSeq);
@@ -129,7 +137,7 @@ export function Container({ p, sp, size = 'm', style }) {
     <rect x="14" y="24" width="92" height="130" rx="16" class="body"/>
     ${c.tracked && html`<g clip-path=${`url(#${id})`}>
       <rect x="0" y=${y} width="120" height=${bottom - y + 2} fill=${color} opacity=".38"/>
-      ${pct > 0 && pct < 100 && ['wave back', 'wave'].map(cls => html`<path class=${cls + (p.activity !== 'idle' ? ' run' : '')}
+      ${Math.round(pct) > 0 && Math.round(pct) < 100 && ['wave back', 'wave'].map(cls => html`<path class=${cls + (p.activity !== 'idle' ? ' run' : '')}
         d=${wavePath(y, bottom)} fill=${color} opacity=${cls === 'wave' ? '.55' : '.3'}/>`)}
     </g>`}
     ${[0.25, 0.5, 0.75].map(f => html`<line x1="94" x2="104" y1=${bottom - h * f} y2=${bottom - h * f} class="tick"/>`)}
@@ -154,8 +162,9 @@ export function PumpStats({ p, sp, nowLocal, boostNote }) {
           title=${bt > 0 ? t('ov.next.boost', { ml: num(bt, 2) }) : null}> / ${num(plan, 2)}</span> ml</b></div>
       <div class="bar"><i style=${{ width: pct + '%', background: pumpColor(p.pump) }}></i></div>
     </div>
-    <div class="kv"><span class="mut">${t('ov.range')}</span><b class="num">${d === null ? none
-      : html`<span class=${daysCls(d, p.container)}>${d < 1 ? t('ov.day1') : t('ov.days', { d: num(d, 0) })}</span>`}</b></div>
+    <div class="kv"><span class="mut">${t('ov.range')}</span><b class="num">${isEmpty(p.container)
+      ? html`<span class="err">${t('ov.empty')}</span>` : d === null ? none
+      : html`<span class=${daysCls(d, p.container)}>${daysText(d)}</span>`}</b></div>
     <div class="kv"><span class="mut">${t('ov.next')}</span>
       <b class="num">${nx ? html`${whenLocal(nx.local, nowLocal)} <span class="mut">·</span> <span class=${nx.boost_ml ? 'acc' : null}
         title=${nx.boost_ml ? t('ov.next.boost', { ml: num(nx.boost_ml, 2) }) : null}>${num(nx.ml, 2)} ml</span>` : none}</b></div>

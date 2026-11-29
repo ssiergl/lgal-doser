@@ -202,7 +202,7 @@ static void test_states() {
     lgal::Json j;
     write_pump_state(j, s);
     CHECK(std::string(j.c_str()) ==
-          R"({"activity":"dosing","total_ml":123.456,"planned_ml":5.000,"remaining_ml":480.3,"days":12.3,)"
+          R"({"activity":"dosing","total_ml":123.456,"planned_ml":5.000,"remaining_ml":480.26,"days":12.3,)"
           R"("next":"2026-11-07T07:00:00+00:00","schedule":"ON","amount_ml":2.500,"tube_h":12.3,"last":"success"})");
     PumpState e;
     lgal::Json j2;

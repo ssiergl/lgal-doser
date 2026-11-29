@@ -156,7 +156,7 @@ void write_pump(Json& j, int i) {
         .end();
 
     const int32_t rem = st.remaining_ul > 0 ? st.remaining_ul : 0;
-    j.obj("container").kv("tracked", set.capacity_ul > 0).kv("capacity_ml", ml(set.capacity_ul), 1).kv("remaining_ml", ml(rem), 2);
+    j.obj("container").kv("tracked", set.capacity_ul > 0).kv("capacity_ml", ml(set.capacity_ul), 2).kv("remaining_ml", ml(rem), 2);
     if (set.capacity_ul) j.kv("percent", 100.0 * rem / set.capacity_ul, 1);
     // thresholds in effect; own_* = 0: engineering default
     j.kv("warn_days", dose::warn_days(set, eng)).kv("low_days", dose::low_days(set, eng));

@@ -330,6 +330,7 @@ pre.log { margin: 12px 0 0; max-height: 360px; overflow: auto; padding: 10px; bo
 .eng-table th, .eng-table td { padding: 6px 8px 6px 0; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
 .eng-table th { color: var(--mut); font-weight: 600; font-size: 13px; }
 .eng-table .amount input { width: 6ch; }
+.hero form .amount input { width: 10ch; }  /* container amounts with 2 decimals, e.g. 10000,00 */
 .danger-zone { border-color: color-mix(in srgb, var(--err) 45%, var(--line)); }
 .danger-zone h2 { color: var(--err); }
 /* Locked: the card floats in the middle of the background logo (the same box between the top

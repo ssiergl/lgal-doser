@@ -56,7 +56,7 @@ function PumpCard({ p, sp, nowLocal }) {
       <${Container} p=${p} sp=${sp}/>
       <div class="pc-stats">
         <${PumpStats} p=${p} sp=${sp} nowLocal=${nowLocal}/>
-        ${p.container.tracked && html`<div class="mut small num">${t('dash.left', { ml: num(p.container.remaining_ml, 0) })}</div>`}
+        ${p.container.tracked && html`<div class="mut small num">${t('dash.left', { ml: num(p.container.remaining_ml, 2) })}</div>`}
       </div>
     </div>
     ${running && html`<div class="pc-foot"><${Running} p=${p}/></div>`}

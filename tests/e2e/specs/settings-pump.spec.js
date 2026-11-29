@@ -22,17 +22,20 @@ async function saveSettings(page) {
   await expect(c.getByRole('status')).toHaveText('Settings saved');
 }
 
-test('container: refill, change, no tracking', async ({ page, cleanup }) => {
+test('container: refill, change, 2 decimals, empty, no tracking', async ({ page, cleanup }) => {
   await open(page, '#/pump/2');
   const c = page.locator('section.card.hero');
   const before = await pumpOf(page, 2);
   const restore = cleanup(() => page.request.post(`/api/v1/pumps/container?pump=2&capacity_ml=${before.container.capacity_ml}&remaining_ml=${before.container.remaining_ml}`));
-  await expect(c.getByText('186 ml', { exact: true })).toBeVisible();
+  await expect(c.getByText('186.00 ml', { exact: true })).toBeVisible();
   await c.getByRole('button', { name: 'Refilled' }).click();
   await expect(c.getByRole('status')).toHaveText('Container set to full');
-  await expect(c.getByText('2,000 ml', { exact: true })).toBeVisible();
+  await expect(c.getByText('2,000.00 ml', { exact: true })).toBeVisible();
 
   await c.getByRole('button', { name: 'Change' }).click();
+  // the form shows the amounts with 2 decimals, not rounded to whole ml
+  await expect(c.getByRole('textbox', { name: 'Container size' })).toHaveValue('2000.00');
+  await expect(c.getByRole('textbox', { name: 'Content now' })).toHaveValue('2000.00');
   await c.getByRole('textbox', { name: 'Container size' }).fill('1000');
   await c.getByRole('textbox', { name: 'Content now' }).fill('1200');
   await c.getByRole('button', { name: 'Save' }).click();
@@ -40,8 +43,22 @@ test('container: refill, change, no tracking', async ({ page, cleanup }) => {
   await c.getByRole('textbox', { name: 'Content now' }).fill('750');
   await c.getByRole('button', { name: 'Save' }).click();
   await expect(c.getByRole('status')).toHaveText('Container saved');
-  await expect(c.getByText('of 1,000 ml')).toBeVisible();
+  await expect(c.getByText('of 1,000.00 ml')).toBeVisible();
   expect((await pumpOf(page, 2)).container).toMatchObject({ tracked: true, capacity_ml: 1000, remaining_ml: 750 });
+
+  // half a ml left: shown as 0.50 ml (not rounded up to 1 ml), less than a day is "0 days"
+  await c.getByRole('button', { name: 'Change' }).click();
+  await c.getByRole('textbox', { name: 'Content now' }).fill('0.5');
+  await c.getByRole('button', { name: 'Save' }).click();
+  await expect(c.getByText('0.50 ml', { exact: true })).toBeVisible();
+  await expect(c.getByText('0 days', { exact: true })).toBeVisible();
+  await c.getByRole('button', { name: 'Change' }).click();
+  await expect(c.getByRole('textbox', { name: 'Content now' })).toHaveValue('0.50');
+  await c.getByRole('textbox', { name: 'Content now' }).fill('0');
+  await c.getByRole('button', { name: 'Save' }).click();
+  await expect(c.getByText('Empty', { exact: true })).toBeVisible();
+  await expect(page.getByText('Container empty', { exact: true })).toBeVisible();  // not "almost empty"
+  await expect(page.getByText('Container almost empty')).toHaveCount(0);
 
   // size 0: no tracking, no "Refilled"
   await c.getByRole('button', { name: 'Change' }).click();
