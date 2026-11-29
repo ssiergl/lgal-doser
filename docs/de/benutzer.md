@@ -283,6 +283,7 @@ Zeitplan und Betrieb „automatisch“.
 | Meldung | Bedeutung, was tun |
 |---|---|
 | Behälter fast leer | Vorrat reicht nur noch wenige Tage → nachfüllen |
+| Behälter leer | der erfasste Inhalt ist 0 ml (rote LED); die Pumpe dosiert weiter nach Plan, der Inhalt ist gerechnet, nicht gemessen → nachfüllen und „Nachgefüllt“ drücken |
 | Tageslimit erreicht | eine Dosis wurde ausgelassen → Zeitplan und Limit prüfen |
 | Treiberfehler im letzten Lauf | Motor oder Kabel prüfen; tritt es wieder auf: Pumpe auf „aus“ |
 | Kalibrierung fehlt / zu alt | Pumpe kalibrieren |
@@ -368,7 +369,7 @@ Die LED zeigt immer den wichtigsten Zustand:
 
 | LED | Bedeutung |
 |---|---|
-| rot, schnell blinkend | Alarm (Tageslimit, Treiberfehler, Uhrenmodul, keine 24-V-Versorgung) |
+| rot, schnell blinkend | Alarm (Behälter leer, Tageslimit, Treiberfehler, Uhrenmodul, keine 24-V-Versorgung) |
 | weiß, schnell blinkend | Firmware-Update läuft |
 | magenta pulsierend | Kalibrieren oder Schlauch füllen |
 | blau pulsierend | eine Pumpe läuft |
