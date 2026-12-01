@@ -42,7 +42,7 @@ Liste mit Referenzen, Werten, Footprints und Beispiel-Teilenummern steht in
 [`hardware/d5v1/pcb/v1.0/bom.csv`](../../hardware/d5v1/pcb/v1.0/bom.csv) (englisch); die Gerber- und Bohrdaten
 liegen in [`hardware/d5v1/pcb/v1.0/gerber/`](../../hardware/d5v1/pcb/v1.0/gerber/).
 
-Auf der Platine sitzen unter anderem: der 24-V-Eingang mit Hohlbuchse (5,5 × 2,5 mm, Plus innen),
+Auf der Platine sitzen unter anderem: der 24-V-Eingang mit Hohlbuchse (5,5 × 2,1 mm, Plus innen),
 Sicherung 3,15 A träge, Verpol- und Überspannungsschutz, die Spannungsregler RECOM R-78E5.0
 (5 V) und R-78E3.3 (3,3 V), der Taster Multimec 3FTH9 und die Buchsenleisten für alle
 Steckmodule. Die 3-poligen Stiftleisten J11–J15 (GPIO 7, 15–18) sind optional: Die Platine
@@ -61,7 +61,7 @@ hat sie für spätere Erweiterungen, die Firmware nutzt sie nicht.
 | 7 | 1 | Pufferbatterie für das Uhrmodul | LIR2032 (3,6 V, Akku) | eine CR2032 **nur nach Auslöten der Ladediode** am Modul, siehe [Sicherheit](#3-elektrische-sicherheit) |
 | 8 | 1 | RGB-Leuchte, gemeinsame Anode, mit Stecker | Mentor 2660.8302 | Steckerbelegung vor dem Anschließen prüfen; im Gehäuse für Platine v1.1 ist ihr Kabel zu kurz, dazu eine 2 × 2-Verlängerung (2,54 mm, Buchse auf Stifte, etwa 10 cm) |
 | 9 | 5 | Schlauchpumpe mit Schrittmotor | Kamoer KPHM100-ST | 24 V, 1,0 A, 200 Vollschritte/U, ohne Getriebe; Kabel mit JST-XH-Stecker 4-polig |
-| 10 | 1 | Netzteil 24 V DC, Schutzkleinspannung (SELV) | Mean Well GST60A24-P1M (24 V / 2,5 A / 60 W) | Hohlstecker 5,5 × 2,5 mm, Plus innen |
+| 10 | 1 | Netzteil 24 V DC, Schutzkleinspannung (SELV) | Mean Well GST60A24-P1J (24 V / 2,5 A / 60 W) | Hohlstecker 5,5 × 2,1 mm, Plus innen |
 | 11 | 1 | Netzkabel C13 (Kaltgerätekabel) | – | für das Netzteil |
 | 12 | 1 | Gehäuse | STL-Dateien in [`hardware/d5v1/enclosure/`](../../hardware/d5v1/enclosure/), je Platinenversion | |
 | 13 | – | Pumpenschlauch BPT 3 × 5 mm als Ersatz, Dosierschläuche, Rückschlagventile, Halter am Becken | – | Rückschlagventil oder Schlauchende über dem Wasserspiegel |
