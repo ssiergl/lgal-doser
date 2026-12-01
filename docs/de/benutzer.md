@@ -186,6 +186,21 @@ warnt, siehe [Alarme und Warnungen](#alarme-und-warnungen).
 
 <p align="center"><img src="../images/de/container-warning.png" width="576" alt="Behälterkarte mit Warnung: der Vorrat reicht nur noch 6 Tage"></p>
 
+**Leerer Behälter.** Bei 0 ml zeigt die Reichweite „0 Tage“ und die Übersichtskarte „Leer“. In
+den Pumpeneinstellungen legst du fest, was dann passiert:
+
+- **Weiter dosieren** (Standard): Der Inhalt ist nur berechnet, es kann noch etwas drin sein. Was
+  die Pumpe ab dann dosiert, wird gezählt und als „Leer · seitdem x ml dosiert“ angezeigt; im
+  Verlauf sind diese Dosen mit „Behälter leer“ markiert.
+- **Pausieren:** Bis der Behälter nachgefüllt ist, läuft keine Dosis, weder geplant noch von
+  Hand; der Status zeigt „Pausiert“. Die ausgelassenen Dosen werden genauso gezählt.
+
+Drückst du dann **Nachgefüllt** (oder trägst einen neuen Inhalt ein), fragt das Gerät, ob die
+fehlende Menge **nachgeholt** werden soll: als Boost zusätzlich zu den geplanten Dosen, verteilt
+auf so viele Tage, wie der Plan dafür braucht. **Anpassen…** übernimmt Menge und Tage in die
+Boost-Karte, um sie vorher zu ändern; **Nicht nachholen** lässt es so. War der Behälter nicht
+wirklich leer, fehlt nichts – dann nicht nachholen.
+
 ### 6.3 Schlauch füllen
 
 Kalibrierung → **Kalibrierung starten** öffnet den Assistenten; dort **Halten zum Füllen**
@@ -283,7 +298,7 @@ Zeitplan und Betrieb „automatisch“.
 | Meldung | Bedeutung, was tun |
 |---|---|
 | Behälter fast leer | Vorrat reicht nur noch wenige Tage → nachfüllen |
-| Behälter leer | der erfasste Inhalt ist 0 ml (rote LED); die Pumpe dosiert weiter nach Plan, der Inhalt ist gerechnet, nicht gemessen → nachfüllen und „Nachgefüllt“ drücken |
+| Behälter leer | der erfasste Inhalt ist 0 ml (rote LED); die Pumpe dosiert weiter nach Plan (der Inhalt ist gerechnet, nicht gemessen) oder pausiert, je nach Pumpeneinstellung → nachfüllen, „Nachgefüllt“ drücken und die fehlende Menge bei Bedarf nachholen |
 | Tageslimit erreicht | eine Dosis wurde ausgelassen → Zeitplan und Limit prüfen |
 | Treiberfehler im letzten Lauf | Motor oder Kabel prüfen; tritt es wieder auf: Pumpe auf „aus“ |
 | Kalibrierung fehlt / zu alt | Pumpe kalibrieren |
