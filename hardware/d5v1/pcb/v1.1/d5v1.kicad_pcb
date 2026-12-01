@@ -11818,7 +11818,7 @@
 				)
 			)
 		)
-		(property "Value" "24V IN (barrel jack 5.5x2.5)"
+		(property "Value" "24V IN (barrel jack 5.5x2.1)"
 			(at -6.2 -5.5 90)
 			(layer "F.Fab")
 			(uuid "4ca6ff73-c965-4716-a2ae-edb53386a981")

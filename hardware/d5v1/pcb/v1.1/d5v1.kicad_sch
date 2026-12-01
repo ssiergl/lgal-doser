@@ -10144,7 +10144,7 @@
 				)
 			)
 		)
-		(property "Value" "24V IN (barrel jack 5.5x2.5)"
+		(property "Value" "24V IN (barrel jack 5.5x2.1)"
 			(at 139.7 35.56 0)
 			(show_name no)
 			(do_not_autoplace no)

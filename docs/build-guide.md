@@ -42,7 +42,7 @@ values, footprints and example part numbers is in
 [`hardware/d5v1/pcb/v1.0/bom.csv`](../hardware/d5v1/pcb/v1.0/bom.csv); the Gerber and drill files are in
 [`hardware/d5v1/pcb/v1.0/gerber/`](../hardware/d5v1/pcb/v1.0/gerber/).
 
-On the board, among others: the 24 V input with barrel jack (5.5 × 2.5 mm, centre positive),
+On the board, among others: the 24 V input with barrel jack (5.5 × 2.1 mm, centre positive),
 fuse 3.15 A slow-blow, reverse-polarity protection and overvoltage protection, the regulators
 RECOM R-78E5.0 (5 V) and R-78E3.3 (3.3 V), the button Multimec 3FTH9 and the socket strips for
 all plug-in modules. The 3-pin headers J11–J15 (GPIO 7, 15–18) are optional: the board has
@@ -61,7 +61,7 @@ them for later extensions, the firmware does not use them.
 | 7 | 1 | Backup battery for the clock module | LIR2032 (3.6 V, rechargeable) | a CR2032 **only after removing the charging diode** on the module, see [safety](#3-electrical-safety) |
 | 8 | 1 | RGB light, common anode, with plug | Mentor 2660.8302 | check the pin assignment of the plug before connecting; in the enclosure for board v1.1 its cable is too short, add a 2 × 2 extension (2.54 mm, socket to pins, about 10 cm) |
 | 9 | 5 | Peristaltic pump with stepper motor | Kamoer KPHM100-ST | 24 V, 1.0 A, 200 full steps/rev, no gearbox; cable with JST-XH 4-pin plug |
-| 10 | 1 | Power supply 24 V DC, safety extra-low voltage (SELV) | Mean Well GST60A24-P1M (24 V / 2.5 A / 60 W) | barrel plug 5.5 × 2.5 mm, centre positive |
+| 10 | 1 | Power supply 24 V DC, safety extra-low voltage (SELV) | Mean Well GST60A24-P1J (24 V / 2.5 A / 60 W) | barrel plug 5.5 × 2.1 mm, centre positive |
 | 11 | 1 | Mains cable C13 | – | for the power supply |
 | 12 | 1 | Enclosure | STL files in [`hardware/d5v1/enclosure/`](../hardware/d5v1/enclosure/), one per board version | |
 | 13 | – | Spare pump tube BPT 3 × 5 mm, dosing tubes, check valves, holders at the tank | – | check valve or tube end above the water level |
