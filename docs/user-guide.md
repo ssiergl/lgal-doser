@@ -180,6 +180,21 @@ entries. When the stock runs low, the range turns yellow and the pump warns, see
 
 <p align="center"><img src="images/en/container-warning.png" width="576" alt="Container card with a warning: the stock lasts only 6 more days"></p>
 
+**Empty container.** At 0 ml the range shows "0 days" and the overview card "Empty". In the
+pump settings you choose what happens then:
+
+- **Keep dosing** (default): the content is only calculated, there may be some left. What the
+  pump doses from then on is counted and shown as "Empty · x ml dosed since"; in the history these
+  doses are marked "container empty".
+- **Pause:** no dose runs, neither scheduled nor by hand, until the container is refilled; the
+  status shows "Paused". The skipped doses are counted the same way.
+
+When you then press **Refilled** (or enter a new content), the device asks whether to **make up**
+the missing amount: as a boost on top of the scheduled doses, spread over as many days as the
+plan needs for it. **Adjust…** puts amount and days into the boost card to change them first;
+**Do not make up** leaves it. If the container was not really empty, nothing is missing – then
+do not make it up.
+
 ### 6.3 Filling the tube
 
 Calibration → **Start calibration** opens the wizard; there keep **Hold to fill** pressed until
@@ -274,7 +289,7 @@ itself and can be ended earlier. It needs a schedule and mode "automatic".
 | Message | Meaning, what to do |
 |---|---|
 | Container almost empty | the stock lasts only a few more days → refill |
-| Container empty | the tracked content is 0 ml (red LED); the pump keeps dosing to its schedule, the content is calculated, not measured → refill and press "Refilled" |
+| Container empty | the tracked content is 0 ml (red LED); the pump keeps dosing to its schedule (the content is calculated, not measured) or pauses, as set in the pump settings → refill, press "Refilled" and make up the missing amount if needed |
 | Daily limit reached | a dose was skipped → check schedule and limit |
 | Driver fault in the last run | check motor or cable; if it happens again: set the pump to "off" |
 | Calibration missing / too old | calibrate the pump |

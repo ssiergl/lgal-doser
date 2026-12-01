@@ -9,6 +9,8 @@
 #include <cstring>
 
 #include "doser/civil_time.h"
+#include <cstddef>
+
 #include "doser/dosing_core.h"
 #include "doser/posix_tz.h"
 #include "doser/ramp.h"
@@ -372,6 +374,47 @@ static void test_ledger() {
     CHECK(check_dose(100, p, e, s, 0) == nullptr);
     p.mode = Mode::Disabled;
     CHECK(std::strcmp(check_dose(100, p, e, s, 0), "pump_disabled") == 0);
+    // empty container: pause only when set and the container is tracked
+    p.mode = Mode::Auto;
+    p.on_empty = OnEmpty::Pause;
+    CHECK(check_dose(100, p, e, s, 0) == nullptr);  // not tracked
+    p.capacity_ul = 100000;
+    CHECK(std::strcmp(check_dose(100, p, e, s, 0), "container_empty") == 0);
+    s.remaining_ul = 1;
+    CHECK(check_dose(100, p, e, s, 0) == nullptr);  // a little left: the dose runs
+    p.on_empty = OnEmpty::Continue;
+    s.remaining_ul = -5;
+    CHECK(check_dose(100, p, e, s, 0) == nullptr);
+    OnEmpty o;
+    CHECK(parse_on_empty("pause", &o) && o == OnEmpty::Pause && !std::strcmp(on_empty_str(o), "pause"));
+    CHECK(parse_on_empty("continue", &o) && o == OnEmpty::Continue && !parse_on_empty("stop", &o));
+}
+
+static void test_since_empty() {
+    using namespace dose;
+    PumpState s{};
+    s.remaining_ul = 1500;
+    take_dose(s, 1000);
+    CHECK(s.remaining_ul == 500 && s.empty_doses == 0 && since_empty_ul(s) == 0);
+    take_dose(s, 2000);  // the dose that empties it counts with its part below 0
+    CHECK(s.remaining_ul == -1500 && s.empty_doses == 1 && since_empty_ul(s) == 1500);
+    take_dose(s, 0);
+    CHECK(s.empty_doses == 1);
+    for (int i = 0; i < 300; ++i) take_dose(s, 10);
+    CHECK(s.empty_doses == 255 && since_empty_ul(s) == 4500);
+    take_dose(s, kMaxContainerUl);
+    take_dose(s, kMaxContainerUl);
+    CHECK(s.remaining_ul == -int32_t(kMaxContainerUl) && since_empty_ul(s) == kMaxContainerUl);
+    // into the measuring cup: down to 0, never since empty
+    take_aside(s, 1000);
+    CHECK(s.remaining_ul == -int32_t(kMaxContainerUl));
+    refill(s, 3000);
+    CHECK(s.remaining_ul == 3000 && s.empty_doses == 0);
+    take_aside(s, 1000);
+    CHECK(s.remaining_ul == 2000);
+    take_aside(s, 5000);
+    CHECK(s.remaining_ul == 0 && s.empty_doses == 0);
+    static_assert(sizeof(PumpSettings) == 56 && offsetof(PumpSettings, on_empty) == 47);
 }
 
 static void test_records() {
@@ -413,6 +456,8 @@ int main() {
     test_dose_conversion();
     std::printf("Daily limit\n");
     test_ledger();
+    std::printf("Container since empty\n");
+    test_since_empty();
     std::printf("EEPROM records\n");
     test_records();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);

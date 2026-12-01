@@ -32,7 +32,8 @@ P[2]["last"] = {"result": "success", "activity": "dosing", "target_ml": 2.0, "do
 for i, p in enumerate(P):
     p.update(mode="auto" if i != 3 else "disabled", tier=1, rset="global" if i == 0 else "off", rrev=0.25, limit=[80.0, 0, 20.0, 0, 5.0][i],
              warn=0, low=0, mlrev=0.37 if i != 3 else 0.0, calat=int(time.time()) - 86400 * (100 if i == 2 else 20) if i != 3 else 0, recal=3,
-             pending=False, ptarget=0.0, target=0.0, tube=12.4, newtube=False, total=345.678, kind="")
+             pending=False, ptarget=0.0, target=0.0, tube=12.4, newtube=False, total=345.678, kind="",
+             onempty="continue", empty_doses=0)
 GRID = 5
 WDN = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 D = {"mode": "daily"}
@@ -86,6 +87,7 @@ def start_dose(i, ml, now, tier=None, **note_extra):
     p = P[i]
     if tier is not None: p["tier_dose"] = tier
     p.update(activity="dosing", start=now, done=0.0, target=ml)
+    if CAP[i] and p["remaining"] - ml < 0: note_extra["from_empty"] = True  # as the firmware: below 0 ml
     note("dose", i + 1, "success", target_ml=ml, done_ml=ml, **note_extra)  # the mock books it at once
 
 def hm(x):
@@ -281,7 +283,8 @@ def tick():
                     act = p["activity"]; p["activity"] = "idle"
                     if act == "dosing": LAST_END[i] = now
                     if act == "dosing":
-                        USED[i] += p["target"]; p["remaining"] = max(0.0, p["remaining"] - p["target"]); p["total"] += p["target"]
+                        USED[i] += p["target"]; p["total"] += p["target"]
+                        if CAP[i]: take_dose(p, p["target"])
                     else:
                         p["pending"] = True; p["ptarget"] = p["target"]
                     p["last"] = {"result": "success", "activity": act, "target_ml": p["target"], "done_ml": p["target"], "at": int(now)}
@@ -294,6 +297,18 @@ def tick():
                 continue
             p["done"] = (now - p["start"]) * 74.0 / 60
             if now - p["beat"] > ENG["prime_heartbeat_ms"] / 1000: end(i, "heartbeat_lost")
+
+def take_dose(p, ml):
+    """Like dose::take_dose: below 0 ml the container counts the amount since empty (negative)"""
+    r = p["remaining"] - ml
+    if r < 0: p["empty_doses"] = min(255, p["empty_doses"] + 1)
+    p["remaining"] = round(max(-100000.0, r), 3)
+
+def container_json(i):
+    """The content (never below 0) and the amount since the container was empty"""
+    p = P[i]; rem = max(0.0, p["remaining"])
+    return {"remaining_ml": rem, **({"percent": round(100 * rem / CAP[i], 1)} if CAP[i] else {}),
+            "since_empty_ml": round(max(0.0, -p["remaining"]), 2), "since_empty_doses": p["empty_doses"]}
 
 def end(i, reason):
     p = P[i]; p["activity"] = "idle"; p["owner"] = None
@@ -309,8 +324,7 @@ def live():
                 l.update(trigger="api", target_ml=0, done_ml=round(p["done"], 3), rpm=200.0, prime_s=round(time.time() - p["start"], 1))
             elif p["activity"] != "idle":
                 l.update(trigger="api", target_ml=p["target"], done_ml=round(p["done"], 3), rpm=[100, 200, 300][p["tier"]])
-            l.update(remaining_ml=p["remaining"], used_today_ml=USED[i])
-            if CAP[i]: l["percent"] = round(100 * p["remaining"] / CAP[i], 1)
+            l.update(container_json(i), used_today_ml=USED[i])
             if p["last"]: l["last"] = {k: p["last"][k] for k in ("result", "activity", "done_ml", "at")}
             out.append(l)
     return {"pumps": out}
@@ -327,8 +341,7 @@ def full(i):
          "speed": {"tier": p["tier"], "tiers": [{"rpm": 100, "ml_min": 37.0}, {"rpm": 200, "ml_min": 74.0}, {"rpm": 300, "ml_min": 111.0}]},
          "retract": (lambda r: {"setting": p["rset"], "global_rev": 0.25, "rev": r, "ml": round(r * 0.37, 3), "steps": int(r * 3200), "pending_rev": r})(0.0 if p["rset"] == "off" else 0.25 if p["rset"] == "global" else p["rrev"]),
          "daily": {"limit_ml": p["limit"], "used_ml": USED[i], "mode": "calendar_day", "time_valid": True},
-         "container": {"tracked": CAP[i] > 0, "capacity_ml": CAP[i], "remaining_ml": p["remaining"],
-                       "percent": 100 * p["remaining"] / CAP[i] if CAP[i] else 0,
+         "container": {"tracked": CAP[i] > 0, "capacity_ml": CAP[i], "percent": 0, **container_json(i), "on_empty": p["onempty"],
                        "warn_days": p["warn"] or ENG["warn_days"], "low_days": p["low"] or ENG["low_days"],
                        "own_warn_days": p["warn"], "own_low_days": p["low"]},
          "tube": {"hours": p["tube"], "limit_h": ENG["tube_life_h"], "percent": round(100 * p["tube"] / ENG["tube_life_h"], 1)}, "total_ml": p["total"]}
@@ -388,6 +401,7 @@ def pumps_post(h, path, q):
             if choice is not None and (choice not in ("queue", "override") or LOCKS["manual"] != "ask"):
                 return err(h, "invalid_param", "lock")
             if p["mode"] == "disabled": return err(h, "pump_disabled", status=409)
+            if CAP[i] and p["onempty"] == "pause" and p["remaining"] <= 0: return err(h, "container_empty", status=409)
             if p["activity"] != "idle": return err(h, "busy", status=409)
             # lock time to another pump: reject, queue or ask, as on the device
             now = time.time()
@@ -429,7 +443,7 @@ def pumps_post(h, path, q):
             if "mode" in q and q["mode"] != p["mode"]: note("mode", n, "set", mode=q["mode"])
             snap = lambda: {"name": NAMES[i], "speed": p["tier"], "retract": (p["rset"], p.get("rrev")),
                             "daily_limit": p["limit"], "thresholds": (p["warn"], p["low"]), "reminder": p["recal"],
-                            "direction": eng_mock.CFG[i]["invert"]}
+                            "direction": eng_mock.CFG[i]["invert"], "on_empty": p["onempty"]}
             before = snap()
             if "name" in q: NAMES[i] = q["name"][:23]
             if "mode" in q: p["mode"] = q["mode"]
@@ -453,11 +467,14 @@ def pumps_post(h, path, q):
                     else: l = v
             if (l or ENG["low_days"]) > (w or ENG["warn_days"]): return err(h, "invalid_param", "low_days")
             p["warn"], p["low"] = w, l
+            if "on_empty" in q:
+                if q["on_empty"] not in ("continue", "pause"): return err(h, "invalid_param", "on_empty=continue|pause")
+                p["onempty"] = q["on_empty"]
             if "direction" in q:
                 if q["direction"] not in ("cw", "ccw"): return err(h, "invalid_param", "direction=cw|ccw")
                 eng_mock.CFG[i]["invert"] = q["direction"] == "ccw"
             after = snap()  # like the firmware: only the groups that really changed, in its order
-            changed = [g for g in ("name", "speed", "retract", "daily_limit", "thresholds", "reminder", "direction")
+            changed = [g for g in ("name", "speed", "retract", "daily_limit", "thresholds", "reminder", "direction", "on_empty")
                        if before[g] != after[g]]
             if changed: note("settings", n, "set", changed=changed)
             return h.send(200, {"status": "ok"})
@@ -465,6 +482,9 @@ def pumps_post(h, path, q):
             if "capacity_ml" in q:
                 CAP[i] = num("capacity_ml"); p["remaining"] = num("remaining_ml") if "remaining_ml" in q else CAP[i]
             elif "remaining_ml" in q: p["remaining"] = min(CAP[i], num("remaining_ml"))
+            # a new amount starts the count again. No history entry: the browsers of one e2e run share
+            # this state, and the history tests count the container entries of the last days
+            p["empty_doses"] = 0
             return h.send(200, {"status": "ok"})
         if path == "/api/v1/pumps/tube":
             p["tube"] = num("hours"); p["newtube"] = p["newtube"] or p["tube"] == 0; return h.send(200, {"status": "ok"})

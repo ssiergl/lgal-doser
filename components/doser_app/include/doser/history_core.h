@@ -58,9 +58,14 @@ enum Changed : int32_t {
     kChCalibration = 1 << 6,  // µl per revolution entered by hand
     kChReminder = 1 << 7,     // calibration reminder
     kChDirection = 1 << 8,
+    kChOnEmpty = 1 << 9,      // dose on or pause at an empty container
     kChNowCcw = 1 << 16,      // with kChDirection: turns counter-clockwise now
 };
-constexpr int kChangedCount = 9;
+constexpr int kChangedCount = 10;
+// Value of a "dose" event: the lock time passed over (pump 1..5) in the low
+// byte, and this bit when the dose (or part of it) came from a container that
+// is empty by calculation
+constexpr int32_t kDoseFromEmpty = 1 << 8;
 const char* changed_str(int bit);  // name of bit 0..kChangedCount-1
 
 struct Event {

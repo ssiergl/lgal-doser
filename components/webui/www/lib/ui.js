@@ -175,12 +175,13 @@ export function HoldButton({ label, activeLabel, onStart, onBeat, onStop, every 
 // as a highlighted warning, and a list of points below it. <DialogHost/>
 // renders it once for the whole app.
 const dialogs = hub();
-let asking = null;   // {text, ok, danger, title, warn, points, alt, resolve}
+let asking = null;   // {text, ok, danger, title, warn, points, alt, cancel, resolve}
 
-// alt: label of a third choice between "cancel" and ok; the promise then gives 'alt'
-export function ask(text, { ok, danger = false, title = '', warn = false, points = null, alt = '' } = {}) {
+// alt: label of a third choice between "cancel" and ok; the promise then gives 'alt'.
+// cancel: own label of the "cancel" button (it still answers false)
+export function ask(text, { ok, danger = false, title = '', warn = false, points = null, alt = '', cancel = '' } = {}) {
   if (asking) asking.resolve(false);
-  return new Promise(resolve => { asking = { text, ok, danger, title, warn, points, alt, resolve }; dialogs.emit(); });
+  return new Promise(resolve => { asking = { text, ok, danger, title, warn, points, alt, cancel, resolve }; dialogs.emit(); });
 }
 
 function answer(v) {
@@ -212,7 +213,7 @@ export function DialogHost() {
       <p id="ask-text" class=${a.warn ? 'ask-warn' : ''}>${a.warn && html`<${Ic} n="warn"/>`}<span>${a.text}</span></p>
       ${a.points && html`<ul class="ask-points">${a.points.map(x => html`<li>${x}</li>`)}</ul>`}
       <div class="row end">
-        <button type="button" class="sec" ref=${a.danger ? first : null} onClick=${() => answer(false)}>${t('ui.cancel')}</button>
+        <button type="button" class="sec" ref=${a.danger ? first : null} onClick=${() => answer(false)}>${a.cancel || t('ui.cancel')}</button>
         ${a.alt && html`<button type="button" class="sec" onClick=${() => answer('alt')}>${a.alt}</button>`}
         <button type="button" class=${a.danger ? 'danger' : ''} ref=${a.danger ? null : first} onClick=${() => answer(true)}>${a.ok || t('ui.ok')}</button>
       </div>

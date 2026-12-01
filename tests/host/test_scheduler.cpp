@@ -838,6 +838,36 @@ static void test_queue_holds_slot() {
     CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
 }
 
+// The pump pauses at an empty container: the slot is skipped and its amount
+// counts as since empty, like a dose from the empty container
+static void test_pause_when_empty() {
+    sim::run_for(31 * 60);
+    const int p = 3;
+    auto set = dosing::settings(p);
+    set.on_empty = dose::OnEmpty::Pause;
+    CHECK(dosing::set_settings(p, set) == nullptr);
+    CHECK(dosing::set_container(p, 1500, 100000) == nullptr);
+    const int64_t local_now = tz::to_local(g_zone, sim::utc());
+    const uint16_t m0 = static_cast<uint16_t>((local_now % 86400 / 60 + 10) / 5 * 5 % 1440);
+    CHECK(scheduler::set_schedule(p, plan({single(m0, 1000), single(uint16_t((m0 + 10) % 1440), 1000),
+                                           single(uint16_t((m0 + 20) % 1440), 1000)})) == nullptr);
+    const uint64_t b = total(p);
+    sim::run_for(40 * 60);
+    // 1.5 ml: the first dose, the second empties it (0.5 ml below 0), the third is skipped
+    CHECK(total(p) == b + 2000);
+    const auto d = dosing::status(p);
+    CHECK(d.state.remaining_ul == -1500 && d.state.empty_doses == 2);
+    const auto* sk = sim::last_event(history::Kind::Skip, p + 1);
+    CHECK(sk && is_code(sk, "container_empty") && sk->target_ul == 1000);
+    const auto* ds = sim::last_event(history::Kind::Dose, p + 1);
+    CHECK(ds && (ds->value & history::kDoseFromEmpty));
+    CHECK(std::strcmp(scheduler::status(p).last_skip_reason, "container_empty") == 0);
+    CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
+    set.on_empty = dose::OnEmpty::Continue;
+    CHECK(dosing::set_settings(p, set) == nullptr);
+    CHECK(dosing::set_container(p, -1, 0) == nullptr);
+}
+
 int main(int argc, char**) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     g_log_verbose = argc > 1;
@@ -890,6 +920,8 @@ int main(int argc, char**) {
     test_limit_window();
     std::printf("Scheduler: slot due behind a queued dose\n");
     test_queue_holds_slot();
+    std::printf("Scheduler: pause at an empty container\n");
+    test_pause_when_empty();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

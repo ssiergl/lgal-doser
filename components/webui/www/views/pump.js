@@ -8,7 +8,9 @@ import { api, liveCall, liveOpen, qs } from '../lib/api.js';
 import { html } from '../lib/html.js';
 import { add, decimalSep, getLang, num, t } from '../lib/i18n.js';
 import { hm, usePrefs } from '../lib/prefs.js';
-import { Container, Ic, PumpStats, PumpTabs, alerts, fittedOf, pumpColor, pumpName, status, whenLocal } from '../lib/pumps.js';
+import { hub } from '../lib/hub.js';
+import { Container, Ic, PumpStats, PumpTabs, alerts, dosesText, fittedOf, pumpColor, pumpName, sinceEmpty, status,
+  whenLocal } from '../lib/pumps.js';
 import { reloadPumps, reloadSched, useStore } from '../lib/store.js';
 import { Amount, HoldButton, Seg, ask, parseNum, useMsg } from '../lib/ui.js';
 import { ScheduleCard } from './schedule.js';
@@ -21,6 +23,15 @@ add({
     'ct.off': 'No container tracking', 'ct.off.hint': 'Enter a container size to see the fill level and the range.',
     'ct.ok': 'Container saved', 'ct.refilled': 'Container set to full',
     'ct.cancel': 'Cancel',
+    'ct.sl.continue': 'Since empty: {ml} ml dosed ({doses})', 'ct.sl.pause': 'Since empty: {doses} skipped, {ml} ml',
+    'cu.title': 'Make up the missing amount?',
+    'cu.text.continue': 'Since the container was empty, the pump has dosed {ml} ml ({doses}). If it really was empty, this amount is missing in the aquarium.',
+    'cu.text.pause': 'While the container was empty, the pump skipped {doses} with {ml} ml. This amount is missing in the aquarium.',
+    'cu.plan': 'As a boost: {total} ml over {d} days, ≈ {ml} ml per day on top of the scheduled doses.',
+    'cu.plan1': 'As a boost: {total} ml within the next 24 hours, on top of the scheduled doses.',
+    'cu.boost': 'The running boost is replaced, its remaining {ml} ml are included.',
+    'cu.ok': 'Make up', 'cu.adjust': 'Adjust…', 'cu.no': 'Do not make up', 'cu.started': 'Container set to full · the missing amount is made up as a boost',
+    'cu.noplan': 'Since it was empty: {ml} ml ({doses}). Without a running schedule there is no boost – dose by hand if needed.',
     'dose.title': 'Dose now', 'dose.btn': 'Dose', 'dose.stop': 'Stop', 'dose.ok': '{ml} ml started',
     'dose.queued': 'Lock time running – the dose starts afterwards', 'dose.lock': 'Lock time to another pump until {at}',
     'dose.lock2': 'Lock time – another pump is still running', 'dose.amount': 'Amount',
@@ -61,6 +72,9 @@ add({
     'pset.thr': 'Container lasts fewer than', 'pset.warn': 'Warning', 'pset.low': 'Alarm', 'pset.thr.def': 'standard', 'pset.days': 'days',
     'pset.thr.hint': 'Days of supply from the schedule. Empty = standard from the service menu. The alarm ("almost empty", yellow LED, MQTT) must not be above the warning.',
     'pset.prohint': 'Pro settings active: {list}',
+    'pset.empty': 'When the container is empty', 'pset.empty.continue': 'Keep dosing', 'pset.empty.pause': 'Pause',
+    'pset.empty.hint.continue': 'The content is only calculated, there may be some left. What is dosed from then on is counted and can be made up after refilling.',
+    'pset.empty.hint.pause': 'No dose runs until the container is refilled, neither scheduled nor manual. The skipped amount is counted and can be made up after refilling.',
     'ph.retract': 'anti-drip', 'ph.unretract': 'preparing', 'ph.main': 'delivering', 'ph.none': '',
     'bo.title': 'Boost', 'bo.hint': 'An extra amount, e.g. to raise a value. It is spread evenly over all scheduled doses from now for the chosen days (days × 24 h) and ends by itself.',
     'bo.ml': 'Extra amount', 'bo.days': 'Spread over', 'bo.dunit': 'days', 'bo.start': 'Start boost',
@@ -101,6 +115,44 @@ function PumpAlerts({ p, sp }) {
   });
 }
 
+// The boost card takes an amount and days from the catch-up question ("Adjust…")
+let boostPrefill = null;  // {pump, ml, days}
+const prefillHub = hub();
+
+// After a refill: make up what the aquarium missed while the container was
+// empty, as a boost over the scheduled doses (a running boost is replaced and
+// its rest included). Days: as many as the plan needs for the amount, at least
+// up to the next dose (a boost needs a dose in its window).
+function offerCatchUp(p, sp, since, doses, paused, ok, msg, nowLocal) {
+  const r = Math.round;
+  const planned = sp ? sp.planned_today_ml : 0;
+  if (p.mode !== 'auto' || !sp || (!planned && !sp.next)) {
+    msg.ok(ok + ' · ' + t('cu.noplan', { ml: num(since, 2), doses: dosesText(doses) }));
+    return null;
+  }
+  const b = sp.boost;
+  const total = r((since + (b ? b.remaining_ml : 0)) * 100) / 100;
+  const ms = l => Date.parse(l.slice(0, 16).replace(' ', 'T') + ':00Z');
+  const toNext = sp.next && sp.next.local && nowLocal ? Math.ceil((ms(sp.next.local) - ms(nowLocal)) / 86400000) : 1;
+  const days = Math.min(30, Math.max(1, toNext, Math.ceil(since / (planned > 0 ? planned : since) - 1e-9)));
+  const points = [days === 1 ? t('cu.plan1', { total: num(total, 2) })
+    : t('cu.plan', { total: num(total, 2), d: days, ml: num(total / days, 2) })];
+  if (b) points.push(t('cu.boost', { ml: num(b.remaining_ml, 2) }));
+  const lim = p.daily.limit_ml;
+  if (lim > 0 && planned + total / days > lim) points.push(t('bo.limit', { p: num(planned + total / days, 2), l: num(lim, 2) }));
+  msg.ok(ok);
+  return ask(t('cu.text.' + (paused ? 'pause' : 'continue'), { ml: num(since, 2), doses: dosesText(doses) }),
+    // "Adjust…" fills the boost form, which a running boost hides
+    { title: t('cu.title'), ok: t('cu.ok'), alt: b ? '' : t('cu.adjust'), cancel: t('cu.no'), points })
+    .then(a => {
+      // after the dialog has closed and given the focus back
+      if (a === 'alt') { boostPrefill = { pump: p.pump, ml: total, days }; setTimeout(prefillHub.emit, 0); return null; }
+      if (a !== true) return null;
+      return api('POST', '/api/v1/pumps/boost?' + qs({ pump: p.pump, ml: dec(total), days }))
+        .then(() => { msg.ok(t('cu.started')); refresh(); });
+    }).catch(msg.err);
+}
+
 // Container card, the same size for every pump
 function ContainerCard({ p, sp, nowLocal }) {
   const c = p.container;
@@ -114,15 +166,23 @@ function ContainerCard({ p, sp, nowLocal }) {
     msg.clear();
     setEdit(true);
   };
+  // A new amount ends the count since empty: offer to make up what the aquarium missed
+  const since = sinceEmpty(c), doses = c.since_empty_doses || 0;
+  const done = (ok, remV) => {
+    refresh();
+    if (since > 0 && remV > 0) return offerCatchUp(p, sp, since, doses, c.on_empty === 'pause', ok, msg, nowLocal);
+    msg.ok(ok);
+    return null;
+  };
   const refill = () => api('POST', '/api/v1/pumps/container?' + qs({ pump: p.pump, remaining_ml: c.capacity_ml }))
-    .then(() => { msg.ok(t('ct.refilled')); refresh(); }).catch(msg.err);
+    .then(() => done(t('ct.refilled'), c.capacity_ml)).catch(msg.err);
   const save = e => {
     e.preventDefault();
     const capV = cap.trim() === '' ? 0 : parseNum(cap);
     const remV = rem.trim() === '' ? capV : parseNum(rem);
     if (Number.isNaN(capV) || Number.isNaN(remV) || remV > capV) { msg.err({ code: 'invalid_param' }); return; }
     api('POST', '/api/v1/pumps/container?' + qs({ pump: p.pump, capacity_ml: dec(capV), remaining_ml: dec(remV) }))
-      .then(() => { msg.ok(t('ct.ok')); setEdit(false); refresh(); }).catch(msg.err);
+      .then(() => { setEdit(false); return done(t('ct.ok'), capV > 0 ? remV : 0); }).catch(msg.err);
   };
   return html`<section class="card hero" style=${{ '--pc': pumpColor(p.pump) }}>
     <div class="hero-in">
@@ -132,7 +192,9 @@ function ContainerCard({ p, sp, nowLocal }) {
           <h2>${t('ct.title')}</h2>
           <div class="hero-amt">${c.tracked ? html`
             <div class="big num">${num(c.remaining_ml, 2)} ml</div>
-            <div class="mut">${t('ct.of', { cap: num(c.capacity_ml, 2) })}</div>`
+            <div class="mut">${t('ct.of', { cap: num(c.capacity_ml, 2) })}</div>
+            ${since > 0 && html`<div class="err small num">${t('ct.sl.' + (c.on_empty === 'pause' ? 'pause' : 'continue'),
+              { ml: num(since, 2), doses: dosesText(doses) })}</div>`}`
           : html`<div class="mut">${t('ct.off')}</div><p class="mut small">${t('ct.off.hint')}</p>`}</div>
           <div class="pc-stats hero-stats"><${PumpStats} p=${p} sp=${sp} nowLocal=${nowLocal} boostNote/></div>
         </div>
@@ -363,6 +425,20 @@ function BoostCard({ p, sp, nowLocal, pro }) {
   const [by, setBy] = useState('days');  // window in days or (pro) in doses
   const [busy, setBusy] = useState(false);
   const msg = useMsg();
+  const card = useRef(null);
+  // "Adjust…" in the catch-up question: its amount and days in the form
+  prefillHub.use();
+  useEffect(() => {
+    const f = boostPrefill;
+    if (!f || f.pump !== p.pump) return;
+    boostPrefill = null;
+    setMl(mlText(f.ml)); setDays(String(f.days)); setBy('days'); msg.clear();
+    if (card.current) {
+      card.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const input = card.current.querySelector('input');
+      if (input) input.focus({ preventScroll: true });
+    }
+  });
   const b = sp && sp.boost;
   const today = nowLocal ? nowLocal.slice(0, 10) : null;
   const run = (q, ok) => {
@@ -412,7 +488,7 @@ function BoostCard({ p, sp, nowLocal, pro }) {
         <div class="row"><button type="submit" disabled=${busy || !ok}>${t('bo.start')}</button></div>
       </form>`;
   }
-  return html`<section class=${'card boost' + (p.mode === 'disabled' ? ' off' : '')}><h2>${t('bo.title')}</h2>
+  return html`<section ref=${card} class=${'card boost' + (p.mode === 'disabled' ? ' off' : '')}><h2>${t('bo.title')}</h2>
     ${!auto && html`<p class="small warn keep">${t((b ? 'bo.paused.' : 'bo.mode.') + p.mode)}</p>`}
     ${body}
     ${msg.node}
@@ -446,7 +522,7 @@ function SettingsCard({ p, pro }) {
     setF({
       name: p.name, mode: p.mode, tier: p.speed.tier, retract: p.retract.setting,
       retractRev: String(p.retract.setting === 'own' ? p.retract.rev : p.retract.global_rev), limit: p.daily.limit_ml ? String(p.daily.limit_ml) : '0',
-      dir: p.direction, recal: p.calibration.remind_months,
+      dir: p.direction, recal: p.calibration.remind_months, empty: p.container.on_empty || 'continue',
       warn: p.container.own_warn_days ? String(p.container.own_warn_days) : '',
       low: p.container.own_low_days ? String(p.container.own_low_days) : '',
     });
@@ -457,6 +533,7 @@ function SettingsCard({ p, pro }) {
   const save = e => {
     e.preventDefault();
     const q = { pump: p.pump, name: f.name.trim(), mode: f.mode, remind_months: f.recal };
+    if (p.container.tracked) q.on_empty = f.empty;
     if (pro) {
       const lim = f.limit.trim() === '' ? 0 : parseNum(f.limit);
       const rr = f.retract === 'own' ? parseNum(f.retractRev) : 0;
@@ -480,6 +557,9 @@ function SettingsCard({ p, pro }) {
       <div class="field"><span class="lbl">${t('pset.recal')}</span>
         <${Seg} value=${f.recal} onChange=${v => set({ recal: v })} options=${recalOptions(f.recal)}/>
         <span class="mut small">${t('pset.recal.hint')}</span></div>
+      ${p.container.tracked && html`<div class="field"><span class="lbl">${t('pset.empty')}</span>
+        <${Seg} value=${f.empty} onChange=${v => set({ empty: v })} options=${['continue', 'pause'].map(m => [m, t('pset.empty.' + m)])}/>
+        <span class="mut small">${t('pset.empty.hint.' + f.empty)}</span></div>`}
       ${pro && html`<fieldset class="pro"><legend>${t('pset.pro')}</legend>
         <div class="field"><span class="lbl">${t('pset.tier')}</span>
           <${Seg} value=${f.tier} onChange=${v => set({ tier: v })}

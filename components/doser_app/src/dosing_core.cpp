@@ -33,6 +33,15 @@ bool parse_limit_mode(const char* s, LimitMode* out) {
     return true;
 }
 
+const char* on_empty_str(OnEmpty o) { return o == OnEmpty::Pause ? "pause" : "continue"; }
+
+bool parse_on_empty(const char* s, OnEmpty* out) {
+    if (!std::strcmp(s, "continue")) *out = OnEmpty::Continue;
+    else if (!std::strcmp(s, "pause")) *out = OnEmpty::Pause;
+    else return false;
+    return true;
+}
+
 const char* validate(const Engineering& e, uint16_t max_rpm) {
     if (e.retract_mrev > 2000) return "retract";  // max. 2 revolutions
     if (e.calib_target_ul < 1000 || e.calib_target_ul > 200000) return "calib_target";
@@ -143,12 +152,29 @@ uint32_t window_start_hour(LimitMode m, int64_t now_utc, int64_t local_midnight_
 
 const char* check_dose(uint32_t ul, const PumpSettings& p, const Engineering& e, const PumpState& s,
                        uint32_t used_today_ul) {
-    (void)s;
     if (p.mode == Mode::Disabled) return "pump_disabled";
+    if (p.capacity_ul && p.on_empty == OnEmpty::Pause && s.remaining_ul <= 0) return "container_empty";
     if (ul < e.min_dose_ul) return "dose_too_small";
     if (ul > kMaxDoseUl) return "dose_too_large";
     if (p.daily_limit_ul && static_cast<uint64_t>(used_today_ul) + ul > p.daily_limit_ul) return "daily_limit";
     return nullptr;
+}
+
+void take_dose(PumpState& s, uint32_t ul) {
+    if (!ul) return;
+    const int64_t r = int64_t(s.remaining_ul) - ul;
+    if (r < 0 && s.empty_doses < UINT8_MAX) ++s.empty_doses;
+    s.remaining_ul = static_cast<int32_t>(r < -int64_t(kMaxContainerUl) ? -int64_t(kMaxContainerUl) : r);
+}
+
+void take_aside(PumpState& s, uint32_t ul) {
+    if (s.remaining_ul <= 0) return;
+    s.remaining_ul = ul >= uint32_t(s.remaining_ul) ? 0 : s.remaining_ul - static_cast<int32_t>(ul);
+}
+
+void refill(PumpState& s, int32_t remaining_ul) {
+    s.remaining_ul = remaining_ul;
+    s.empty_doses = 0;
 }
 
 // ---------------------------------------------------------------------------

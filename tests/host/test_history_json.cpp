@@ -209,7 +209,7 @@ static void test_what_changed() {
     CHECK(n > 0 && std::string(line).find(",settings,0.000,0.000,time\r\n") != std::string::npos);
     // everything at once still fits (the CSV export flushes with 256 bytes left)
     n = hj::csv_line(ev(Kind::Settings, 2, 0, 0, (1 << kChangedCount) - 1, "set"), local_at(kDay, 8, 0), line, sizeof(line));
-    CHECK(n > 0 && n < 256 && std::string(line).find("+reminder+direction(cw)\r\n") != std::string::npos);
+    CHECK(n > 0 && n < 256 && std::string(line).find("+reminder+direction(cw)+on_empty\r\n") != std::string::npos);
 }
 
 int main() {

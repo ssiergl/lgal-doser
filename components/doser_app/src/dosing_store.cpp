@@ -55,6 +55,8 @@ void load_settings(int pump, dose::PumpSettings* p) {
     p->name[sizeof(p->name) - 1] = 0;
     // stored before the reminder: the byte was padding
     if (p->recal_months > dose::kMaxRecalMonths) p->recal_months = dose::PumpSettings{}.recal_months;
+    // stored before 0.1.1: the byte was padding
+    if (p->on_empty > dose::OnEmpty::Pause) p->on_empty = dose::OnEmpty::Continue;
 }
 
 esp_err_t save_settings(int pump, const dose::PumpSettings& p) {

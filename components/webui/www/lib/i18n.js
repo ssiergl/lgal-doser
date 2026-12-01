@@ -95,6 +95,7 @@ add({
     'err.supply_missing': 'No 24 V supply',
     'err.supply_low': '24 V supply too low',
     'err.daily_limit': 'Daily limit would be exceeded',
+    'err.container_empty': 'The container is empty and the pump pauses then – refill it first',
     'err.time_invalid': 'No valid time',
     'err.driver_unavailable': 'Driver not reachable',
     'err.dose_too_small': 'Amount below the minimum dose',

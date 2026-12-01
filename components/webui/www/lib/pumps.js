@@ -10,25 +10,30 @@ add({
   en: {
     'pump': 'Pump {n}',
     'st.idle': 'Ready', 'st.dosing': 'Dosing', 'st.priming': 'Priming', 'st.calibrating': 'Calibrating',
-    'st.disabled': 'Off', 'st.manual_only': 'Manual only',
-    'al.low': 'Container almost empty', 'al.empty': 'Container empty', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day',
+    'st.disabled': 'Off', 'st.manual_only': 'Manual only', 'st.paused': 'Paused',
+    'al.low': 'Container almost empty', 'al.empty': 'Container empty',
+    'al.empty.pause': 'Container empty – the pump pauses until it is refilled', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day',
     'al.uncal': 'Not calibrated', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New tube – calibrate again', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the tube',
     'al.fault': 'Last run stopped: driver fault',
     'al.delayed': 'Dose waiting (lock time)', 'al.skipped': '{n} doses skipped today', 'al.calib': 'Enter the measured amount',
     'day.tomorrow': 'tomorrow',
     'ct.untracked': 'not tracked',
+    'ct.empty': 'Empty', 'ct.left': '{ml} ml left',
+    'ct.since.continue': 'Empty · {ml} ml dosed since', 'ct.since.pause': 'Empty · {ml} ml skipped since',
+    'ct.doses1': '1 dose', 'ct.doses': '{n} doses',
     'ov.today': 'Today', 'ov.range': 'Lasts', 'ov.next': 'Next', 'ov.none': '–',
-    'ov.days': '{d} days', 'ov.day1': '1 day', 'ov.empty': 'Empty', 'ov.next.boost': 'incl. {ml} ml boost', 'ov.boost.note': 'incl. boost (+{ml} ml per dose)',
+    'ov.days': '{d} days', 'ov.day1': '1 day', 'ov.next.boost': 'incl. {ml} ml boost', 'ov.boost.note': 'incl. boost (+{ml} ml per dose)',
   },
 });
 
 export const pumpName = p => p.name || t('pump', { n: p.pump });
 export const pumpColor = n => `var(--p${n})`;
 
-// Status chip: activity first, then mode
+// Status chip: activity first, then mode, then a pause at an empty container
 export function status(p) {
   if (p.activity !== 'idle') return { key: 'st.' + p.activity, cls: p.activity === 'dosing' ? 'acc' : 'svc' };
   if (p.mode === 'disabled') return { key: 'st.disabled', cls: '' };
+  if (pausedEmpty(p.container)) return { key: 'st.paused', cls: 'err' };
   if (p.mode === 'manual_only') return { key: 'st.manual_only', cls: 'warn' };
   return { key: 'st.idle', cls: 'ok' };
 }
@@ -36,8 +41,13 @@ export function status(p) {
 // Days the container lasts with the schedule (null = unknown)
 export const daysLeft = sp => (sp && sp.remaining_days !== null && sp.remaining_days !== undefined ? sp.remaining_days : null);
 
-// The range as text: whole days, rounded down (less than a day is "0 days"), "Empty" at 0 ml
-const isEmpty = c => c.tracked && c.remaining_ml <= 0;
+// The range as text: whole days, rounded down (less than a day and an empty container are "0 days")
+export const isEmpty = c => c.tracked && c.remaining_ml <= 0;
+// Empty and set to pause then: no dose runs until it is refilled
+export const pausedEmpty = c => isEmpty(c) && c.on_empty === 'pause';
+// Dosed (or skipped while paused) since the container was empty
+export const sinceEmpty = c => (isEmpty(c) && c.since_empty_ml > 0 ? c.since_empty_ml : 0);
+export const dosesText = n => (n === 1 ? t('ct.doses1') : t('ct.doses', { n }));
 const daysText = d => Math.floor(d) === 1 ? t('ov.day1') : t('ov.days', { d: num(Math.floor(d), 0) });
 
 // Colour class of a supply in days against the container thresholds in
@@ -62,7 +72,7 @@ export function alerts(p, sp) {
   if (p.calibration.pending) out.push({ cls: 'warn', text: t('al.calib') });
   const dc = c.tracked ? daysCls(d, c) : '';
   // an empty container is an alarm even without a schedule (no range then)
-  if (isEmpty(c)) out.push({ cls: 'err', text: t('al.empty') });
+  if (isEmpty(c)) out.push({ cls: 'err', text: t(c.on_empty === 'pause' ? 'al.empty.pause' : 'al.empty') });
   else if (dc === 'err') out.push({ cls: 'err', text: t('al.low') });
   else if (dc === 'warn') out.push({ cls: 'warn', text: Math.floor(d) === 1 ? t('al.day1') : t('al.days', { d: num(Math.floor(d), 0) }) });
   if (sp && sp.delayed) out.push({ cls: 'warn', text: t('al.delayed') });
@@ -104,6 +114,14 @@ export function PumpTabs({ current, pumps, base = '#/pump/' }) {
       <span class="badge">${p.pump}</span><span class="nm">${pumpName(p)}</span></a>`)}</nav>`;
 }
 
+// Line under the stats of the overview: the content, or "Empty" with the amount since then
+export function ContainerLeft({ c }) {
+  if (!isEmpty(c)) return html`<div class="mut small num">${t('ct.left', { ml: num(c.remaining_ml, 2) })}</div>`;
+  const s = sinceEmpty(c);
+  return html`<div class="err small num">${s ? t('ct.since.' + (c.on_empty === 'pause' ? 'pause' : 'continue'), { ml: num(s, 2) })
+    : t('ct.empty')}</div>`;
+}
+
 // ---------------------------------------------------------------------------
 // Container graphic: canister with liquid level in the pump colour
 
@@ -128,7 +146,7 @@ export function Container({ p, sp, size = 'm', style }) {
   const top = 24, bottom = 154, h = bottom - top;
   const y = bottom - (h * pct) / 100;
   const color = pumpColor(p.pump);
-  const level = !c.tracked ? 'none' : daysCls(daysLeft(sp), c);
+  const level = !c.tracked ? 'none' : isEmpty(c) ? 'err' : daysCls(daysLeft(sp), c);
   return html`<svg class=${'canister ' + size} style=${style} viewBox="0 0 120 160" role="img"
       aria-label=${c.tracked ? num(pct, 0) + ' %' : t('ct.untracked')}>
     <defs><clipPath id=${id}><rect x="14" y="24" width="92" height="130" rx="16"/></clipPath></defs>
@@ -162,9 +180,8 @@ export function PumpStats({ p, sp, nowLocal, boostNote }) {
           title=${bt > 0 ? t('ov.next.boost', { ml: num(bt, 2) }) : null}> / ${num(plan, 2)}</span> ml</b></div>
       <div class="bar"><i style=${{ width: pct + '%', background: pumpColor(p.pump) }}></i></div>
     </div>
-    <div class="kv"><span class="mut">${t('ov.range')}</span><b class="num">${isEmpty(p.container)
-      ? html`<span class="err">${t('ov.empty')}</span>` : d === null ? none
-      : html`<span class=${daysCls(d, p.container)}>${daysText(d)}</span>`}</b></div>
+    <div class="kv"><span class="mut">${t('ov.range')}</span><b class="num">${d === null ? none
+      : html`<span class=${isEmpty(p.container) ? 'err' : daysCls(d, p.container)}>${daysText(d)}</span>`}</b></div>
     <div class="kv"><span class="mut">${t('ov.next')}</span>
       <b class="num">${nx ? html`${whenLocal(nx.local, nowLocal)} <span class="mut">·</span> <span class=${nx.boost_ml ? 'acc' : null}
         title=${nx.boost_ml ? t('ov.next.boost', { ml: num(nx.boost_ml, 2) }) : null}>${num(nx.ml, 2)} ml</span>` : none}</b></div>

@@ -9,7 +9,8 @@
 //   <b>/status                online | offline (retained, last will)
 //   <b>/state                 {"critical","warning","conditions":[...],"supply_v"?}
 //   <b>/pump/<n>/state        {"activity","total_ml","planned_ml","remaining_ml",
-//                              "days","next","schedule","amount_ml","tube_h","last"}
+//                              "since_empty_ml","days","next","schedule","amount_ml",
+//                              "tube_h","last"}
 //   <b>/update                {"installed_version","latest_version","release_url"?,
 //                              "in_progress","update_percentage"} (update entity)
 //   commands (only with "control" enabled):
@@ -55,7 +56,7 @@ struct PumpState {
     uint64_t total_ul = 0;
     uint32_t planned_ul = 0;
     bool tracked = false;        // container size known
-    int32_t remaining_ul = 0;
+    int32_t remaining_ul = 0;    // below 0: amount since the container was empty
     float days = -1.0f;          // < 0 = unknown
     bool has_next = false;
     int64_t next_utc = 0;

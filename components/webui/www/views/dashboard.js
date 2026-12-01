@@ -6,12 +6,12 @@
 // (the texts are on the pump page, one tap away).
 import { html } from '../lib/html.js';
 import { add, num, t } from '../lib/i18n.js';
-import { Container, Ic, PumpStats, alerts, pumpColor, pumpName, status, fittedOf } from '../lib/pumps.js';
+import { Container, ContainerLeft, Ic, PumpStats, alerts, pumpColor, pumpName, status, fittedOf } from '../lib/pumps.js';
 import { useStore } from '../lib/store.js';
 
 add({
   en: {
-    'dash.title': 'Overview', 'dash.left': '{ml} ml left',
+    'dash.title': 'Overview',
     'dash.run': '{done} of {target} ml', 'dash.prime': '{s} s · {ml} ml', 'dash.boost': 'Boost running',
     'dash.err1': '1 error', 'dash.errs': '{n} errors', 'dash.warn1': '1 warning', 'dash.warns': '{n} warnings',
   },
@@ -56,7 +56,7 @@ function PumpCard({ p, sp, nowLocal }) {
       <${Container} p=${p} sp=${sp}/>
       <div class="pc-stats">
         <${PumpStats} p=${p} sp=${sp} nowLocal=${nowLocal}/>
-        ${p.container.tracked && html`<div class="mut small num">${t('dash.left', { ml: num(p.container.remaining_ml, 2) })}</div>`}
+        ${p.container.tracked && html`<${ContainerLeft} c=${p.container}/>`}
       </div>
     </div>
     ${running && html`<div class="pc-foot"><${Running} p=${p}/></div>`}

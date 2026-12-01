@@ -116,21 +116,71 @@ static void test_abort_and_container() {
     CHECK(dosing::set_container(p, dose::kMaxContainerUl, -1) == nullptr);
     CHECK(dosing::status(p).state.remaining_ul == int32_t(dose::kMaxContainerUl));
     CHECK(dosing::set_container(p, -1, 500000) == nullptr);  // back to 500 ml, full
-    // a forgotten refill: the container stops at 0 ml, the dose still runs
+    // a forgotten refill: the dose still runs, below 0 ml the amount counts as since empty
     CHECK(dosing::set_container(p, 1500, -1) == nullptr);
     CHECK(dosing::dose(p, 2000, dosing::Trigger::Api) == nullptr);
-    CHECK(dosing::status(p).state.remaining_ul == 0);
+    CHECK(dosing::status(p).state.remaining_ul == -500 && dosing::status(p).state.empty_doses == 1);
     CHECK(sim::run_until_idle(p));
-    CHECK(dosing::status(p).state.remaining_ul == 0);
-    // aborted with less pumped than was left: the rest comes back
+    s = dosing::status(p);
+    CHECK(s.state.remaining_ul == -500 && dose::since_empty_ul(s.state) == 500 && s.state.empty_doses == 1);
+    auto* d2 = sim::last_event(history::Kind::Dose, 2);
+    CHECK(d2 && (d2->value & history::kDoseFromEmpty) && (d2->value & 0xFF) == 0);
+    CHECK(dosing::dose(p, 1000, dosing::Trigger::Api) == nullptr);
+    CHECK(sim::run_until_idle(p));
+    s = dosing::status(p);
+    CHECK(s.state.remaining_ul == -1500 && s.state.empty_doses == 2);
+    // refilled: the history entry names the amount since empty, the count starts again
+    CHECK(dosing::set_container(p, -1, 500000) == nullptr);
+    c = sim::last_event(history::Kind::Container, 2);
+    CHECK(c && c->done_ul == 1500 && c->value == 500000 && std::strcmp(history::code_str(c->code), "refilled") == 0);
+    s = dosing::status(p);
+    CHECK(s.state.remaining_ul == 500000 && s.state.empty_doses == 0);
+    CHECK(dosing::dose(p, 1000, dosing::Trigger::Api) == nullptr);
+    CHECK(sim::run_until_idle(p));
+    d2 = sim::last_event(history::Kind::Dose, 2);
+    CHECK(d2 && !(d2->value & history::kDoseFromEmpty));
+    // aborted with less pumped than was left: the rest comes back, nothing counts as since empty
     CHECK(dosing::set_container(p, 15000, -1) == nullptr);
     CHECK(dosing::dose(p, 20000, dosing::Trigger::Api) == nullptr);
-    CHECK(dosing::status(p).state.remaining_ul == 0);
+    CHECK(dosing::status(p).state.remaining_ul == -5000 && dosing::status(p).state.empty_doses == 1);
     for (int i = 0; i < 100; ++i) sim::tick();
     dosing::stop(p);
     CHECK(sim::run_until_idle(p));
     s = dosing::status(p);
     CHECK(s.last_done_ul < 15000 && s.state.remaining_ul == int32_t(15000 - s.last_done_ul));
+    CHECK(s.state.empty_doses == 0);
+    d2 = sim::last_event(history::Kind::Dose, 2);
+    CHECK(d2 && !(d2->value & history::kDoseFromEmpty));
+    // aborted after more than was left: only the pumped part counts
+    CHECK(dosing::set_container(p, 1000, -1) == nullptr);
+    CHECK(dosing::dose(p, 20000, dosing::Trigger::Api) == nullptr);
+    for (int i = 0; i < 100; ++i) sim::tick();
+    dosing::stop(p);
+    CHECK(sim::run_until_idle(p));
+    s = dosing::status(p);
+    CHECK(s.last_done_ul > 1000 && s.state.remaining_ul == int32_t(1000 - s.last_done_ul) && s.state.empty_doses == 1);
+    // the pump pauses at an empty container: no dose, priming still works
+    auto set = dosing::settings(p);
+    set.on_empty = dose::OnEmpty::Pause;
+    CHECK(dosing::set_settings(p, set, history::Source::Api) == nullptr);
+    auto* ch = sim::last_event(history::Kind::Settings, 2);
+    CHECK(ch && ch->value == history::kChOnEmpty);
+    CHECK_STR(dosing::dose(p, 1000, dosing::Trigger::Api), "container_empty");
+    const int32_t before = dosing::status(p).state.remaining_ul;
+    dosing::count_missed(p, 1000);  // a skipped scheduled dose
+    s = dosing::status(p);
+    CHECK(s.state.remaining_ul == before - 1000 && s.state.empty_doses == 2);
+    CHECK(dosing::prime_start(p) == nullptr);
+    dosing::prime_stop(p);
+    CHECK(sim::run_until_idle(p));
+    CHECK(dosing::status(p).state.remaining_ul == before - 1000);
+    // refilled: it doses again
+    CHECK(dosing::set_container(p, 10000, -1) == nullptr);
+    CHECK(dosing::dose(p, 1000, dosing::Trigger::Api) == nullptr);
+    CHECK(sim::run_until_idle(p));
+    set.on_empty = dose::OnEmpty::Continue;
+    CHECK(dosing::set_settings(p, set, history::Source::Api) == nullptr);
+    CHECK(dosing::set_container(p, -1, 500000) == nullptr);
 }
 
 static void test_stop_during_unretract() {

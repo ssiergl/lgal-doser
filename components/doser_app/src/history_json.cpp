@@ -98,7 +98,9 @@ void write_event(lgal::Json& j, const Event& e, int64_t local, bool leave_open) 
         case Kind::CalibRun:
             j.kv("target_ml", ml(e.target_ul), 3).kv("done_ml", ml(e.done_ul), 3);
             // started over the lock time of this pump (user's choice)
-            if (e.kind == Kind::Dose && e.value > 0) j.kv("lock_overridden", static_cast<int64_t>(e.value));
+            if (e.kind == Kind::Dose && (e.value & 0xFF)) j.kv("lock_overridden", static_cast<int64_t>(e.value & 0xFF));
+            // (part of) the dose came from a container that is empty by calculation
+            if (e.kind == Kind::Dose && (e.value & history::kDoseFromEmpty)) j.kv("from_empty", true);
             break;
         case Kind::Skip:
             if (e.target_ul) j.kv("target_ml", ml(e.target_ul), 3);
@@ -106,6 +108,8 @@ void write_event(lgal::Json& j, const Event& e, int64_t local, bool leave_open) 
             break;
         case Kind::Container:
             j.kv("remaining_ml", ml(e.value), 3).kv("capacity_ml", ml(e.target_ul), 3);
+            // dosed or skipped since the container was empty (from 0.1.1)
+            if (e.done_ul) j.kv("since_empty_ml", ml(e.done_ul), 3);
             break;
         case Kind::Calibration:
             j.kv("target_ml", ml(e.target_ul), 3).kv("measured_ml", ml(e.done_ul), 3).kv("ul_per_rev", e.value / 1000.0, 2);
@@ -186,10 +190,13 @@ const char* csv_header() { return "utc,local,kind,pump,source,code,target_ml,don
 size_t csv_line(const Event& e, int64_t local, char* out, size_t len) {
     char loc[20];
     fmt_local_s(local, loc);
-    char value[96] = "";
+    char value[128] = "";
     switch (e.kind) {
-        case Kind::Dose:  // pump whose lock time was passed over
-            if (e.value > 0) std::snprintf(value, sizeof(value), "%ld", long(e.value));
+        case Kind::Dose:  // pump whose lock time was passed over, "from_empty"
+            if (e.value & 0xFF) std::snprintf(value, sizeof(value), "%ld", long(e.value & 0xFF));
+            if (e.value & history::kDoseFromEmpty)
+                std::snprintf(value + std::strlen(value), sizeof(value) - std::strlen(value), "%sfrom_empty",
+                              value[0] ? " " : "");
             break;
         case Kind::Container: std::snprintf(value, sizeof(value), "%.3f", ml(e.value)); break;
         case Kind::Calibration: std::snprintf(value, sizeof(value), "%.2f", e.value / 1000.0); break;

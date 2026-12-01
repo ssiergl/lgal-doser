@@ -123,8 +123,12 @@ void set_locks(const sched::Locks& l);
 // Parameters for the run-time estimate of scheduled doses
 sched::RunParams run_params(int pump);
 const char* set_engineering(const dose::Engineering& e);
-// Container: set remaining amount (refill), capacity (-1 = unchanged)
+// Container: set remaining amount (refill), capacity (-1 = unchanged). The
+// amount since empty starts again.
 const char* set_container(int pump, int64_t remaining_ul, int64_t capacity_ul);
+// A scheduled dose of ul was skipped because the container is empty and the
+// pump pauses then: it counts as since empty (the aquarium misses it)
+void count_missed(int pump, uint32_t ul);
 // Tube counter: reset (0 = new tube, the pump has to be calibrated again) or
 // set to hours
 const char* set_tube_hours(int pump, uint32_t hours);

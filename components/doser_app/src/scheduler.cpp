@@ -279,6 +279,8 @@ void try_start(int p, int64_t now) {
         save(p);
         return;
     }
+    // paused at an empty container: the aquarium misses the planned amount
+    if (is(e, "container_empty")) dosing::count_missed(p, r.due.ul);
     skip(p, e, r.due, now);
 }
 

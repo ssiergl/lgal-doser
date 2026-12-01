@@ -46,6 +46,7 @@ constexpr ErrInfo kErrors[] = {
     {"supply_missing", "409 Conflict", "No 24 V supply"},
     {"supply_low", "409 Conflict", "24 V supply too low"},
     {"daily_limit", "409 Conflict", "Daily limit would be exceeded"},
+    {"container_empty", "409 Conflict", "Container empty and the pump pauses then - refill it first"},
     {"time_invalid", "409 Conflict", "No valid time - daily limit cannot be checked"},
     {"driver_unavailable", "409 Conflict", "Driver not reachable or not configured"},
     {"speed_out_of_range", "400 Bad Request", "Speed out of range"},
@@ -158,6 +159,9 @@ void write_pump(Json& j, int i) {
     const int32_t rem = st.remaining_ul > 0 ? st.remaining_ul : 0;
     j.obj("container").kv("tracked", set.capacity_ul > 0).kv("capacity_ml", ml(set.capacity_ul), 2).kv("remaining_ml", ml(rem), 2);
     if (set.capacity_ul) j.kv("percent", 100.0 * rem / set.capacity_ul, 1);
+    // dosed (or skipped while paused) since the container was empty, until it is refilled
+    j.kv("since_empty_ml", ml(dose::since_empty_ul(st)), 2).kv("since_empty_doses", static_cast<int>(st.empty_doses));
+    j.kv("on_empty", dose::on_empty_str(set.on_empty));
     // thresholds in effect; own_* = 0: engineering default
     j.kv("warn_days", dose::warn_days(set, eng)).kv("low_days", dose::low_days(set, eng));
     j.kv("own_warn_days", set.warn_days).kv("own_low_days", set.low_days).end();
@@ -329,6 +333,8 @@ esp_err_t post_settings(httpd_req_t* req) {
         if (v < 0 || v > 60) return fail(req, "invalid_param", "low_days=0..60");
         s.low_days = static_cast<uint8_t>(v);
     }
+    if (http::query_str(req, "on_empty", buf, sizeof(buf)) && !dose::parse_on_empty(buf, &s.on_empty))
+        return fail(req, "invalid_param", "on_empty=continue|pause");
     // Direction is the driver's GCONF.shaft (DIR is wired to GND); the engine
     // changes it only while no job of the pump runs, before the settings.
     auto dir = dosing::Direction::Keep;
@@ -465,6 +471,8 @@ void write_live(Json& j) {
         const int32_t rem = s.state.remaining_ul > 0 ? s.state.remaining_ul : 0;
         j.kv("remaining_ml", ml(rem), 2);
         if (set.capacity_ul) j.kv("percent", 100.0 * rem / set.capacity_ul, 1);
+        j.kv("since_empty_ml", ml(dose::since_empty_ul(s.state)), 2)
+            .kv("since_empty_doses", static_cast<int>(s.state.empty_doses));
         j.kv("used_today_ml", ml(s.used_today_ul), 3);
         if (s.last_result) {
             j.obj("last")

@@ -21,7 +21,17 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Alarm "container empty" (`container_empty`) when a tracked container is at 0 ml: red LED,
   history entry, MQTT/Home Assistant (`critical` with `pumpN_container_empty`). It holds
   together with "almost empty", and both end when the container is refilled; the web UI shows
-  only the more urgent of the two. The pump keeps dosing, as the content is calculated.
+  only the more urgent of the two. By default the pump keeps dosing, as the content is calculated.
+- Amount since empty: what a pump doses from a container at 0 ml is counted until it is
+  refilled, shown as "Empty · x ml dosed since" on the overview and with the number of doses on
+  the pump page, and sent to Home Assistant (new sensor "Since empty"). In the history such doses
+  are marked "container empty", and the refill entry names the amount.
+- Make up after refilling: when a container is refilled after an amount since empty, the web UI
+  offers to make it up as a boost over the scheduled doses (amount and days from the plan, or
+  adjusted in the boost card first).
+- Pump setting "When the container is empty": keep dosing (default) or pause. A paused pump
+  refuses every dose (`container_empty`) until the container is refilled; its scheduled doses are
+  skipped with this reason and count as since empty. Status "Paused".
 
 ### Changed
 
@@ -30,8 +40,8 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Container amounts with 2 decimals everywhere: overview, pump page, history and the edit
   form, which used to round to whole ml (0.5 ml left showed as 1 ml, and saving the form
   unchanged wrote 1 ml back). The Home Assistant sensor reports 2 decimals as well.
-- Range in whole days, rounded down: less than a day shows "0 days" instead of "< 1 day",
-  and an empty container shows "Empty".
+- Range in whole days, rounded down: less than a day and an empty container show "0 days"
+  instead of "< 1 day"; the overview card says "Empty" below it instead of "0.00 ml left".
 - The container graphic shows no waves at "0%" (a few drops left showed wave crests above the
   bottom).
 

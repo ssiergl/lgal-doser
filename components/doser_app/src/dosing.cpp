@@ -41,7 +41,9 @@ struct Job {
     // booking (dosing only)
     uint32_t booked_hour = 0;       // ledger hour
     uint32_t booked_ul = 0;
-    int32_t ctr_before = -1;        // container before the booking, -1 = not tracked
+    bool ctr = false;               // container tracked: booked from it
+    int32_t ctr_before = 0;         // container before the booking
+    uint8_t empty_before = 0;       //   and its doses since empty
     bool booked_ledger = false;     // only with valid time
     // sequence
     int64_t phase_start_us = 0;
@@ -174,13 +176,6 @@ const char* begin(int i, Activity act, uint32_t main_steps, int tier, uint16_t u
     return nullptr;
 }
 
-// Container after taking ul: never below 0 (a forgotten refill must not
-// count on into the negative)
-int32_t drained(int32_t remaining, uint32_t ul) {
-    const int64_t r = int64_t(remaining) - int64_t(ul);
-    return r > 0 ? static_cast<int32_t>(r) : 0;
-}
-
 void refund(Pump& p, uint32_t ul) {
     Job& j = p.job;
     if (!ul || !j.booked_ul) return;
@@ -188,7 +183,11 @@ void refund(Pump& p, uint32_t ul) {
     if (j.booked_ledger) p.st.ledger.subtract(j.booked_hour, ul);
     p.st.total_ul -= ul;
     j.booked_ul -= ul;
-    if (j.ctr_before >= 0) p.st.remaining_ul = drained(j.ctr_before, j.booked_ul);
+    if (j.ctr) {
+        p.st.remaining_ul = j.ctr_before;
+        p.st.empty_doses = j.empty_before;
+        dose::take_dose(p.st, j.booked_ul);
+    }
 }
 
 void finish(int i, bool fault) {
@@ -216,7 +215,9 @@ void finish(int i, bool fault) {
     const auto kind = j.act == Activity::Priming       ? history::Kind::Prime
                       : j.act == Activity::Calibrating ? history::Kind::CalibRun
                                                        : history::Kind::Dose;
-    log_event(kind, i, j.trigger, result, j.target_ul, j.done_ul, j.lock_over);
+    // a dose (part of it) from a container that is empty by calculation
+    const int32_t empty = j.act == Activity::Dosing && j.ctr && p.st.remaining_ul < 0 ? history::kDoseFromEmpty : 0;
+    log_event(kind, i, j.trigger, result, j.target_ul, j.done_ul, j.lock_over | empty);
     j = Job{};
 }
 
@@ -427,8 +428,8 @@ const char* dose(int pump, uint32_t ul, Trigger trigger, int tier, int64_t* retr
     const bool ledger = time_valid();  // without a time no assignment to a day is possible
     const uint32_t hour = ledger ? dose::ledger_hour(now, local_midnight(now)) : 0;
     if (ledger) p.st.ledger.add(hour, ul);
-    const int32_t ctr_before = p.set.capacity_ul ? (p.st.remaining_ul > 0 ? p.st.remaining_ul : 0) : -1;
-    if (ctr_before >= 0) p.st.remaining_ul = drained(ctr_before, ul);
+    const bool ctr = p.set.capacity_ul != 0;
+    if (ctr) dose::take_dose(p.st, ul);
     p.st.total_ul += ul;
     p.st.retracted_mrev = 0;  // will be compensated right away
     dosing_store::save_state(pump, p.st);
@@ -444,7 +445,9 @@ const char* dose(int pump, uint32_t ul, Trigger trigger, int tier, int64_t* retr
     j.target_ul = ul;
     j.booked_hour = hour;
     j.booked_ul = ul;
-    j.ctr_before = ctr_before;
+    j.ctr = ctr;
+    j.ctr_before = before.remaining_ul;
+    j.empty_before = before.empty_doses;
     j.booked_ledger = ledger;
     j.lock_over = locked && by >= 0 ? static_cast<uint8_t>(by + 1) : 0;
     ESP_LOGI(TAG, "Pump %d: dose %" PRIu32 " ul (%s) = %" PRIu32 " steps at %" PRIu32 " steps/s", pump + 1, ul,
@@ -525,7 +528,7 @@ const char* calibrate_apply(int pump, uint32_t measured_ul) {
     p.calib_pending = false;
     if (dosing_store::save_settings(pump, p.set) != ESP_OK) return "storage_error";
     // The collected amount is missing from the container
-    if (p.set.capacity_ul) p.st.remaining_ul = drained(p.st.remaining_ul, measured_ul);
+    if (p.set.capacity_ul) dose::take_aside(p.st, measured_ul);
     if (p.set.capacity_ul || (p.st.flags & dose::kTubeChanged)) {
         p.st.flags &= static_cast<uint8_t>(~dose::kTubeChanged);
         dosing_store::save_state(pump, p.st);
@@ -566,6 +569,7 @@ int32_t settings_changes(const dose::PumpSettings& a, const dose::PumpSettings& 
     if (a.warn_days != b.warn_days || a.low_days != b.low_days) m |= history::kChThresholds;
     if (a.ul_per_rev != b.ul_per_rev) m |= history::kChCalibration;
     if (a.recal_months != b.recal_months) m |= history::kChReminder;
+    if (a.on_empty != b.on_empty) m |= history::kChOnEmpty;
     return m;
 }
 
@@ -590,7 +594,7 @@ const char* set_settings(int pump, const dose::PumpSettings& s, history::Source 
     if (!valid_pump(pump)) return "invalid_param";
     if (s.speed_tier >= dose::kTiers || s.retract_mrev < -1 || s.retract_mrev > 2000 ||
         s.daily_limit_ul > 10000000 || s.capacity_ul > dose::kMaxContainerUl || !dose::valid_ul_per_rev(s.ul_per_rev) ||
-        s.mode > dose::Mode::Disabled || s.warn_days > 60 || s.low_days > 60 || s.recal_months > dose::kMaxRecalMonths ||
+        s.mode > dose::Mode::Disabled || s.on_empty > dose::OnEmpty::Pause || s.warn_days > 60 || s.low_days > 60 || s.recal_months > dose::kMaxRecalMonths ||
         dir > Direction::Ccw)
         return "invalid_param";
     Guard g;
@@ -668,13 +672,24 @@ const char* set_container(int pump, int64_t remaining_ul, int64_t capacity_ul) {
         p.set.capacity_ul = static_cast<uint32_t>(capacity_ul);
         if (dosing_store::save_settings(pump, p.set) != ESP_OK) return "storage_error";
     }
-    if (remaining_ul >= 0) p.st.remaining_ul = static_cast<int32_t>(remaining_ul);
-    else if (capacity_ul >= 0) p.st.remaining_ul = static_cast<int32_t>(cap);  // new container: full
+    // the amount since empty goes into the history entry; a new amount starts the count again
+    const uint32_t since_empty = dose::since_empty_ul(p.st);
+    if (remaining_ul >= 0) dose::refill(p.st, static_cast<int32_t>(remaining_ul));
+    else if (capacity_ul >= 0) dose::refill(p.st, static_cast<int32_t>(cap));  // new container: full
     dosing_store::save_state(pump, p.st);
-    log_setting(history::Kind::Container, pump, remaining_ul < 0 ? "refilled" : "set", p.set.capacity_ul, 0,
-                p.st.remaining_ul);
+    log_setting(history::Kind::Container, pump, remaining_ul < 0 ? "refilled" : "set", p.set.capacity_ul,
+                since_empty, p.st.remaining_ul);
     ESP_LOGI(TAG, "Pump %d: container %" PRId32 " of %" PRIu32 " ul", pump + 1, p.st.remaining_ul, p.set.capacity_ul);
     return nullptr;
+}
+
+void count_missed(int pump, uint32_t ul) {
+    if (!valid_pump(pump)) return;
+    Guard g;
+    Pump& p = s_p[pump];
+    if (!p.set.capacity_ul) return;
+    dose::take_dose(p.st, ul);
+    dosing_store::save_state(pump, p.st);
 }
 
 void clear_today() {

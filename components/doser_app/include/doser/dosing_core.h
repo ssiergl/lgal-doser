@@ -23,11 +23,16 @@ constexpr uint32_t kMaxContainerUl = 100000000;  // 100 l: container size and re
 
 enum class Mode : uint8_t { Auto = 0, ManualOnly = 1, Disabled = 2 };
 enum class LimitMode : uint8_t { CalendarDay = 0, Rolling24h = 1 };
+// A tracked container at 0 ml: keep dosing (the content is calculated, there may be some left)
+// or pause the pump until it is refilled
+enum class OnEmpty : uint8_t { Continue = 0, Pause = 1 };
 
 const char* mode_str(Mode m);
 bool parse_mode(const char* s, Mode* out);
 const char* limit_mode_str(LimitMode m);
 bool parse_limit_mode(const char* s, LimitMode* out);
+const char* on_empty_str(OnEmpty o);
+bool parse_on_empty(const char* s, OnEmpty* out);
 
 // ---------------------------------------------------------------------------
 // Global engineering parameters (super admin, functional spec 11.2)
@@ -60,8 +65,10 @@ struct PumpSettings {
     uint8_t warn_days = 0;         // own container thresholds in days, 0 = engineering default
     uint8_t low_days = 0;          //   (in the padding before calibrated_at: stored layout unchanged)
     uint8_t recal_months = 3;      // reminder to calibrate again after months, 0 = off
+    OnEmpty on_empty = OnEmpty::Continue;  // in the last padding byte before calibrated_at
     int64_t calibrated_at = 0;     // UTC of the last calibration
 };
+static_assert(sizeof(PumpSettings) == 56, "stored layout");
 constexpr uint8_t kMaxRecalMonths = 24;
 
 float ul_per_rev(const PumpSettings& p);  // calibrated or nominal value
@@ -124,10 +131,13 @@ uint32_t window_start_hour(LimitMode m, int64_t now_utc, int64_t local_midnight_
 // ---------------------------------------------------------------------------
 // Run state (written often -> EEPROM, NVS as fallback)
 struct PumpState {
-    int32_t remaining_ul;    // remaining amount in container (negative = overdue)
+    // Remaining amount in the container. Below 0 it counts on: -remaining_ul is
+    // the amount dosed (or skipped while paused) since the container was empty,
+    // until it is refilled. Up to 0.1.1-rc.2 it stopped at 0.
+    int32_t remaining_ul;
     uint16_t retracted_mrev; // executed retraction [1/1000 rev], compensate before the next run
     uint8_t flags;          // kTubeChanged (older records: 0)
-    uint8_t reserved;
+    uint8_t empty_doses;    // doses since the container was empty, up to 255 (older records: 0)
     uint64_t tube_ms;       // tube runtime
     uint64_t total_ul;      // total dosed (statistics)
     Ledger ledger;
@@ -138,6 +148,19 @@ static_assert(sizeof(PumpState) == 136);
 // The tube counter was reset (new tube) after the last calibration: the
 // pump has to be calibrated again; a calibration clears it.
 constexpr uint8_t kTubeChanged = 1;
+
+// Amount since the container was empty (0 while it has content)
+inline uint32_t since_empty_ul(const PumpState& s) {
+    return s.remaining_ul < 0 ? static_cast<uint32_t>(-int64_t(s.remaining_ul)) : 0;
+}
+// Take a dose of ul from the tracked container. A dose that ends below 0 counts
+// as a dose since empty; the amount stops at -kMaxContainerUl.
+void take_dose(PumpState& s, uint32_t ul);
+// Take ul that did not reach the aquarium (calibration into a measuring cup):
+// it empties the container down to 0 but never counts as since empty.
+void take_aside(PumpState& s, uint32_t ul);
+// A new amount (refill or correction): the count since empty starts again
+void refill(PumpState& s, int32_t remaining_ul);
 
 // Check before starting a dose. nullptr = allowed, otherwise error code:
 // "pump_disabled", "dose_too_small", "dose_too_large", "daily_limit"

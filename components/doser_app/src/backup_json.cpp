@@ -93,7 +93,7 @@ void write_pumps(Json& j, const Data& d) {
         const auto& p = d.pumps[i];
         j.obj().kv("pump", i + 1).kv("name", p.name).kv("mode", dose::mode_str(p.mode)).kv("tier", static_cast<int>(p.speed_tier));
         j.kv("daily_limit_ml", ml(p.daily_limit_ul), 3).kv("retract_mrev", static_cast<int>(p.retract_mrev));
-        j.kv("capacity_ml", ml(p.capacity_ul), 3);
+        j.kv("capacity_ml", ml(p.capacity_ul), 3).kv("on_empty", dose::on_empty_str(p.on_empty));
         j.kv("warn_days", p.warn_days).kv("low_days", p.low_days).kv("recal_months", p.recal_months);
         j.kv("ul_per_rev", static_cast<double>(p.ul_per_rev), 3).kv("calibrated_at", p.calibrated_at);
         j.obj("schedule");
@@ -241,6 +241,9 @@ bool parse_pump(const JsonValue& v, int i, int32_t today, Data* d, Error* err) {
         return failf(err, "pumps[%d].%s", i, "recal_months");
     if (!get_ul(v["capacity_ml"], dose::kMaxContainerUl, &p.capacity_ul))
         return failf(err, "pumps[%d].%s", i, "capacity_ml");
+    // optional (backups before 0.1.1 have none: keep dosing)
+    if (v["on_empty"].valid() && (!v["on_empty"].get(buf, sizeof(buf)) || !dose::parse_on_empty(buf, &p.on_empty)))
+        return failf(err, "pumps[%d].%s", i, "on_empty");
     int64_t milli = 0;
     if (!v["ul_per_rev"].get_decimal(1000, &milli) || milli < 0 || milli > 100000000)
         return failf(err, "pumps[%d].%s", i, "ul_per_rev");

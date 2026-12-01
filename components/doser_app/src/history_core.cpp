@@ -69,7 +69,8 @@ bool parse_kind(const char* s, Kind* out) {
 const char* changed_str(int bit) {
     static constexpr const char* kNames[kChangedCount] = {"name",        "speed",       "retract",
                                                           "daily_limit", "container",   "thresholds",
-                                                          "calibration", "reminder",    "direction"};
+                                                          "calibration", "reminder",    "direction",
+                                                          "on_empty"};
     return bit >= 0 && bit < kChangedCount ? kNames[bit] : "";
 }
 

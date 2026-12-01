@@ -29,6 +29,7 @@ add({
     'hk.container': 'Container', 'hk.calibration': 'Calibration', 'hk.tube': 'Tube', 'hk.alarm': 'Alarm',
     'hs.schedule': 'schedule', 'hs.manual': 'manual', 'hs.api': 'API', 'hs.boost': 'boost', 'hs.mqtt': 'MQTT',
     'hd.done': '{d} ml', 'hd.part': '{d} of {t} ml', 'hd.over': 'lock time to {p} passed over', 'hd.slots': '{n} doses', 'hd.ct': '{r} of {c} ml',
+    'hd.ct.since': '{ml} ml since empty', 'hc.from_empty': '{r} · container empty',
     'hd.cal': '{v} ml/rev. · measured {m} of {t} ml', 'hd.tube': '{h} h',
     'hc.success': 'done', 'hc.aborted': 'stopped', 'hc.fault': 'driver fault', 'hc.locked': 'locked (update)',
     'hc.heartbeat_lost': 'stopped (connection)', 'hc.max_duration': 'stopped (max. time)',
@@ -51,7 +52,7 @@ add({
     'hd.ar.language': 'Language', 'hd.ar.time': 'Time zone / time server', 'hd.ar.led': 'Status LED', 'hd.ar.name': 'Device name',
     'hd.ch.name': 'Name', 'hd.ch.speed': 'Speed', 'hd.ch.retract': 'Anti-drip retraction', 'hd.ch.daily_limit': 'Daily limit',
     'hd.ch.container': 'Container size', 'hd.ch.thresholds': 'Container thresholds', 'hd.ch.calibration': 'Calibration',
-    'hd.ch.reminder': 'Calibration reminder', 'hd.ch.direction': 'Direction of rotation',
+    'hd.ch.reminder': 'Calibration reminder', 'hd.ch.direction': 'Direction of rotation', 'hd.ch.on_empty': 'Empty container',
     'hd.ch.dir': 'Direction of rotation → {d}', 'hd.dir.cw': 'Clockwise (CW)', 'hd.dir.ccw': 'Counter-clockwise (CCW)',
     'hd.rs.power_on': 'power on', 'hd.rs.external': 'reset', 'hd.rs.restart': 'restart', 'hd.rs.crash': 'after a crash',
     'hd.rs.watchdog': 'watchdog', 'hd.rs.brownout': 'voltage dip', 'hd.rs.other': '',
@@ -253,7 +254,10 @@ function detail(e, nameOf) {
       return e.lock_overridden ? amount + ' · ' + t('hd.over', { p: nameOf(e.lock_overridden) }) : amount;
     }
     case 'skip': return e.count > 1 ? t('hd.slots', { n: e.count }) : e.target_ml ? t('hd.done', { d: num(e.target_ml, 2) }) : '';
-    case 'container': return t('hd.ct', { r: num(e.remaining_ml, 2), c: num(e.capacity_ml, 2) });
+    case 'container': {
+      const ct = t('hd.ct', { r: num(e.remaining_ml, 2), c: num(e.capacity_ml, 2) });
+      return e.since_empty_ml ? ct + ' · ' + t('hd.ct.since', { ml: num(e.since_empty_ml, 2) }) : ct;
+    }
     case 'calibration': return t('hd.cal', { v: num(e.ul_per_rev / 1000, 3), m: num(e.measured_ml, 2), t: num(e.target_ml, 2) });
     case 'tube': return t('hd.tube', { h: e.hours });
     case 'boost': {
@@ -280,8 +284,12 @@ function codeCls(e) {
   if (e.kind === 'alarm_end') return 'ok';
   if (e.kind === 'system' && e.code === 'boot') return e.reason === 'crash' || e.reason === 'watchdog' || e.reason === 'brownout' ? 'warn' : 'mut';
   if (e.kind === 'skip') return 'warn';
+  if (e.from_empty && e.code === 'success') return 'warn';  // (part of) it from an empty container
   return kBad.includes(e.code) ? 'err' : 'mut';
 }
+
+// Result of an event; a dose from a container that is empty by calculation says so
+const codeText = e => (e.from_empty ? t('hc.from_empty', { r: t('hc.' + e.code) }) : t('hc.' + e.code));
 
 function EventsCard({ pump, keep }) {
   const s = useStore();
@@ -327,7 +335,7 @@ function EventsCard({ pump, keep }) {
         <span class="hi-p"><i class="sw"></i>${e.pump ? nameOf(e.pump) : t('hi.device')}</span>
         <span class="hi-k">${t('hk.' + e.kind)}${e.source && e.kind !== 'skip' ? html` <span class="small mut">· ${t('hs.' + e.source)}</span>` : ''}</span>
         <span class="hi-d num">${detail(e, nameOf)}</span>
-        <span class=${'hi-c small ' + codeCls(e)}>${t('hc.' + e.code)}</span>
+        <span class=${'hi-c small ' + codeCls(e)}>${codeText(e)}</span>
       </li>`)}</ul>`}
     ${more && html`<button class="sec" disabled=${busy} onClick=${() => load(list.length, list)}>${t('hi.more')}</button>`}
   </section>`;

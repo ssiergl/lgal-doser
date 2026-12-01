@@ -31,14 +31,15 @@ struct Names {
     const char* stop;
     const char* firmware;
     const char* supply;
+    const char* since_empty;
 };
 constexpr Names kDe = {"Pumpe %d",       "Status",       "Dosiert gesamt", "Geplant heute", "Vorrat",
                        "Reicht noch",    "Nächste Dosierung", "Schlauch-Betriebsstunden",
                        "Zeitplan",       "Dosiermenge",  "Dosieren",       "Alarm",         "Warnung",
-                       "Alle stoppen",   "Firmware",     "Versorgungsspannung"};
+                       "Alle stoppen",   "Firmware",     "Versorgungsspannung", "Seit leer"};
 constexpr Names kEn = {"Pump %d",   "State",      "Total dosed", "Planned today",   "Container", "Days left",
                        "Next dose", "Tube hours", "Schedule", "Dose amount", "Dose",
-                       "Alarm",     "Warning",    "Stop all", "Firmware", "Supply voltage"};
+                       "Alarm",     "Warning",    "Stop all", "Firmware", "Supply voltage", "Since empty"};
 
 double ml(int64_t ul) { return static_cast<double>(ul) / 1000.0; }
 
@@ -105,6 +106,13 @@ void write_pump(Writer& w, const DeviceInfo& d, const Names& n, int p) {
         w.name(label, n.remaining);
         j.kv("state_topic", state).kv("value_template", "{{ value_json.remaining_ml }}");
         j.kv("unit_of_measurement", "mL").kv("device_class", "volume_storage").kv("state_class", "measurement");
+        j.kv("suggested_display_precision", 2).end();
+    }
+    // dosed (or skipped while paused) since the container was empty, 0 after refilling
+    if (w.open(key + "since_empty", "sensor", on)) {
+        w.name(label, n.since_empty);
+        j.kv("state_topic", state).kv("value_template", "{{ value_json.since_empty_ml }}");
+        j.kv("unit_of_measurement", "mL").kv("device_class", "volume").kv("state_class", "measurement");
         j.kv("suggested_display_precision", 2).end();
     }
     if (w.open(key + "days", "sensor", on)) {
@@ -211,8 +219,13 @@ void fmt_iso_utc(int64_t utc, char (&out)[26]) {
 void write_pump_state(lgal::Json& j, const PumpState& s) {
     j.obj().kv("activity", s.activity).kv("total_ml", ml(static_cast<int64_t>(s.total_ul)), 3);
     j.kv("planned_ml", ml(s.planned_ul), 3);
-    if (s.tracked) j.kv("remaining_ml", ml(s.remaining_ul), 2);
-    else j.null("remaining_ml");
+    // below 0 the container counts the amount since empty
+    if (s.tracked) {
+        j.kv("remaining_ml", ml(s.remaining_ul > 0 ? s.remaining_ul : 0), 2);
+        j.kv("since_empty_ml", ml(s.remaining_ul < 0 ? -int64_t(s.remaining_ul) : 0), 2);
+    } else {
+        j.null("remaining_ml").null("since_empty_ml");
+    }
     if (s.days >= 0) j.kv("days", static_cast<double>(s.days), 1);
     else j.null("days");
     if (s.has_next) {

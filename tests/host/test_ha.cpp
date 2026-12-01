@@ -69,7 +69,7 @@ static void test_discovery() {
     CHECK(str(root["availability_topic"]) == "lgal-doser-eeff/status");
     const auto c = root["components"];
     CHECK(c.type() == lgal::JsonType::Object);
-    CHECK(c.size() == 5 * 10 + 4);
+    CHECK(c.size() == 5 * 11 + 4);
     // every full component has a unique id equal to its key
     int full = 0;
     for (int i = 0; i < c.size(); ++i) {
@@ -86,13 +86,16 @@ static void test_discovery() {
     }
     // control off: schedule/amount/dose per pump and stop are stubs;
     // no update source: the firmware entity is a stub
-    CHECK(full == 5 * 7 + 2);
+    CHECK(full == 5 * 8 + 2);
     const auto total = c["lgal_doser_eeff_p1_total"];
     CHECK(str(total["platform"]) == "sensor");
     CHECK(str(total["state_topic"]) == "lgal-doser-eeff/pump/1/state");
     CHECK(str(total["state_class"]) == "total_increasing");
     CHECK(str(total["name"]) == "Pump 1 Total dosed");
     CHECK(str(c["lgal_doser_eeff_p2_total"]["name"]) == "Kalium Total dosed");
+    const auto se = c["lgal_doser_eeff_p1_since_empty"];
+    CHECK(str(se["platform"]) == "sensor" && str(se["name"]) == "Pump 1 Since empty");
+    CHECK(str(se["value_template"]) == "{{ value_json.since_empty_ml }}" && str(se["unit_of_measurement"]) == "mL");
     CHECK(str(c["lgal_doser_eeff_p4_tube"]["unit_of_measurement"]) == "h");
     CHECK(str(c["lgal_doser_eeff_p4_tube"]["entity_category"]) == "diagnostic");
     CHECK(str(c["lgal_doser_eeff_p4_tube"]["name"]) == "Pump 4 Tube hours");
@@ -151,13 +154,13 @@ static void test_discovery() {
     }
     CHECK(nf.parse());
     const auto c3 = nf.r.root()["components"];
-    CHECK(c3.size() == 5 * 10 + 4);
+    CHECK(c3.size() == 5 * 11 + 4);
     CHECK(c3["lgal_doser_eeff_p3_total"].size() == 1 && str(c3["lgal_doser_eeff_p3_total"]["platform"]) == "sensor");
     CHECK(c3["lgal_doser_eeff_p3_tube"].size() == 1 && c3["lgal_doser_eeff_p3_dose"].size() == 1);
     CHECK(c3["lgal_doser_eeff_p4_total"].size() > 1);
     stubs = 0;
     for (int i = 0; i < c3.size(); ++i) stubs += c3.value_at(i).size() == 1;
-    CHECK(stubs == 10);  // pump 3: all 10
+    CHECK(stubs == 11);  // pump 3: all 11
 
     // board v1.1: 24 V supply as diagnostic sensor (without it no entity at all, see above)
     d.supply = true;
@@ -169,7 +172,7 @@ static void test_discovery() {
     }
     CHECK(sp.parse());
     const auto c4 = sp.r.root()["components"];
-    CHECK(c4.size() == 5 * 10 + 5);
+    CHECK(c4.size() == 5 * 11 + 5);
     const auto sup = c4["lgal_doser_eeff_supply"];
     CHECK(str(sup["platform"]) == "sensor" && str(sup["unique_id"]) == "lgal_doser_eeff_supply");
     CHECK(str(sup["state_topic"]) == "lgal-doser-eeff/state");
@@ -202,14 +205,19 @@ static void test_states() {
     lgal::Json j;
     write_pump_state(j, s);
     CHECK(std::string(j.c_str()) ==
-          R"({"activity":"dosing","total_ml":123.456,"planned_ml":5.000,"remaining_ml":480.26,"days":12.3,)"
+          R"({"activity":"dosing","total_ml":123.456,"planned_ml":5.000,"remaining_ml":480.26,"since_empty_ml":0.00,"days":12.3,)"
           R"("next":"2026-11-07T07:00:00+00:00","schedule":"ON","amount_ml":2.500,"tube_h":12.3,"last":"success"})");
     PumpState e;
     lgal::Json j2;
     write_pump_state(j2, e);
     CHECK(std::string(j2.c_str()) ==
-          R"({"activity":"idle","total_ml":0.000,"planned_ml":0.000,"remaining_ml":null,"days":null,"next":null,)"
-          R"("schedule":"OFF","amount_ml":0.000,"tube_h":0.0,"last":null})");
+          R"({"activity":"idle","total_ml":0.000,"planned_ml":0.000,"remaining_ml":null,"since_empty_ml":null,"days":null,)"
+          R"("next":null,"schedule":"OFF","amount_ml":0.000,"tube_h":0.0,"last":null})");
+    // below 0 the container counts the amount since empty
+    s.remaining_ul = -5250;
+    lgal::Json je;
+    write_pump_state(je, s);
+    CHECK(std::string(je.c_str()).find(R"("remaining_ml":0.00,"since_empty_ml":5.25,)") != std::string::npos);
 
     DeviceState ds;
     ds.critical = true;

@@ -56,7 +56,8 @@ test('container: refill, change, 2 decimals, empty, no tracking', async ({ page,
   await expect(c.getByRole('textbox', { name: 'Content now' })).toHaveValue('0.50');
   await c.getByRole('textbox', { name: 'Content now' }).fill('0');
   await c.getByRole('button', { name: 'Save' }).click();
-  await expect(c.getByText('Empty', { exact: true })).toBeVisible();
+  await expect(c.getByText('0.00 ml', { exact: true })).toBeVisible();
+  await expect(c.getByText('0 days', { exact: true })).toBeVisible();  // empty: the range is 0 days
   await expect(page.getByText('Container empty', { exact: true })).toBeVisible();  // not "almost empty"
   await expect(page.getByText('Container almost empty')).toHaveCount(0);
 
@@ -68,6 +69,83 @@ test('container: refill, change, 2 decimals, empty, no tracking', async ({ page,
   await expect(c.getByText('No container tracking')).toBeVisible();
   await expect(c.getByRole('button', { name: 'Refilled' })).toHaveCount(0);
   await restore();
+});
+
+// Dose 1 ml through the API and wait until the pump is idle again
+async function doseApi(page, n, ml) {
+  expect((await page.request.post(`/api/v1/pumps/dose?pump=${n}&ml=${ml}`)).ok()).toBe(true);
+  await expect.poll(async () => (await pumpOf(page, n)).activity, { timeout: 15_000 }).toBe('idle');
+}
+
+// Pump 5: no lock rule with another pump, so these doses hold up no other test
+test('empty container: amount since empty, make up after refilling', async ({ page, cleanup }) => {
+  const before = await pumpOf(page, 5);
+  const restore = cleanup(async () => {
+    await page.request.post('/api/v1/pumps/boost?pump=5&action=stop');
+    await page.request.post(`/api/v1/pumps/container?pump=5&capacity_ml=${before.container.capacity_ml}&remaining_ml=${before.container.remaining_ml}`);
+  });
+  await page.request.post('/api/v1/pumps/container?pump=5&remaining_ml=0.1');
+  await doseApi(page, 5, 0.6);
+  expect((await pumpOf(page, 5)).container).toMatchObject({ remaining_ml: 0, since_empty_ml: 0.5, since_empty_doses: 1 });
+  // overview: "Empty" with the amount since then below the stats, the range is 0 days
+  await open(page, '#/');
+  const pc = page.locator('a.pump-card[href="#/pump/5"]');
+  await expect(pc.getByText('Empty · 0.50 ml dosed since', { exact: true })).toBeVisible();
+  await expect(pc.getByText('0 days', { exact: true })).toBeVisible();
+  // the history marks the dose
+  const ev = (await (await page.request.get('/api/v1/history?pump=5&kind=dose&limit=1')).json()).events[0];
+  expect(ev).toMatchObject({ code: 'success', from_empty: true });
+
+  await open(page, '#/pump/5');
+  const c = page.locator('section.card.hero');
+  await expect(c.getByText('Since empty: 0.50 ml dosed (1 dose)', { exact: true })).toBeVisible();
+  await c.getByRole('button', { name: 'Refilled' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Make up the missing amount?' });
+  await expect(ask).toContainText('the pump has dosed 0.50 ml (1 dose)');
+  await expect(ask.getByRole('listitem')).toHaveText('As a boost: 0.50 ml within the next 24 hours, on top of the scheduled doses.');
+  // "Adjust…" fills the boost card instead
+  await ask.getByRole('button', { name: 'Adjust…' }).click();
+  const bc = page.locator('section.card.boost');
+  await expect(bc.getByRole('textbox', { name: 'Extra amount' })).toHaveValue('0.50');
+  await expect(bc.getByRole('textbox', { name: 'Spread over' })).toHaveValue('1');
+  await expect(bc.getByRole('textbox', { name: 'Extra amount' })).toBeFocused();
+  await expect(c.getByText(/^Since empty/)).toHaveCount(0);  // refilled: the count starts again
+
+  // once more, made up at once
+  await page.request.post('/api/v1/pumps/container?pump=5&remaining_ml=0');
+  await doseApi(page, 5, 0.3);
+  await page.reload();
+  await c.getByRole('button', { name: 'Refilled' }).click();
+  await ask.getByRole('button', { name: 'Make up', exact: true }).click();
+  await expect(c.getByRole('status')).toHaveText('Container set to full · the missing amount is made up as a boost');
+  await expect.poll(async () => (await (await page.request.get('/api/v1/schedule/status')).json()).pumps[4].boost?.total_ml).toBe(0.3);
+  await restore();
+});
+
+test.describe('paused', () => {
+  test.use({ allowErrors: /status of 409 .*\/api\/v1\/pumps\/dose/ });  // the refused dose
+  test('empty container: the pump can pause', async ({ page, cleanup }) => {
+    const before = await pumpOf(page, 5);
+    const restore = cleanup(async () => {
+      await page.request.post('/api/v1/pumps/settings?pump=5&on_empty=continue');
+      await page.request.post(`/api/v1/pumps/container?pump=5&capacity_ml=${before.container.capacity_ml}&remaining_ml=${before.container.remaining_ml}`);
+    });
+    await open(page, '#/pump/5');
+    const s = card(page, 'Settings');
+    await expect(s.getByText('The content is only calculated', { exact: false })).toBeVisible();
+    await s.getByRole('radio', { name: 'Pause' }).click();
+    await expect(s.getByText('No dose runs until the container is refilled', { exact: false })).toBeVisible();
+    await saveSettings(page);
+    expect((await pumpOf(page, 5)).container.on_empty).toBe('pause');
+    await page.request.post('/api/v1/pumps/container?pump=5&remaining_ml=0');
+    await page.reload();
+    await expect(page.getByText('Paused', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Container empty – the pump pauses until it is refilled')).toBeVisible();
+    const d = card(page, 'Dose now');
+    await d.getByRole('button', { name: 'Dose', exact: true }).click();
+    await expect(d.locator('.msg.err')).toHaveText('The container is empty and the pump pauses then – refill it first');
+    await restore();
+  });
 });
 
 test('name and operation: off greys the pump out', async ({ page, cleanup }) => {
