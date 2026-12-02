@@ -5,6 +5,9 @@
 
 #include <sys/time.h>
 
+#include <atomic>
+#include <cstdlib>
+
 #include "doser/i2c_devices.h"
 #include "doser/nvs_blob.h"
 #include "esp_log.h"
@@ -26,7 +29,7 @@ SemaphoreHandle_t s_mx = nullptr;
 State s_state;
 int32_t s_offset = 0;
 int64_t s_measured_at = 0;
-bool s_battery = false;  // fixed at boot
+std::atomic<bool> s_battery{false};  // set at boot, cleared when the RTC turns out to have kept its time
 
 struct Lock {
     Lock() { xSemaphoreTake(s_mx, portMAX_DELAY); }
@@ -69,15 +72,22 @@ void handle_ntp() {
         Lock l;
         s = s_state;
     }
+    int64_t rtc_utc = 0;
+    bool stopped = false;
+    if (rtc::read(&rtc_utc, &stopped) != ESP_OK) return;
+    if (stopped && std::abs(off) < kSetOffsetMs && s_battery.exchange(false)) {
+        // the stop flag is set, but the time is right: the oscillator kept running
+        ESP_LOGI(TAG, "RTC kept its time (%+ld ms off) although its stop flag was set", static_cast<long>(off));
+    }
     const int64_t now = now_utc();
-    const Decision d = decide(s, now, off, aging);
+    const Decision d = decide(s, now, off, aging, stopped);
     if (d.trim && d.aging != aging) {
         if (rtc::set_aging(d.aging) != ESP_OK) return;
         ESP_LOGI(TAG, "drift %+.2f ppm -> aging %d -> %d", static_cast<double>(d.ppm), aging, d.aging);
     }
     if (d.set_rtc) {
         if (rtc::write_aligned() != ESP_OK) return;
-        ESP_LOGI(TAG, "RTC set (was %+ld ms off)", static_cast<long>(off));
+        ESP_LOGI(TAG, "RTC set (was %+ld ms off%s)", static_cast<long>(off), stopped ? ", stop flag cleared" : "");
         if (!measure(&off)) return;
     }
     if (!d.set_rtc && !d.anchor && !d.trim) return;
@@ -112,7 +122,7 @@ void init() {
     // a brand-new module also reports a stopped oscillator: only warn when
     // the firmware had set the clock before
     s_battery = rtc::lost_at_boot() && s_state.ever_set;
-    if (s_battery) ESP_LOGW(TAG, "RTC lost its time while off - check the backup battery");
+    if (s_battery.load()) ESP_LOGW(TAG, "RTC lost its time while off - check the backup battery");
     if (xTaskCreate(task, "rtc_trim", 3072, nullptr, 2, &s_task) != pdPASS) ESP_LOGE(TAG, "task not started");
 }
 
@@ -124,7 +134,7 @@ void on_manual() {
     if (s_task) xTaskNotify(s_task, kManual, eSetBits);
 }
 
-bool battery_warning() { return s_battery; }
+bool battery_warning() { return s_battery.load(); }
 
 Status status() {
     Status st{};

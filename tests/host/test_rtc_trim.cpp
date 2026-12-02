@@ -80,10 +80,31 @@ static void test_restart_cases() {
     CHECK(d.anchor && !d.trim);
 }
 
+static void test_stop_flag() {
+    std::printf("Oscillator-stop flag\n");
+    State s;
+    apply(&s, decide(s, T0, 0, 0), T0, 0, 0);
+    // flag set but the time is right (the RTC kept running): set it anyway, the write clears the flag
+    auto d = decide(s, T0 + 3600, 40, 0, true);
+    CHECK(d.set_rtc && d.anchor && !d.trim);
+    // without the flag the same offset leaves the RTC alone
+    d = decide(s, T0 + 3600, 40, 0, false);
+    CHECK(!d.set_rtc && !d.anchor && !d.trim);
+    // a day later with the flag: no trim from a measurement the stop has spoiled, only start over
+    d = decide(s, T0 + 86400, 173, 0, true);
+    CHECK(d.set_rtc && d.anchor && !d.trim && d.aging == 0);
+    apply(&s, d, T0 + 86400, 2, 0);
+    CHECK(s.anchored && s.anchor_ms == 2 && s.anchor_utc == T0 + 86400 && s.trim_utc == 0);
+    // flag set and the time far off (battery empty): set, as before
+    d = decide(s, T0 + 2 * 86400, -3600000, 0, true);
+    CHECK(d.set_rtc && d.anchor && !d.trim);
+}
+
 int main() {
     test_first_sync();
     test_trim();
     test_restart_cases();
+    test_stop_flag();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

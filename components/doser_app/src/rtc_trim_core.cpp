@@ -9,11 +9,17 @@
 
 namespace doser::rtc_trim {
 
-Decision decide(const State& s, int64_t now, int32_t offset_ms, int8_t aging) {
+Decision decide(const State& s, int64_t now, int32_t offset_ms, int8_t aging, bool stopped) {
     Decision d;
     d.aging = aging;
     const bool far = std::abs(offset_ms) >= kSetOffsetMs;
-    d.set_rtc = far || !s.ever_set;
+    // a set stop flag is only cleared by a write; until then every start
+    // distrusts the RTC time
+    d.set_rtc = far || !s.ever_set || stopped;
+    if (stopped) {  // stopped in between: the drift since the anchor means nothing
+        d.anchor = true;
+        return d;
+    }
     // no anchor yet, aging changed by hand or the RTC was set meanwhile: start over
     if (!s.anchored || s.aging != aging || std::abs(offset_ms - s.anchor_ms) > kJumpMs || now < s.anchor_utc) {
         d.anchor = true;

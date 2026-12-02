@@ -20,7 +20,8 @@ void on_ntp();
 // Time set by hand: write the RTC and start over (async)
 void on_manual();
 // The RTC lost its time while the device was off although the firmware had
-// set it before: the backup battery is empty or missing
+// set it before: the backup battery is empty or missing. Cleared again when
+// the first NTP sync finds the RTC time right (only the stop flag was set).
 bool battery_warning();
 
 struct Status {

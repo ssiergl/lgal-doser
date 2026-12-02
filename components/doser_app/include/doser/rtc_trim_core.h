@@ -10,7 +10,9 @@
 // change of the offset gives the drift in ppm; the aging register (about
 // 0.1 ppm per step, positive = slower) is corrected by that amount and a new
 // anchor starts. In between the RTC is not rewritten, otherwise the drift
-// could not be seen; it is only set when it is off by half a second or more.
+// could not be seen; it is only set when it is off by half a second or more,
+// or when its oscillator-stop flag is set: the write clears the flag, and a
+// stop in between makes the drift measurement worthless.
 // Without a time server there is no reference: the aging register is then
 // set by hand (engineering) and the trim does not run.
 
@@ -47,8 +49,9 @@ struct Decision {
     float ppm = 0.0f;        // measured drift (valid with trim)
 };
 
-// offset_ms: RTC minus fresh NTP system time; aging: register now
-Decision decide(const State& s, int64_t now, int32_t offset_ms, int8_t aging);
+// offset_ms: RTC minus fresh NTP system time; aging: register now;
+// stopped: the oscillator-stop flag (OSF) of the RTC is set
+Decision decide(const State& s, int64_t now, int32_t offset_ms, int8_t aging, bool stopped = false);
 // Applies the decision; offset_ms = offset after a possible write
 void apply(State* s, const Decision& d, int64_t now, int32_t offset_ms, int8_t aging_before);
 
