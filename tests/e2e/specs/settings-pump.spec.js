@@ -98,7 +98,7 @@ test('empty container: amount since empty, make up after refilling', async ({ pa
 
   await open(page, '#/pump/5');
   const c = page.locator('section.card.hero');
-  await expect(c.getByText('Since empty: 0.50 ml dosed (1 dose)', { exact: true })).toBeVisible();
+  await expect(c.getByText('Empty · 0.50 ml dosed since (1 dose)', { exact: true })).toBeVisible();
   await c.getByRole('button', { name: 'Refilled' }).click();
   const ask = page.getByRole('alertdialog', { name: 'Make up the missing amount?' });
   await expect(ask).toContainText('the pump has dosed 0.50 ml (1 dose)');
@@ -109,7 +109,7 @@ test('empty container: amount since empty, make up after refilling', async ({ pa
   await expect(bc.getByRole('textbox', { name: 'Extra amount' })).toHaveValue('0.50');
   await expect(bc.getByRole('textbox', { name: 'Spread over' })).toHaveValue('1');
   await expect(bc.getByRole('textbox', { name: 'Extra amount' })).toBeFocused();
-  await expect(c.getByText(/^Since empty/)).toHaveCount(0);  // refilled: the count starts again
+  await expect(c.getByText(/ml dosed since/)).toHaveCount(0);  // refilled: the count starts again
 
   // once more, made up at once
   await page.request.post('/api/v1/pumps/container?pump=5&remaining_ml=0');

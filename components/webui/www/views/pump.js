@@ -23,7 +23,7 @@ add({
     'ct.off': 'No container tracking', 'ct.off.hint': 'Enter a container size to see the fill level and the range.',
     'ct.ok': 'Container saved', 'ct.refilled': 'Container set to full',
     'ct.cancel': 'Cancel',
-    'ct.sl.continue': 'Since empty: {ml} ml dosed ({doses})', 'ct.sl.pause': 'Since empty: {doses} skipped, {ml} ml',
+    'ct.sl.continue': 'Empty · {ml} ml dosed since ({doses})', 'ct.sl.pause': 'Empty · {ml} ml skipped since ({doses})',
     'cu.title': 'Make up the missing amount?',
     'cu.text.continue': 'Since the container was empty, the pump has dosed {ml} ml ({doses}). If it really was empty, this amount is missing in the aquarium.',
     'cu.text.pause': 'While the container was empty, the pump skipped {doses} with {ml} ml. This amount is missing in the aquarium.',
