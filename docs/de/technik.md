@@ -536,8 +536,12 @@ Ablauf und Schutz:
 - Das neue Image startet als `PENDING_VERIFY` und wird nach 60 s stabiler Laufzeit als gültig
   markiert, sobald der Webserver erreichbar ist (LAN, WLAN oder Setup-WLAN). Ist er es noch nicht
   (Router startet neu, WLAN verbindet noch), prüft das Gerät 5 min lang alle 10 s erneut.
-- Absturz oder Watchdog vorher oder nach diesen 5 min immer noch nicht erreichbar: automatischer
-  **Rollback** auf die vorherige Firmware.
+- Absturz, Watchdog oder Stromausfall vorher oder nach diesen 5 min immer noch nicht erreichbar:
+  automatischer **Rollback** auf die vorherige Firmware. Ein Neustart, den der Benutzer in dieser
+  Zeit auslöst (Oberfläche, API, Werkseinstellungen), ist kein Fehler: Das Image wird wieder als
+  neu markiert und nach dem Neustart noch einmal geprüft. Neustarts, die die Firmware selbst
+  auslöst (24 V wieder da), nicht, damit eine Firmware, die immer wieder neu startet, trotzdem
+  zurückrollt.
 - Ab dem Moment, in dem ein Update angenommen ist, startet keine Dosis mehr: Eine manuelle bekommt
   409 `locked`, eine geplante wartet (höchstens `max_delay_min`). Die Pumpentreiber werden für die
   Dauer des Updates abgeschaltet.
