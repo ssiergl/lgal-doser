@@ -53,6 +53,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   cleared, because the RTC is only rewritten from 0.5 s deviation. Every start then reported
   "time lost, check the backup battery" and waited for NTP. Now an NTP sync rewrites the RTC
   while the flag is set, and clears the battery warning when the time turns out to be right.
+- Update: a restart from the web UI or the API, or a factory reset, in the first minute after an
+  update rolled the new firmware back, as if it had failed. Now it is checked again after the
+  restart. A crash or power cut in that time still rolls it back.
 
 ## 0.1.0 – 2026-11-27
 

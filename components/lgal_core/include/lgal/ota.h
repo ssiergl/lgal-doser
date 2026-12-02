@@ -47,8 +47,10 @@
 // The new image starts as PENDING_VERIFY and is marked valid after
 // CONFIG_LGAL_OTA_CONFIRM_DELAY_S of stable runtime once the health check
 // passes; while it fails, it is repeated for CONFIG_LGAL_OTA_CONFIRM_WAIT_S
-// (lgal/ota_confirm.h), then the image is rolled back. A crash or watchdog
-// before that -> the bootloader rolls back.
+// (lgal/ota_confirm.h), then the image is rolled back. A crash, watchdog or
+// power cut before that -> the bootloader rolls back. A restart the user asks
+// for (API, factory reset) starts the check again instead, see
+// keep_pending_on_restart().
 
 #include <cstddef>
 #include <cstdint>
@@ -120,5 +122,12 @@ esp_err_t register_handlers(httpd_handle_t server);
 
 // Starts verification of a freshly flashed image (no-op otherwise).
 void start_rollback_guard(std::function<bool()> health_check);
+
+// Call right before a restart the user asked for (API, factory reset). If the
+// running image is not confirmed yet, it is marked new again, so the bootloader
+// starts it once more and the check runs again instead of a rollback; the
+// running check stops. No-op otherwise. Restarts the firmware triggers on its
+// own do not call it, so a firmware that keeps restarting still rolls back.
+void keep_pending_on_restart();
 
 }  // namespace lgal::ota

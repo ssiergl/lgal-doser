@@ -10,6 +10,7 @@
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lgal/ota.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 
@@ -147,6 +148,7 @@ esp_err_t set_led_night(const led::NightMode& n) {
 
 void factory_reset() {
     ESP_LOGW(TAG, "Factory reset: erasing NVS and data partition");
+    ota::keep_pending_on_restart();  // a new firmware is checked again, not rolled back
     nvs_flash_deinit();
     nvs_flash_erase();
     const esp_partition_t* p =

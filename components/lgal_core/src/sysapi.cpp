@@ -29,6 +29,7 @@
 #include "lgal/led.h"
 #include "lgal/logbuf.h"
 #include "lgal/net.h"
+#include "lgal/ota.h"
 #include "lgal/settings.h"
 #include "lgal/json.h"
 #include "lgal/json_reader.h"
@@ -216,6 +217,7 @@ void restart_cb(void*) { esp_restart(); }
 esp_err_t post_reboot(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     ESP_LOGW(TAG, "Reboot requested via API");
+    lgal::ota::keep_pending_on_restart();  // a new firmware is checked again, not rolled back
     http::send_json(req, "{\"status\":\"rebooting\"}");
     esp_timer_create_args_t args{};
     args.callback = restart_cb;

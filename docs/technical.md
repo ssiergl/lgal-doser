@@ -522,8 +522,11 @@ Procedure and protection:
 - The new image starts as `PENDING_VERIFY` and is marked valid after 60 s of stable running as
   soon as the web server is reachable (LAN, Wi-Fi or setup Wi-Fi). If it is not yet (router
   restarting, Wi-Fi still connecting), the device checks again every 10 s for up to 5 min.
-- Crash or watchdog before that, or still not reachable after these 5 min: automatic
-  **rollback** to the previous firmware.
+- Crash, watchdog or power cut before that, or still not reachable after these 5 min: automatic
+  **rollback** to the previous firmware. A restart the user asks for in that time (web UI, API,
+  factory reset) is no failure: the image is marked new again and checked once more after the
+  restart. Restarts the firmware triggers on its own (24 V back) are not, so a firmware that keeps
+  restarting still rolls back.
 - From the moment an update is accepted no dose starts: a manual one gets 409 `locked`, a
   scheduled one waits (at most `max_delay_min`). The pump drivers are switched off for the
   duration of the update.

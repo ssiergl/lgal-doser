@@ -63,6 +63,7 @@ Guard s_guard;
 LockHook s_lock;
 std::atomic<bool> s_busy{false};
 std::function<bool()> s_health;
+std::atomic<bool> s_pending_kept{false};  // restart by the user: the check starts again
 std::atomic<bool> s_allow_http{false};
 std::atomic<bool> s_auto_check{true};
 std::function<void()> s_change;
@@ -865,7 +866,9 @@ void rollback_task(void*) {
         },
         [](int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }, CONFIG_LGAL_OTA_CONFIRM_DELAY_S,
         CONFIG_LGAL_OTA_CONFIRM_WAIT_S, kConfirmRetryS);
-    if (healthy) {
+    if (s_pending_kept) {
+        // the user restarts the device: the check runs again after the restart
+    } else if (healthy) {
         esp_ota_mark_app_valid_cancel_rollback();
         ESP_LOGI(TAG, "New firmware confirmed (valid)");
     } else {
@@ -984,6 +987,24 @@ void start_rollback_guard(std::function<bool()> health_check) {
              CONFIG_LGAL_OTA_CONFIRM_DELAY_S);
     s_health = std::move(health_check);
     xTaskCreate(rollback_task, "ota_verify", 4096, nullptr, 5, nullptr);
+}
+
+void keep_pending_on_restart() {
+    const esp_partition_t* running = esp_ota_get_running_partition();
+    esp_ota_img_states_t state;
+    if (!running || esp_ota_get_state_partition(running, &state) != ESP_OK || state != ESP_OTA_IMG_PENDING_VERIFY) {
+        return;
+    }
+    s_pending_kept = true;
+    // the same slot again: ESP-IDF only sets its state back to NEW, and the bootloader
+    // starts it once more as PENDING_VERIFY
+    const esp_err_t err = esp_ota_set_boot_partition(running);
+    if (err == ESP_OK) {
+        ESP_LOGW(TAG, "Restart before the new firmware was confirmed: it is checked again after the restart");
+    } else {
+        ESP_LOGE(TAG, "Could not keep the new firmware for a new check (%s): the restart rolls it back",
+                 esp_err_to_name(err));
+    }
 }
 
 }  // namespace lgal::ota
