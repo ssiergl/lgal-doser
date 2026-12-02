@@ -125,3 +125,8 @@ of commit 8f85c67a and the upright main board with a separate I/O board):
 8. ~~Gerber and drill files.~~ Exported 2026-11-16 to [`gerber/`](gerber/) (4 copper layers, mask,
    silkscreen with soldermask subtracted, outline, PTH/NPTH drill files with maps), stackup
    1.6 mm. Only through-hole parts, so no paste layers and no placement file.
+9. ~~Ethernet module sockets.~~ Fixed 2026-12-02: J7 and J8 were swapped (J7 sat under the supply
+   pins of the USR-ES1 and shorted its 3V3 to GND). They now sit as on v1.0, J8 (GND, 3V3, 3V3,
+   NC, RST, MISO) at x = 170.5 mm and J7 (GND, GND, MOSI, SCLK, CS, INT) at x = 190.82 mm, with
+   the module and its RJ45 in the same place. The six Ethernet nets were rerouted with all other
+   tracks locked; DRC as before. Gerber and drill files exported again.
