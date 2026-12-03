@@ -28,7 +28,8 @@
 //
 //  Output:  part = "base" | "plate" | "lid" | "plug" | "assembly"
 //  Rendered with OpenSCAD 2026.10.11 (manifold backend), checked for collisions against the
-//  board, its parts (also while sliding in) and the motors; not yet printed.
+//  board, its parts (also while sliding in) and the motors. First printed in PA12 (MJF); the clip
+//  ribs, the lid rim and the screws from below into the front plate came after that print.
 // =====================================================================
 
 part = "assembly";
@@ -194,6 +195,15 @@ din_nut_af = 5.5 + 0.3;         // nest for an M3 nut (5.5 mm across flats, 2.4 
 din_nut_h  = 2.6;
 cols_rib = [for (x = din_x) [x, in_y1 - din_rib/2]];
 cols = concat(cols_base, cols_plate, cols_rib);
+
+// ---------- Lid: rim along the inside of the back wall ----------
+// The back wall warped on the first print. A rim under the lid lies against the inside of its top
+// edge between the corner columns, the guide ribs and the clip ribs and keeps the edge straight; a
+// chamfer at its bottom guides an edge that bows inwards. It ends 2 mm above the board.
+rim_t   = 2;
+rim_h   = 3.5;
+rim_clr = 0.2;                  // to the back wall
+rim_gap = 0.5;                  // to the columns and ribs at its ends
 
 // ---------- Floor ----------
 drain_y  = 12;                                   // right behind the bottom leg of the front plate, under each motor
@@ -416,6 +426,7 @@ module lid() {
             // tabs on the top edge of the board, in front of its components
             for (x = tab_x) box(x - tab_w/2, mb_y - 2.5, mb_z1 + 0.2, x + tab_w/2, mb_y + pcb_t - 0.1, z_top + 0.01);
             rtc_forks();
+            lid_rim();
         }
         // countersunk screws
         for (c = cols) {
@@ -425,6 +436,15 @@ module lid() {
     }
 }
 
+module lid_rim() {
+    yo = in_y1 - rim_clr;  zb = z_top - rim_h;
+    spans = [[in_x0 + col_w, mb_xl - slot_clr - rib_t], [mb_xl - slot_clr, din_x[0] - din_rib/2],
+             [din_x[0] + din_rib/2, din_x[1] - din_rib/2], [din_x[1] + din_rib/2, mb_xr + slot_clr],
+             [mb_xr + slot_clr + rib_t, in_x1 - col_w]];
+    for (s = spans) translate([s[0] + rim_gap, 0, 0]) rotate([90,0,90])
+        linear_extrude(s[1] - s[0] - 2 * rim_gap)
+            polygon([[yo - rim_t, z_top + 0.01], [yo, z_top + 0.01], [yo, zb + 1], [yo - 1, zb], [yo - rim_t, zb]]);
+}
 module plug() {   // plug for the button hole, TPU
     cylinder(d = btn_cb_d - 0.2, h = btn_cb_h);                         // head, flush in the counterbore
     translate([0,0,-1.2]) cylinder(d = btn_hole_d + plug_fit, h = 1.21); // pin, press fit

@@ -23,8 +23,10 @@ The STL files are exported with OpenSCAD 2026.10.11 (manifold backend, binary ST
 
 **Status:** the v1.0 enclosure is the one designed for the first devices (see below). The v1.1 enclosure renders without errors in OpenSCAD 2026.10.11 (manifold
 backend). It does not collide with the motors, the board, the outlines of its parts (also while
-the board slides in), the RTC module and the front plate with the pumps (also while it slides in). It is not yet printed or checked against the assembled
-board.
+the board slides in), the RTC module and the front plate with the pumps (also while it slides in).
+It was printed in PA12 (MJF) and assembled with board v1.1. The back wall warped on that print,
+so the clip ribs, the lid rim and the screws from below into the front plate were added
+afterwards.
 
 ## Enclosure for board v1.1
 
@@ -73,6 +75,9 @@ devices can be stacked. Export a part with `part = "base"`, `"plate"`, `"lid"` o
   stiffen the back wall and each take a lid screw on top. They sit in the gaps between the drivers
   of pumps 2/3 and 4/5, where the heat sinks leave room, so the clips are not quite symmetric to
   the niche.
+- **Lid:** a rim under it lies against the inside of the top edge of the back wall between the
+  columns and ribs and keeps the edge straight (the back wall warped on the first print); a
+  chamfer at its bottom guides an edge that bows inwards.
 - **Floor:** a drain funnel under each pump right behind the bottom leg of the front plate.
 
 ### Print and parts
