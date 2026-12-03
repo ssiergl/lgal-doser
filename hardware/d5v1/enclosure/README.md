@@ -35,8 +35,9 @@ the base, a removable front plate that carries the pumps, and a smooth lid witho
 devices can be stacked. Export a part with `part = "base"`, `"plate"`, `"lid"` or `"plug"`;
 `"assembly"` shows everything with the board and pumps as a preview.
 
-- **Front plate:** the threads of the Kamoer mounting plates (42 × 41.9 × 7 mm) are blind holes
-  in their front face, and the lower screws cannot be reached in a fixed front. So the pumps are
+- **Front plate:** the Kamoer mounting plates (42 × 41.9 × 7 mm) have blind holes for the M3
+  screws in their front face, but no thread: cut it with an M3 tap first, carefully, the plastic
+  is hard. The lower screws cannot be reached in a fixed front. So the pumps are
   screwed to the front plate on the bench, and the plate with the pumps slides in from the top.
   It covers the whole front including the ends of the side walls and the floor: from the front
   there is no joint, only a seam on the sides 4 mm behind the front (where the rounded corners

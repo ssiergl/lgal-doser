@@ -61,8 +61,8 @@ pump_hole_d  = 3.5;
 pump_holes   = [[-15.5, 15.5], [17.5, 8.5], [-17.5, -8.5], [15.5, -15.5]];  // as in the drawing (from the back)
 
 // ---------- Removable front plate ----------
-// The threads of the Kamoer mounting plates (42 x 41.9 x 7 mm) are blind holes in their front
-// face, and the screws go in from the front beside the head; in the enclosure the lower ones
+// The Kamoer mounting plates (42 x 41.9 x 7 mm) have blind holes without a thread in their front
+// face (cut M3 with a tap first), and the screws go in from the front beside the head; in the enclosure the lower ones
 // cannot be reached. So the pumps are screwed to the front plate on the bench, and the plate
 // with the pumps then slides in from the top. It covers the whole front including the ends of
 // the side walls and the floor, so the joint is a seam on the sides and the bottom, not on the
