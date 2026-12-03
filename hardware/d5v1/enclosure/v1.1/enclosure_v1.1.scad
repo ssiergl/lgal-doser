@@ -170,6 +170,10 @@ cols_base  = [[cx0, leg_d + fp_clr + col_w/2], [cx1, leg_d + fp_clr + col_w/2], 
               [cx0, in_y1 - col_w/2], [cx1, in_y1 - col_w/2]];
 cols_plate = [[(pump_x[1] + pump_x[2]) / 2, col_w/2],      // on the front plate, between pump 2 and 3
               [(pump_x[2] + pump_x[3]) / 2, col_w/2]];     // between pump 3 and 4
+// The plate columns also take a screw from below (M3 x 10 countersunk through the floor and the
+// floor tongue, insert from below in the plate above its groove): they hold the front plate to the
+// floor in the middle, where the lid alone only holds it down.
+plate_ins_z = floor_t + tg_h + 0.3;   // bottom of the insert holes = top of the floor groove
 cols = concat(cols_base, cols_plate);
 
 // ---------- DIN rail clip (35 x 47 mm, holes 3.2 mm, 20 mm apart) ----------
@@ -329,6 +333,8 @@ module front_plate() {
         translate([led_x, 0.5, led_z]) rotate([90,0,0]) cylinder(d = led_d, h = front_t + 1);
         // inserts for the lid screws
         for (c = cols_plate) translate([c[0], c[1], z_top - ins_h]) cylinder(d = ins_d, h = ins_h + 1);
+        // inserts for the screws from below
+        for (c = cols_plate) translate([c[0], c[1], plate_ins_z - 0.01]) cylinder(d = ins_d, h = ins_h + 0.01);
     }
 }
 
@@ -372,6 +378,11 @@ module base() {
             translate([x, in_y1 - 1, z]) rotate([-90,0,0]) cylinder(d = din_d, h = wall + 2);
         // cable opening for the RTC cable at the bottom of the left guide rib, behind the board
         box(mb_xl - slot_clr - rib_t - 0.1, rtc_cable_y[0], floor_t, mb_xl - slot_clr + 0.01, rtc_cable_y[1], floor_t + rtc_cable_h);
+        // screws from below into the front plate columns: through the floor and its tongue, countersunk
+        for (c = cols_plate) translate([c[0], c[1], 0]) {
+            translate([0, 0, -1]) cylinder(d = scr_d, h = floor_t + tg_h + 2);
+            translate([0, 0, -0.01]) cylinder(d1 = csk_d, d2 = scr_d, h = (csk_d - scr_d)/2 + 0.01);
+        }
         // drain funnel under each pump
         for (px = pump_x) translate([px, drain_y, -0.01]) {
             cylinder(d = drain_d_out, h = drain_h + 0.02);

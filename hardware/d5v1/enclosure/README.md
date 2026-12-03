@@ -40,8 +40,9 @@ devices can be stacked. Export a part with `part = "base"`, `"plate"`, `"lid"` o
   there is no joint, only a seam on the sides 4 mm behind the front (where the rounded corners
   end) and on the bottom. Legs
   on its back edges carry a groove that slides over a tongue on the inside of each side wall and
-  on the floor; the lid holds it down and is screwed into two columns on the plate. A pump can
-  be changed by taking out the plate without removing the board.
+  on the floor; the lid holds it down and is screwed into two columns on the plate, and two screws
+  from below through the floor into the same columns hold it to the floor in the middle. A pump
+  can be changed by taking out the plate without removing the board.
 
 - **Pumps** sit low (flange bottom 14 mm above the floor). Their tube nipples point down and
   overhang the bottom by about 8 mm, like on doser heads on the market. To stand on a table the
@@ -89,15 +90,16 @@ corners end.
 
 | Hardware | Qty | Use |
 |---|---|---|
-| heat-set insert M3 × 5.7 (e.g. ruthex RX-M3x5.7) | 6 | lid screw columns (4 in the base, 2 on the front plate) |
+| heat-set insert M3 × 5.7 (e.g. ruthex RX-M3x5.7) | 8 | lid screw columns (4 in the base, 2 on the front plate), the 2 plate columns again from below |
 | M3 × 8 countersunk (ISO 10642) | 6 | lid |
+| M3 × 10 countersunk (ISO 10642) | 2 | front plate, from below through the floor |
 | M3 screw (length to suit the clip) + M3 nut + washer | 4 | DIN rail clips, nut and washer inside |
 | DIN rail clip 35 × 47 mm | 2 | |
 | rubber foot Ø 10 mm, at least 10 mm high | 4 | only when standing |
 
 Assembly order: DIN clips; pumps onto the front plate on the bench (heads and status light from
 the front); RTC module with its cable plugged in into its pocket (cable through the rib opening);
-the front plate with the pumps from the top; then the board from the top with the motor cables
+the front plate with the pumps from the top and its two screws from below; then the board from the top with the motor cables
 over its top edge; plug in the cables, close the lid.
 
 ### To check on the first print
