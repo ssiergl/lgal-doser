@@ -13,7 +13,8 @@
 //     and to the bottom; the niche passes through the notch of the board
 //   - reset/setup button pressed with a paper clip through the back wall
 //   - DS3231 RTC module upside down in a pocket at the left side wall, held only at its corners
-//   - printable: walls, ribs, lips and tabs are at least 2 mm thick
+//   - printable: walls, ribs, lips and tabs are at least 2 mm thick; the back wall is 3 mm
+//     (it warped on the first print), the inside is the same as with 2.5 mm
 //   - status light in the front under pump 3, narrow side margins, no level sensors
 //   - removable front plate: the pumps are screwed to it on the bench, then it slides in from
 //     the top; it covers the whole front, the joint is a seam on the sides and the bottom
@@ -37,6 +38,7 @@ $fn = 48;
 
 // ---------- General ----------
 wall     = 2.5;
+back_t   = 3;           // back wall, thicker against warping (MJF); grows outwards
 floor_t  = 3;
 front_t  = 2.5;
 lid_t    = 2.5;
@@ -213,11 +215,11 @@ drain_d_out = 3;  drain_d_in = 8;  drain_h = 1;   // straight part at the bottom
 foot_d = 10.5;  foot_h = 1;
 foot_in = 7.5;                                   // centre from the outside edges, in the corners
 feet = [for (x = [in_x0 - wall + foot_in, in_x1 + wall - foot_in],
-             y = [foot_in, in_y1 + wall - foot_in]) [x, y]];   // the front ones behind the seam
+             y = [foot_in, in_y1 + back_t - foot_in]) [x, y]];   // the front ones behind the seam
 
 // =====================================================================
 ox0 = in_x0 - wall;   ox1 = in_x1 + wall;
-oy0 = -front_t;       oy1 = in_y1 + wall;
+oy0 = -front_t;       oy1 = in_y1 + back_t;
 module box(x0,y0,z0,x1,y1,z1) { translate([x0,y0,z0]) cube([x1-x0, y1-y0, z1-z0]); }
 module rbox(x0,y0,z0,x1,y1,z1,r) {
     hull() for (x = [x0 + r, x1 - r], y = [y0 + r, y1 - r])
@@ -396,7 +398,7 @@ module base() {
         for (c = concat(cols_base, cols_rib)) translate([c[0], c[1], z_top - ins_h]) cylinder(d = ins_d, h = ins_h + 1);
         // DIN rail clip: M3 through holes in the back wall and the ribs, nut nests in the front of the ribs
         for (x = din_x, z = din_z) translate([x, in_y1 - din_rib - 1, z]) rotate([-90,0,0]) {
-            cylinder(d = din_d, h = din_rib + wall + 2);
+            cylinder(d = din_d, h = din_rib + back_t + 2);
             translate([0, 0, 1 - 0.01]) rotate([0,0,30]) cylinder(d = din_nut_af / cos(30), h = din_nut_h + 0.01, $fn = 6);
         }
         // cable opening for the RTC cable at the bottom of the left guide rib, behind the board

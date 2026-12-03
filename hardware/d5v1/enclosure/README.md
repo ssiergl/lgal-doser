@@ -26,11 +26,11 @@ backend). It does not collide with the motors, the board, the outlines of its pa
 the board slides in), the RTC module and the front plate with the pumps (also while it slides in).
 It was printed in PA12 (MJF) and assembled with board v1.1. The back wall warped on that print,
 so the clip ribs, the lid rim and the screws from below into the front plate were added
-afterwards.
+afterwards, and the back wall was made 3 mm thick.
 
 ## Enclosure for board v1.1
 
-About **282 × 90 × 65 mm** (width × depth × height, depth without the pump heads). Three parts:
+About **282 × 91 × 65 mm** (width × depth × height, depth without the pump heads). Three parts:
 the base, a removable front plate that carries the pumps, and a smooth lid without openings, so
 devices can be stacked. Export a part with `part = "base"`, `"plate"`, `"lid"` or `"plug"`;
 `"assembly"` shows everything with the board and pumps as a preview.
@@ -69,6 +69,8 @@ devices can be stacked. Export a part with `part = "base"`, `"plate"`, `"lid"` o
 - **Status light** (Mentor 2660.8302, 8 mm hole, pressed in) in the front plate under pump 3. Its cable
   (about 85 mm without the plug) does not reach J9 behind pumps 1 and 2: add a 2 × 2 extension
   (2.54 mm, socket to pins, about 10 cm) and run it under the bottom edge of the board.
+- **Back wall:** 3 mm thick instead of 2.5 mm like the other walls, against warping (it warped
+  on the first print). It grows outwards, the inside stays the same.
 - **DIN rail:** two clips (35 × 47 mm, holes 20 mm apart) at the back. M3 screws go through the
   clips into M3 nuts in hex nests on the front of two ribs on the back wall, so the weight of the
   device pulls the nuts against the ribs. The ribs (8 × 8 mm) run from the floor to the lid,
@@ -100,7 +102,7 @@ corners end.
 | heat-set insert M3 × 5.7 (e.g. ruthex RX-M3x5.7) | 10 | lid screw columns (4 in the base, 2 on the front plate), on top of the 2 clip ribs, the 2 plate columns again from below |
 | M3 × 8 countersunk (ISO 10642) | 8 | lid |
 | M3 × 10 countersunk (ISO 10642) | 2 | front plate, from below through the floor |
-| M3 screw + M3 nut (ISO 4032) | 4 | DIN rail clips, nuts in the nests of the ribs; screw length = clip + 10.5 to 12 mm (M3 × 14 for a 2 mm clip) |
+| M3 screw + M3 nut (ISO 4032) | 4 | DIN rail clips, nuts in the nests of the ribs; screw length = clip + 11 to 12.5 mm (M3 × 14 for a 2 mm clip) |
 | DIN rail clip 35 × 47 mm | 2 | |
 | rubber foot Ø 10 mm, at least 10 mm high | 4 | only when standing |
 
