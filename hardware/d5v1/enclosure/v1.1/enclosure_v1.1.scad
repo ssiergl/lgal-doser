@@ -163,7 +163,7 @@ led_d = 8;
 ins_d = 4.0;  ins_h = 6.5;  scr_d = 3.4;   // heat-set insert M3x5.7 (e.g. ruthex RX-M3x5.7): hole 4.0 mm, depth >= 6 mm
 csk_d = 6.6;                                // countersunk head M3 (90 degrees)
 
-// ---------- Lid screws: 6 columns ----------
+// ---------- Lid screws: 6 columns and the 2 clip ribs ----------
 col_w = 7;
 cx0 = in_x0 + col_w/2;  cx1 = in_x1 - col_w/2;
 cols_base  = [[cx0, leg_d + fp_clr + col_w/2], [cx1, leg_d + fp_clr + col_w/2],   // behind the side legs
@@ -174,17 +174,26 @@ cols_plate = [[(pump_x[1] + pump_x[2]) / 2, col_w/2],      // on the front plate
 // floor tongue, insert from below in the plate above its groove): they hold the front plate to the
 // floor in the middle, where the lid alone only holds it down.
 plate_ins_z = floor_t + tg_h + 0.3;   // bottom of the insert holes = top of the floor groove
-cols = concat(cols_base, cols_plate);
 
 // ---------- DIN rail clip (35 x 47 mm, holes 3.2 mm, 20 mm apart) ----------
-// M3 screws through the clips, M3 nut with washer on the inside. The upper holes are at the
-// height of the drivers (heat sinks 25 mm, only 2 mm from the back wall), so the holes sit in
-// the gaps between the drivers of pumps 2/3 and 4/5 (about 11 mm wide, 2 mm beside the washer);
-// therefore the clips are not quite symmetric. They end flush with the top of the lid.
+// M3 screws through the clips into M3 nuts on the inside. The upper holes are at the height of
+// the drivers (heat sinks 25 mm, only 2 mm from the back wall), so the holes sit in the gaps
+// between the drivers of pumps 2/3 and 4/5 (about 11 mm between the heat sinks); therefore the
+// clips are not quite symmetric. They end flush with the top of the lid.
+// At each clip a rib runs on the back wall from the floor to the lid. The nuts sit in hex nests
+// in its front face, so the weight of the device pulls them against the rib (an insert pressed
+// in from the outside would be pulled out the way it went in); an insert on top takes a lid
+// screw. The ribs also stiffen the back wall, which warped on the first print. In front of them
+// lie only low parts (100 uF capacitor, R-78E, ESP kit, at most about 14 mm high: about 5 mm
+// air), and the heat sinks pass beside them when the board slides in.
 din_x = [94, 197.3];
-din_nut = [7, 4];               // room for washer (7 mm) and nut on the inside: diameter, height
 din_z = [height - 38, height - 18];
 din_d = 3.4;
+din_rib = 8;                    // width and depth of the ribs
+din_nut_af = 5.5 + 0.3;         // nest for an M3 nut (5.5 mm across flats, 2.4 mm high)
+din_nut_h  = 2.6;
+cols_rib = [for (x = din_x) [x, in_y1 - din_rib/2]];
+cols = concat(cols_base, cols_plate, cols_rib);
 
 // ---------- Floor ----------
 drain_y  = 12;                                   // right behind the bottom leg of the front plate, under each motor
@@ -365,6 +374,8 @@ module base() {
             // lid screw columns
             for (c = cols_base)
                 box(c[0] - col_w/2, c[1] - col_w/2, 0, c[0] + col_w/2, c[1] + col_w/2, z_top);
+            // ribs at the DIN rail clips
+            for (x = din_x) box(x - din_rib/2, in_y1 - din_rib, floor_t - 0.01, x + din_rib/2, in_y1 + 0.01, z_top);
         }
         // niche, open to the back and to the bottom
         box(n_x0, n_y0, -1, n_x1, oy1 + 1, n_z1);
@@ -372,10 +383,12 @@ module base() {
         translate([btn[0], btn_tube_y - 1, btn[1]]) rotate([-90,0,0]) cylinder(d = btn_hole_d, h = oy1 - btn_tube_y + 2);
         translate([btn[0], oy1 - btn_cb_h, btn[1]]) rotate([-90,0,0]) cylinder(d = btn_cb_d, h = btn_cb_h + 1);
         // inserts for the lid screws
-        for (c = cols_base) translate([c[0], c[1], z_top - ins_h]) cylinder(d = ins_d, h = ins_h + 1);
-        // DIN rail clip: M3 through holes, nut and washer on the inside
-        for (x = din_x, z = din_z)
-            translate([x, in_y1 - 1, z]) rotate([-90,0,0]) cylinder(d = din_d, h = wall + 2);
+        for (c = concat(cols_base, cols_rib)) translate([c[0], c[1], z_top - ins_h]) cylinder(d = ins_d, h = ins_h + 1);
+        // DIN rail clip: M3 through holes in the back wall and the ribs, nut nests in the front of the ribs
+        for (x = din_x, z = din_z) translate([x, in_y1 - din_rib - 1, z]) rotate([-90,0,0]) {
+            cylinder(d = din_d, h = din_rib + wall + 2);
+            translate([0, 0, 1 - 0.01]) rotate([0,0,30]) cylinder(d = din_nut_af / cos(30), h = din_nut_h + 0.01, $fn = 6);
+        }
         // cable opening for the RTC cable at the bottom of the left guide rib, behind the board
         box(mb_xl - slot_clr - rib_t - 0.1, rtc_cable_y[0], floor_t, mb_xl - slot_clr + 0.01, rtc_cable_y[1], floor_t + rtc_cable_h);
         // screws from below into the front plate columns: through the floor and its tongue, countersunk
@@ -437,6 +450,8 @@ module boards_preview() {
     color("lightgreen", 0.15) difference() {
         box(mb_xl + 2.5, comp_y, mb_z0, mb_xr - 2.5, comp_y + comp_h, mb_z1);
         box(notch_x0, comp_y - 1, mb_z0 - 1, notch_x1, comp_y + comp_h + 1, notch_z1 + 1);
+        // only low parts (at most about 14 mm) in front of the ribs at the DIN rail clips
+        for (x = din_x) box(x - din_rib/2, in_y1 - din_rib - 5, mb_z0 - 1, x + din_rib/2, in_y1, mb_z1 + 1);
     }
     color("black", 0.8) box(MB([203, 0])[0], comp_y, MB([0, 128.5])[1], MB([193.5, 0])[0], comp_y + 11, MB([0, 114])[1]);
     color("silver", 0.8) box(MB([192.2, 0])[0], comp_y + 8.5, MB([0, 128.5])[1], MB([169.2, 0])[0], comp_y + 24, MB([0, 100.1])[1]);
