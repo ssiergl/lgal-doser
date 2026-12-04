@@ -47,8 +47,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ### Fixed
 
-- littlefs 1.23.3: a failed close of a file no longer leaks memory or leaves the file looking
-  open, and a closed or invalid file handle is rejected instead of read past the table.
+- littlefs 1.23.4: a failed close of a file no longer leaks memory or leaves the file looking
+  open, a closed or invalid file handle is rejected instead of read past the table, and a failed
+  directory read returns its error number.
 - Clock module: an oscillator-stop flag that was set while the clock kept its time was never
   cleared, because the RTC is only rewritten from 0.5 s deviation. Every start then reported
   "time lost, check the backup battery" and waited for NTP. Now an NTP sync rewrites the RTC

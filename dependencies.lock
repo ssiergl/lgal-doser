@@ -48,7 +48,7 @@ dependencies:
       type: idf
     version: 6.1.1
   joltwallet/littlefs:
-    component_hash: f633efcd615b58206ec1b131591f7fc5b212716603ebc24697900aab71e9d3bd
+    component_hash: 98b5f96bcfbbfad65630fc3c47374e1b0da438c85432f76c7f4676010247576b
     dependencies:
     - name: idf
       require: private
@@ -56,13 +56,13 @@ dependencies:
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 1.23.3
+    version: 1.23.4
 direct_dependencies:
 - espressif/mdns
 - espressif/mqtt
 - espressif/w5500
 - idf
 - joltwallet/littlefs
-manifest_hash: bebd9340f0dca01a677743f257217833cecab14955d8807dbdc94b84fdf74171
+manifest_hash: 8090d10eea635805cb180cdb8d668fed45bca3b09d37c1da914524a093bc8a86
 target: esp32s3
 version: 3.0.0
