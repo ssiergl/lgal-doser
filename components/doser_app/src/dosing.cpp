@@ -496,29 +496,37 @@ const char* hold_start(int pump, int tier, Activity act) {
     ESP_LOGI(TAG, "Pump %d: %s started", pump + 1, activity_str(act));
     return nullptr;
 }
-}  // namespace
 
-const char* prime_start(int pump, int tier) { return hold_start(pump, tier, Activity::Priming); }
+// Heartbeat and stop act on the activity they are meant for only: a beat or
+// stop of priming leaves draining alone, and the other way round
+const char* not_held(Activity act) { return act == Activity::Draining ? "not_draining" : "not_priming"; }
 
-const char* drain_start(int pump, int tier) { return hold_start(pump, tier, Activity::Draining); }
-
-const char* prime_beat(int pump) {
+const char* hold_beat(int pump, Activity act) {
     if (!valid_pump(pump)) return "invalid_param";
     Guard g;
     Job& j = s_p[pump].job;
-    if (!held(j.act) || j.stopping) return "not_priming";
+    if (j.act != act || j.stopping) return not_held(act);
     j.last_beat_us = esp_timer_get_time();
     return nullptr;
 }
 
-const char* prime_stop(int pump) {
+const char* hold_stop(int pump, Activity act) {
     if (!valid_pump(pump)) return "invalid_param";
     Guard g;
     Job& j = s_p[pump].job;
-    if (!held(j.act)) return "not_priming";
+    if (j.act != act) return not_held(act);
     j.stop_req = true;
     return nullptr;
 }
+}  // namespace
+
+const char* prime_start(int pump, int tier) { return hold_start(pump, tier, Activity::Priming); }
+const char* prime_beat(int pump) { return hold_beat(pump, Activity::Priming); }
+const char* prime_stop(int pump) { return hold_stop(pump, Activity::Priming); }
+
+const char* drain_start(int pump, int tier) { return hold_start(pump, tier, Activity::Draining); }
+const char* drain_beat(int pump) { return hold_beat(pump, Activity::Draining); }
+const char* drain_stop(int pump) { return hold_stop(pump, Activity::Draining); }
 
 const char* calibrate_start(int pump, uint32_t target_ul, int tier) {
     if (!valid_pump(pump)) return "invalid_param";

@@ -341,12 +341,19 @@ static void test_draining() {
     CHECK_STR(dosing::prime_start(p), "pump_busy");
     for (int i = 0; i < 50; ++i) {  // 1 s with heartbeat every 100 ms
         sim::tick();
-        if (i % 5 == 0) CHECK(dosing::prime_beat(p) == nullptr);
+        if (i % 5 == 0) CHECK(dosing::drain_beat(p) == nullptr);
+    }
+    // a beat or stop of priming leaves it alone
+    CHECK_STR(dosing::prime_beat(p), "not_priming");
+    CHECK_STR(dosing::prime_stop(p), "not_priming");
+    for (int i = 0; i < 10; ++i) {
+        sim::tick();
+        if (i % 5 == 0) CHECK(dosing::drain_beat(p) == nullptr);
     }
     auto s = dosing::status(p);
-    CHECK(s.activity == dosing::Activity::Draining && s.prime_ms >= 900);
+    CHECK(s.activity == dosing::Activity::Draining && s.prime_ms >= 1100);
     CHECK(dosing::service() && dosing::busy());
-    CHECK(dosing::prime_stop(p) == nullptr);
+    CHECK(dosing::drain_stop(p) == nullptr);
     CHECK(sim::run_until_idle(p, 2));
     s = dosing::status(p);
     CHECK_STR(s.last_result, "success");
@@ -363,6 +370,7 @@ static void test_draining() {
     CHECK(dosing::drain_start(p) == nullptr);
     CHECK(sim::run_until_idle(p, 5));
     CHECK_STR(dosing::status(p).last_result, "heartbeat_lost");
+    CHECK_STR(dosing::drain_beat(p), "not_draining");
     // a new tube: calibrate again; filling does not change that
     CHECK(dosing::set_tube_hours(p, 0) == nullptr);
     CHECK(dosing::status(p).state.flags & dose::kTubeChanged);
@@ -578,11 +586,20 @@ static void test_interface() {
     const int p = 4;
     enable(p);
     CHECK_STR(dosing::prime_stop(7), "invalid_param");
+    CHECK_STR(dosing::drain_stop(7), "invalid_param");
     CHECK_STR(dosing::prime_stop(p), "not_priming");
+    CHECK_STR(dosing::drain_stop(p), "not_draining");
     CHECK(dosing::prime_start(p) == nullptr);
     CHECK(dosing::prime_start(p) == nullptr);  // again = heartbeat
     CHECK(dosing::service() && dosing::busy());
-    sim::tick();
+    // a beat or stop of draining leaves priming alone
+    CHECK_STR(dosing::drain_beat(p), "not_draining");
+    CHECK_STR(dosing::drain_stop(p), "not_draining");
+    for (int i = 0; i < 10; ++i) {
+        sim::tick();
+        if (i % 5 == 0) CHECK(dosing::prime_beat(p) == nullptr);
+    }
+    CHECK(dosing::status(p).activity == dosing::Activity::Priming);
     CHECK(dosing::prime_stop(p) == nullptr);
     CHECK(sim::run_until_idle(p, 2));
     CHECK_STR(dosing::status(p).last_result, "success");

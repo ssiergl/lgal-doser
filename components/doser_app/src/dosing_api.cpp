@@ -51,6 +51,7 @@ constexpr ErrInfo kErrors[] = {
     {"driver_unavailable", "409 Conflict", "Driver not reachable or not configured"},
     {"speed_out_of_range", "400 Bad Request", "Speed out of range"},
     {"not_priming", "409 Conflict", "Pump is not priming"},
+    {"not_draining", "409 Conflict", "Pump is not draining"},
     {"no_calibration_run", "409 Conflict", "No finished calibration run"},
     {"collision_lock", "409 Conflict", "Lock time to another pump is running"},
     {"queue_full", "409 Conflict", "A dose is already waiting for the lock time to end"},
@@ -248,6 +249,10 @@ esp_err_t post_stop(httpd_req_t* req) {
     return http::send_json(req, "{\"status\":\"stopping\"}");
 }
 
+// Heartbeat and stop of priming or draining: each acts on its own activity only
+const char* hold_beat(int p, bool drain) { return drain ? dosing::drain_beat(p) : dosing::prime_beat(p); }
+const char* hold_stop(int p, bool drain) { return drain ? dosing::drain_stop(p) : dosing::prime_stop(p); }
+
 // Priming or draining (hold to run)
 esp_err_t post_hold(httpd_req_t* req, bool drain) {
     if (!http::authorize(req)) return ESP_OK;
@@ -257,11 +262,11 @@ esp_err_t post_hold(httpd_req_t* req, bool drain) {
     http::query_str(req, "action", action, sizeof(action));
     const char* e = nullptr;
     if (!std::strcmp(action, "start")) e = drain ? dosing::drain_start(p, tier_arg(req)) : dosing::prime_start(p, tier_arg(req));
-    else if (!std::strcmp(action, "beat")) e = dosing::prime_beat(p);
-    // Ends priming or draining only: when the device has ended it already (heartbeat, maximum
-    // duration), a scheduled dose may have started in its place and must keep running. Nothing
-    // to stop = ok.
-    else if (!std::strcmp(action, "stop")) dosing::prime_stop(p);
+    else if (!std::strcmp(action, "beat")) e = hold_beat(p, drain);
+    // Ends priming (or draining on its route) only: when the device has ended it already
+    // (heartbeat, maximum duration), a scheduled dose or the other one may have started in its
+    // place and must keep running. Nothing to stop = ok.
+    else if (!std::strcmp(action, "stop")) hold_stop(p, drain);
     else return fail(req, "invalid_param", "action=start|beat|stop");
     return e ? fail(req, e) : ok(req);
 }
@@ -495,9 +500,13 @@ void write_live(Json& j) {
     j.end();
 }
 
-// Client that started priming or draining per pump (-1 = none / REST). Only
+// Client that started priming or draining per pump, and which of the two. Only
 // touched in the HTTP server task (messages and close hook), no lock needed.
-int s_prime_owner[kMaxPumps] = {};  // WebSocket client + 1, 0 = none
+struct Holder {
+    int client = 0;  // WebSocket client + 1, 0 = none / REST
+    bool drain = false;
+};
+Holder s_holder[kMaxPumps] = {};
 
 // {"type":"prime"|"drain","pump":1..5,"action":"start|beat|stop","tier"?:0..2}
 // Hold-to-run: start once, beat every ~150 ms while the button is held. A
@@ -513,12 +522,12 @@ const char* ws_hold(int client, const JsonValue& msg, Json& reply, bool drain) {
     const char* e = nullptr;
     if (!std::strcmp(action, "start")) {
         e = drain ? dosing::drain_start(p, static_cast<int>(tier)) : dosing::prime_start(p, static_cast<int>(tier));
-        if (!e) s_prime_owner[p] = client + 1;
+        if (!e) s_holder[p] = Holder{client + 1, drain};
     } else if (!std::strcmp(action, "beat")) {
-        e = dosing::prime_beat(p);
+        e = hold_beat(p, drain);
     } else if (!std::strcmp(action, "stop")) {
-        e = dosing::prime_stop(p);
-        s_prime_owner[p] = 0;
+        e = hold_stop(p, drain);
+        if (s_holder[p].drain == drain) s_holder[p] = Holder{};
     } else {
         return "invalid_param";
     }
@@ -532,9 +541,11 @@ const char* ws_drain(int client, const JsonValue& msg, Json& reply) { return ws_
 
 void ws_closed(int client) {
     for (int p = 0; p < kMaxPumps; ++p) {
-        if (s_prime_owner[p] != client + 1) continue;
-        s_prime_owner[p] = 0;
-        if (!dosing::prime_stop(p)) ESP_LOGW("dosing_api", "Pump %d: priming or draining stopped (connection closed)", p + 1);
+        if (s_holder[p].client != client + 1) continue;
+        const bool drain = s_holder[p].drain;
+        s_holder[p] = Holder{};
+        if (!hold_stop(p, drain))
+            ESP_LOGW("dosing_api", "Pump %d: %s stopped (connection closed)", p + 1, drain ? "draining" : "priming");
     }
 }
 }  // namespace

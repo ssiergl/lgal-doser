@@ -101,6 +101,7 @@ add({
     'err.dose_too_small': 'Amount below the minimum dose',
     'err.dose_too_large': 'Amount too large',
     'err.not_priming': 'Priming has already stopped',
+    'err.not_draining': 'Emptying has already stopped',
     'err.collision_lock': 'Lock time running',
     'err.storage_error': 'Could not save',
     'err.unauthorized': 'Please log in again',

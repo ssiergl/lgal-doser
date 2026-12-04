@@ -86,6 +86,10 @@ All notable changes to the LGAL Doser firmware. The format follows
   dose like a power cut: it stayed booked in full and was missing from the history. Now running
   jobs stop first as with the stop button, the amount not pumped is credited, and the history
   records them as aborted; no new job starts until the restart.
+- Filling and emptying the tube: the heartbeat and the stop of one also acted on the other (REST
+  and WebSocket), and when emptying ended by itself (connection lost, maximum duration) the page
+  said "Priming has already stopped". Now each acts on its own activity only; emptying has the
+  error code `not_draining` ("Emptying has already stopped").
 
 ## 0.1.0 – 2026-11-27
 

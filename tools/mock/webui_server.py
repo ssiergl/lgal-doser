@@ -429,7 +429,7 @@ def pumps_post(h, path, q):
     if starts and sup in ("missing", "low"): return err(h, "supply_" + sup, status=409)
     if path in ("/api/v1/pumps/prime", "/api/v1/pumps/drain"):  # prime() takes the lock itself
         e = prime(None, {"pump": n, "action": q.get("action")}, act="draining" if path.endswith("drain") else "priming")
-        if e == "not_priming" and q.get("action") == "stop": e = None  # the firmware: nothing to stop = ok
+        if e in ("not_priming", "not_draining") and q.get("action") == "stop": e = None  # the firmware: nothing to stop = ok
         return err(h, e, status=409) if e else h.send(200, {"status": "ok"})
     with LOCK:
         if path == "/api/v1/pumps/dose":
@@ -544,7 +544,8 @@ def recv_exact(s, n):
     return buf
 
 def prime(cid, m, reply=None, act="priming"):
-    # as dosing_api.cpp ws_hold (priming or draining): the reply names pump and action once the pump is valid
+    # as dosing_api.cpp ws_hold (priming or draining): the reply names pump and action once the pump is valid;
+    # beat and stop act on their own activity only
     pump, action, tier = m.get("pump"), m.get("action"), m.get("tier", 0)
     if not isinstance(pump, int) or not 1 <= pump <= 5: return "invalid_param"
     if not isinstance(tier, int) or not 0 <= tier <= 2: return "invalid_param"
@@ -557,10 +558,10 @@ def prime(cid, m, reply=None, act="priming"):
             p.update(activity=act, start=now, beat=now, done=0.0, owner=cid); log("pump", pump, act, "started by client", cid)
             return None
         if action == "beat":
-            if p["activity"] not in HELD: return "not_priming"
+            if p["activity"] != act: return "not_" + act
             p["beat"] = now; return None
         if action == "stop":
-            if p["activity"] not in HELD: return "not_priming"
+            if p["activity"] != act: return "not_" + act
             end(i, "success"); return None
     return "invalid_param"
 

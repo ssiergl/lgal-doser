@@ -86,15 +86,18 @@ void set_start_guard(const char* (*guard)());
 const char* dose(int pump, uint32_t ul, Trigger trigger, int tier = -1, int64_t* retry_at = nullptr,
                  int* lock_pump = nullptr, bool override_lock = false);
 
-// Priming ("fill tube"): runs as long as beat() arrives in time
+// Priming ("fill tube"): runs as long as prime_beat() arrives in time
 const char* prime_start(int pump, int tier = -1);
-// Draining ("empty tube"): runs backwards, back into the container, as long
-// as beat() arrives in time
-const char* drain_start(int pump, int tier = -1);
-// Heartbeat and end of priming or draining; "not_priming" when neither runs
+// Heartbeat and end of priming only (other activities keep running);
+// "not_priming" when it does not run
 const char* prime_beat(int pump);
-// Ends priming or draining only (other activities keep running)
 const char* prime_stop(int pump);
+// Draining ("empty tube"): runs backwards, back into the container, as long
+// as drain_beat() arrives in time
+const char* drain_start(int pump, int tier = -1);
+// The same for draining: "not_draining" when it does not run
+const char* drain_beat(int pump);
+const char* drain_stop(int pump);
 
 // Calibration: pumps the target amount (0 = engineering default) with the
 // current calibration value; then apply or discard the measured amount.

@@ -228,7 +228,7 @@ def test_websocket_frames(mock):
         {"type": "prime", "id": 3, "ok": False, "error": "invalid_param"},
         {"type": "prime", "id": 4, "pump": 1, "action": "stop", "ok": False, "error": "not_priming"},
         {"type": "prime", "id": 5, "pump": 1, "action": "spin", "ok": False, "error": "invalid_param"},
-        {"type": "drain", "id": 7, "pump": 1, "action": "stop", "ok": False, "error": "not_priming"},
+        {"type": "drain", "id": 7, "pump": 1, "action": "stop", "ok": False, "error": "not_draining"},
         {"type": "error", "ok": False, "error": "unknown_type"},
         {"type": "error", "ok": False, "error": "invalid_json"},
     ]
@@ -257,14 +257,21 @@ def test_rest_priming(mock):
 
 
 def test_rest_draining(mock):
-    # draining runs like priming
+    # draining runs like priming; a beat or stop of priming leaves it alone
     def call(path, action):
         return mock.call("POST", f"/api/v1/pumps/{path}?pump=5&action={action}", {})[0]
+    def activity():
+        return json.loads(mock.call("GET", "/api/v1/pumps")[2])["pumps"][4]["activity"]
+    assert call("drain", "beat") == 409  # not_draining
     assert call("drain", "start") == 200
     assert call("drain", "beat") == 200
     assert call("prime", "start") == 409  # pump_busy
+    assert call("prime", "beat") == 409  # not_priming
+    assert call("prime", "stop") == 200  # nothing of its own to stop
+    assert activity() == "draining"
     time.sleep(0.2)
     assert call("drain", "stop") == 200
+    assert activity() == "idle"
     assert call("prime", "start") == 200
     time.sleep(0.2)
     assert call("prime", "stop") == 200
