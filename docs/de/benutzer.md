@@ -196,8 +196,10 @@ den Pumpeneinstellungen legst du fest, was dann passiert:
   Hand; der Status zeigt „Pausiert“. Die ausgelassenen Dosen werden genauso gezählt.
 
 Drückst du dann **Nachgefüllt** (oder trägst einen neuen Inhalt ein), fragt das Gerät, ob die
-fehlende Menge **nachgeholt** werden soll: als Boost zusätzlich zu den geplanten Dosen, verteilt
-auf so viele Tage, wie der Plan dafür braucht. **Anpassen…** übernimmt Menge und Tage in die
+fehlende Menge **nachgeholt** werden soll: als Boost zusätzlich zu den geplanten Dosen. Bei einem
+Plan, der jeden Tag läuft, wird sie auf so viele Tage verteilt, dass jeder Tag höchstens die
+geplante Tagesmenge dazubekommt; bei jedem anderen Plan auf so viele Dosen, dass jede höchstens
+eine normale Dosis dazubekommt. **Anpassen…** übernimmt die Menge und die Tage oder Dosen in die
 Boost-Karte, um sie vorher zu ändern; **Nicht nachholen** lässt es so. War der Behälter nicht
 wirklich leer, fehlt nichts – dann nicht nachholen.
 
@@ -297,12 +299,14 @@ Sperrzeit dosieren oder trotzdem dosieren (der Verlauf vermerkt das).
 ### Boost
 
 Für eine begrenzte Zeit mehr dosieren, z. B. nach einem Wasserwechsel: Pumpe → **Boost**,
-Zusatzmenge und Zeitraum (1–30 Tage) wählen. Die Menge wird gleichmäßig auf die geplanten
-Dosen verteilt; die Vorschau zeigt „≈ X ml zusätzlich pro Tag“. In Profi geht auch „über die
-nächsten N Dosen“. Ein Boost endet von selbst und lässt sich vorher beenden. Er braucht einen
-Zeitplan und Betrieb „automatisch“.
+Zusatzmenge und Zeitraum wählen: Tage (1–30) bei einem Plan, der jeden Tag läuft, sonst die
+nächsten Dosen (1–100), denn über Tage landete der Boost auf den wenigen Dosistagen dazwischen;
+in Profi lässt sich umschalten. Die Menge wird gleichmäßig auf die geplanten Dosen des Zeitraums
+verteilt; die Vorschau nennt, wie viele es sind, was jede zusätzlich bekommt und wann der Boost
+endet. Liegt nur eine Dosis im Zeitraum, bekommt sie alles, und die Karte warnt. Ein Boost endet
+von selbst und lässt sich vorher beenden. Er braucht einen Zeitplan und Betrieb „automatisch“.
 
-<p align="center"><img src="../images/de/boost.png" width="576" alt="Boost: 20 ml zusätzlich über 5 Tage, die Vorschau nennt die Zusatzmenge pro Tag"></p>
+<p align="center"><img src="../images/de/boost.png" width="576" alt="Boost: 20 ml zusätzlich über 5 Tage, die Vorschau nennt die Dosen und die Zusatzmenge je Dosis"></p>
 
 ### Alarme und Warnungen
 

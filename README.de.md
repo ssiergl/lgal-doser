@@ -44,7 +44,7 @@ Home Assistant. Firmware, Platine und Gehäuse liegen offen in diesem Repository
   den Behälter leeren (beides stoppt sofort beim Loslassen oder bei Verbindungsabbruch).
 - **Zeitpläne:** pro Pumpe eine Tagesmenge auf N Dosen verteilt oder feste Uhrzeiten mit
   eigener Menge; täglich, an Wochentagen oder alle N Tage. Dazu Boost (Zusatzmenge über
-  einige Tage) und Sperrzeiten zwischen Pumpen, z. B. Calcium nicht direkt nach KH.
+  einige Tage oder Dosen) und Sperrzeiten zwischen Pumpen, z. B. Calcium nicht direkt nach KH.
 - **Schutz vor Überdosierung:** hartes Tageslimit pro Pumpe, Behälter-Füllstand mit
   Reichweite in Tagen, Prüfung aller Zeitpläne beim Speichern, festgelegtes Verhalten nach
   einem Stromausfall.
