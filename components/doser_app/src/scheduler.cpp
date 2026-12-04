@@ -177,20 +177,24 @@ void recount_boost(PumpRt& r) {
     boost_ended(static_cast<int>(&r - s_rt), before);
 }
 
-// End of the boost window: for a window in doses the time of its last slot
-// still open (0 = none found)
-int64_t boost_until(const PumpRt& r, int64_t now) {
-    const sched::Boost& b = r.run.boost;
-    if (b.days) return sched::boost_end(b);
-    sched::Cursor c = open_from(r, now);
+// Time of the last of the next `count` slots from `c` (0 = none found)
+int64_t last_of_next(const PumpRt& r, sched::Cursor c, int count) {
     sched::Due d;
     int64_t at = 0;
-    for (int i = 0; i < b.slots_left; ++i) {
+    for (int i = 0; i < count; ++i) {
         if (!sched::next_due(r.sch, s_zone, s_cfg.grid_min, c, c.utc + kLookAhead, &d)) break;
         at = d.utc;
         c = sched::cursor_of(d);
     }
     return at;
+}
+
+// End of the boost window: for a window in doses the time of its last slot
+// still open (0 = none found)
+int64_t boost_until(const PumpRt& r, int64_t now) {
+    const sched::Boost& b = r.run.boost;
+    if (b.days) return sched::boost_end(b);
+    return last_of_next(r, open_from(r, now), b.slots_left);
 }
 
 // Boost of today's plan: the even share for each slot of today inside the
@@ -542,6 +546,29 @@ const char* boost_start(int pump, uint32_t total_ul, uint16_t days, uint16_t dos
     return nullptr;
 }
 
+const char* boost_preview(int pump, uint16_t days, uint16_t doses, BoostPreview* out) {
+    *out = BoostPreview{};
+    if (!valid_pump(pump) || (days > 0) == (doses > 0) || days > sched::kMaxInterval || doses > sched::kMaxBoostDoses)
+        return "invalid_param";
+    const auto ts = lgal::timesync::status();
+    if (!ts.valid) return "time_invalid";
+    // manual-only and disabled pumps never run the plan: no doses, as boost_start counts them
+    if (!hwconfig::fitted(pump) || dosing::settings(pump).mode != dose::Mode::Auto) return nullptr;
+    Guard g;
+    const PumpRt& r = s_rt[pump];
+    refresh_zone();
+    const sched::Cursor from = open_from(r, ts.utc);
+    if (days) {
+        const int64_t until = ts.utc + int64_t(days) * 86400;
+        out->doses = slots_until(r, from, until);
+        if (out->doses > 0) out->end_utc = until;
+    } else {
+        out->end_utc = last_of_next(r, from, doses);
+        if (out->end_utc) out->doses = doses;
+    }
+    return nullptr;
+}
+
 void boost_stop(int pump, history::Source source) {
     if (!valid_pump(pump)) return;
     Guard g;
@@ -637,6 +664,10 @@ Status status(int pump) {
     s.last_skip_at = r.last_skip_at;
     s.last_run_at = r.last_run_at;
     s.boost = r.run.boost;
+    s.has_plan = r.sch.kind != sched::Kind::None;
+    s.every_day = s.has_plan && sched::every_day(r.sch.days);
+    s.plan_day_ul = sched::plan_day_total(r.sch);
+    s.plan_day_doses = static_cast<uint16_t>(sched::plan_day_doses(r.sch));
     s.remaining_days = -1.0f;
     if (!ts.valid) return s;
     refresh_zone();

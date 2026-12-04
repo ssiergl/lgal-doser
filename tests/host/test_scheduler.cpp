@@ -289,6 +289,19 @@ static void test_boost_and_forecast() {
     CHECK(dosing::set_container(3, 100000, 100000) == nullptr);
     auto st = scheduler::status(3);
     CHECK(st.planned_today_ul == 4000 && st.remaining_days > 24.9f && st.remaining_days < 25.1f);
+    CHECK(st.has_plan && st.every_day && st.plan_day_ul == 4000 && st.plan_day_doses == 4);
+    CHECK(!scheduler::status(4).has_plan && !scheduler::status(4).every_day && scheduler::status(4).plan_day_doses == 0);
+    // the preview counts the doses as the start does
+    scheduler::BoostPreview v{};
+    CHECK(scheduler::boost_preview(3, 3, 0, &v) == nullptr && v.doses == 12 && v.end_utc == sim::utc() + 3 * 86400);
+    CHECK(scheduler::boost_preview(3, 0, 6, &v) == nullptr && v.doses == 6 && v.end_utc == local(11, 20, 12, 0));
+    CHECK(scheduler::boost_preview(4, 3, 0, &v) == nullptr && v.doses == 0 && v.end_utc == 0);
+    CHECK(scheduler::boost_preview(4, 0, 6, &v) == nullptr && v.doses == 0 && v.end_utc == 0);
+    CHECK_STR(scheduler::boost_preview(3, 0, 0, &v), "invalid_param");
+    CHECK_STR(scheduler::boost_preview(3, 3, 6, &v), "invalid_param");
+    CHECK_STR(scheduler::boost_preview(3, sched::kMaxInterval + 1, 0, &v), "invalid_param");
+    CHECK_STR(scheduler::boost_preview(3, 0, sched::kMaxBoostDoses + 1, &v), "invalid_param");
+    CHECK_STR(scheduler::boost_preview(9, 3, 0, &v), "invalid_param");
     CHECK_STR(scheduler::boost_start(4, 3000, 3), "no_slots");
     CHECK(scheduler::boost_start(3, 3000, 3) == nullptr);  // 12 doses until 22 Nov 07:00: +0.25 ml each
     st = scheduler::status(3);
@@ -611,6 +624,8 @@ static void test_error_paths() {
     CHECK(scheduler::to_local(now) == tz::to_local(g_zone, now));
     sim::time_valid = false;
     CHECK(scheduler::today() == -1);
+    scheduler::BoostPreview v{};
+    CHECK_STR(scheduler::boost_preview(3, 3, 0, &v), "time_invalid");
     sim::time_valid = true;
 
     // a slot waits behind a manual dose and the plan is replaced: the slot is gone
@@ -704,6 +719,13 @@ static void test_forecast_interval() {
     p.days.anchor_day = today + 10;
     CHECK(scheduler::set_schedule(3, p) == nullptr);
     CHECK(dosing::set_container(3, 100000, 100000) == nullptr);
+    const auto st = scheduler::status(3);
+    CHECK(st.has_plan && !st.every_day && st.plan_day_ul == 10000 && st.plan_day_doses == 1 && st.planned_today_ul == 0);
+    // a boost over 3 days finds no dose; over 2 doses it ends with the second, 24 days ahead
+    scheduler::BoostPreview v{};
+    CHECK(scheduler::boost_preview(3, 3, 0, &v) == nullptr && v.doses == 0 && v.end_utc == 0);
+    CHECK(scheduler::boost_preview(3, 0, 2, &v) == nullptr && v.doses == 2 && v.end_utc == at_h(today + 24, 6));
+    CHECK(scheduler::boost_preview(3, 11, 0, &v) == nullptr && v.doses == 1);
     const auto range_on = [&](int32_t day) {  // at 07:00
         sim::set_utc(at_h(day, 7));
         sim::run_for(1);

@@ -108,6 +108,10 @@ bool active_on(const DayRule& r, int32_t day) {
     return (r.weekdays >> weekday_index(day)) & 1u;
 }
 
+bool every_day(const DayRule& r) {
+    return r.mode == DayMode::Interval ? r.interval == 1 : (r.weekdays & 0x7Fu) == 0x7Fu;
+}
+
 bool can_coincide(const DayRule& a, const DayRule& b, int offset) {
     Congruence ca[7], cb[7];
     const int na = congruences(a, ca), nb = congruences(b, cb);
@@ -210,11 +214,20 @@ int day_slots(const PumpSchedule& s, int32_t day, uint16_t grid_min, Slot* out, 
 }
 
 uint32_t day_total(const PumpSchedule& s, int32_t day) {
-    if (!runs_on(s, day)) return 0;
+    return runs_on(s, day) ? plan_day_total(s) : 0;
+}
+
+uint32_t plan_day_total(const PumpSchedule& s) {
     if (s.kind == Kind::Spread) return s.amount_ul;
     uint32_t sum = 0;
-    for (int i = 0; i < s.time_count && i < kMaxTimes; ++i) sum += s.times[i].ul;
+    if (s.kind == Kind::Times)
+        for (int i = 0; i < s.time_count && i < kMaxTimes; ++i) sum += s.times[i].ul;
     return sum;
+}
+
+int plan_day_doses(const PumpSchedule& s) {
+    if (s.kind == Kind::Spread) return s.count;
+    return s.kind == Kind::Times ? std::min<int>(s.time_count, kMaxTimes) : 0;
 }
 
 // ---------------------------------------------------------------------------

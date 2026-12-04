@@ -38,6 +38,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   empty – fill it before the next dose" until the tube is filled or a calibration run fills it.
   History kind `drain`, API `POST /api/v1/pumps/drain` and WebSocket `drain`, activity `draining`
   (also in Home Assistant).
+- API: `GET /api/v1/pumps/boost?pump=…&days=…` (or `doses=…`) previews a boost before it starts:
+  the scheduled doses of its period and its end. The schedule status names the plan (`plan`:
+  `every_day`, and `day_ml` and `day_doses` of a day it runs).
 
 ### Changed
 

@@ -208,6 +208,15 @@ esp_err_t put_locks(httpd_req_t* req) {
 }
 
 // ---------------------------------------------------------------------------
+// Boost window: days=1..30 or doses=1..100 (exactly one); nullptr or what is wrong
+const char* window_arg(httpd_req_t* req, int64_t* days, int64_t* doses) {
+    const bool by_days = http::query_int(req, "days", days), by_doses = http::query_int(req, "doses", doses);
+    if (by_days == by_doses) return "days= or doses= required";
+    if (by_days && (*days < 1 || *days > sched::kMaxInterval)) return "days=1..30 required";
+    if (by_doses && (*doses < 1 || *doses > sched::kMaxBoostDoses)) return "doses=1..100 required";
+    return nullptr;
+}
+
 esp_err_t post_boost(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     const int p = pump_arg(req);
@@ -222,15 +231,28 @@ esp_err_t post_boost(httpd_req_t* req) {
     int64_t ul = 0, days = 0, doses = 0;
     if (!http::query_decimal(req, "ml", 1000, &ul) || ul <= 0 || ul > UINT32_MAX)
         return fail(req, "invalid_param", "ml required");
-    const bool by_days = http::query_int(req, "days", &days), by_doses = http::query_int(req, "doses", &doses);
-    if (by_days == by_doses) return fail(req, "invalid_param", "days= or doses= required");
-    if (by_days && (days < 1 || days > sched::kMaxInterval)) return fail(req, "invalid_param", "days=1..30 required");
-    if (by_doses && (doses < 1 || doses > sched::kMaxBoostDoses))
-        return fail(req, "invalid_param", "doses=1..100 required");
+    if (const char* bad = window_arg(req, &days, &doses)) return fail(req, "invalid_param", bad);
     if (const char* e = scheduler::boost_start(p, static_cast<uint32_t>(ul), static_cast<uint16_t>(days),
                                                static_cast<uint16_t>(doses), source_of(req)))
         return fail(req, e);
     return http::send_json(req, "{\"status\":\"ok\"}");
+}
+
+// Preview of a boost window before it starts: its scheduled doses and its end
+esp_err_t get_boost(httpd_req_t* req) {
+    if (!http::authorize(req)) return ESP_OK;
+    const int p = pump_arg(req);
+    if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
+    int64_t days = 0, doses = 0;
+    if (const char* bad = window_arg(req, &days, &doses)) return fail(req, "invalid_param", bad);
+    scheduler::BoostPreview v;
+    if (const char* e = scheduler::boost_preview(p, static_cast<uint16_t>(days), static_cast<uint16_t>(doses), &v))
+        return fail(req, e);
+    Json j;
+    j.obj().kv("pump", p + 1).kv("doses", v.doses);
+    write_instant(j, "end_utc", "end_local", v.end_utc);
+    j.end();
+    return http::send_json(req, j.c_str());
 }
 
 // ---------------------------------------------------------------------------
@@ -276,6 +298,15 @@ void write_status(Json& j, int p) {
         j.end();
     } else {
         j.null("last_run");
+    }
+    if (s.has_plan) {
+        j.obj("plan")
+            .kv("every_day", s.every_day)
+            .kv("day_ml", ml(s.plan_day_ul), 3)
+            .kv("day_doses", s.plan_day_doses)
+            .end();
+    } else {
+        j.null("plan");
     }
     j.kv("planned_today_ml", ml(s.planned_today_ul), 3);
     if (s.remaining_days >= 0.0f) j.kv("remaining_days", static_cast<double>(s.remaining_days), 1);
@@ -355,6 +386,7 @@ esp_err_t register_handlers(httpd_handle_t server) {
     if (!server) return ESP_ERR_INVALID_STATE;
     http::route(server, "/api/v1/pumps/schedule", HTTP_GET, get_schedule);
     http::route(server, "/api/v1/pumps/schedule", HTTP_PUT, put_schedule);
+    http::route(server, "/api/v1/pumps/boost", HTTP_GET, get_boost);
     http::route(server, "/api/v1/pumps/boost", HTTP_POST, post_boost);
     http::route(server, "/api/v1/schedule/status", HTTP_GET, get_status);
     http::route(server, "/api/v1/schedule/locks", HTTP_GET, get_locks);

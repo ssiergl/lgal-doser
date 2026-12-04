@@ -155,11 +155,41 @@ def slots_between(i, a, b):
         out += [midnight + k * 86400 + m * 60 for m, _ in slots_on(i, day0 + k) if a < midnight + k * 86400 + m * 60 <= b]
     return out
 
+def next_slots(i, a, count):
+    """Times (utc) of the next `count` slots after a; like the firmware it gives up when no slot follows within 31 days"""
+    out = []
+    while len(out) < count:
+        nx = next_slot(i, out[-1] if out else a)
+        if not nx: break
+        out.append(nx[0])
+    return out
+
 def boost_end(b):
     """Days: start + days x 24 h; doses: time of the last of the next `doses` slots (like scheduler boost_until)"""
     if b["days"]: return b["start_utc"] + b["days"] * 86400
-    i = BOOST.index(b); sl = slots_between(i, b["start_utc"], b["start_utc"] + 31 * 86400)
-    return sl[min(b["doses"], len(sl)) - 1] if sl else b["start_utc"]
+    sl = next_slots(BOOST.index(b), b["start_utc"], b["doses"])
+    return sl[-1] if sl else b["start_utc"]
+
+def boost_preview(h, q):
+    """GET /api/v1/pumps/boost: the doses a boost started now would get and its end (like scheduler::boost_preview)"""
+    try: n, days, doses = int(q.get("pump", "x")), int(q.get("days", 0)), int(q.get("doses", 0))
+    except ValueError: return err(h, "invalid_param", "pump=1..5 with days= or doses=")
+    if not 1 <= n <= 5: return err(h, "invalid_param", "pump=1..5 required")
+    if bool(days) == bool(doses) or not (0 <= days <= 30 and 0 <= doses <= 100): return err(h, "invalid_param", "days= or doses= required")
+    i, now = n - 1, int(time.time())
+    sl = [] if P[i]["mode"] != "auto" else slots_between(i, now, now + days * 86400) if days else next_slots(i, now, doses)
+    end = (now + days * 86400 if days else sl[-1]) if sl else None
+    loc = time.strftime("%Y-%m-%d %H:%M", time.localtime(end)) if end else None
+    return h.send(200, {"pump": n, "doses": len(sl), "end_utc": end, "end_local": loc})
+
+def plan_json(i):
+    """The plan in the schedule status: does it run every day, amount and doses of a day it runs"""
+    p = SCHED[i]
+    if p["kind"] == "none": return None
+    sl, d = expand(p)[2], p["days"]
+    every = (d["mode"] == "daily" or d["mode"] == "weekdays" and len(set(d.get("weekdays", []))) == 7
+             or d["mode"] == "interval" and d.get("every") == 1)
+    return {"every_day": every, "day_ml": round(sum(u for _, u in sl) / 1000, 3), "day_doses": len(sl)}
 
 def boost_share(i, at=None):
     """Like sched::boost_share: remaining / doses left in the window (the same for every dose)"""
@@ -608,6 +638,8 @@ class H(BaseHTTPRequestHandler):
             except OSError: return self.send(404, {"error": {"code": "not_found", "message": "x"}})
         if p == "/api/v1/pumps/schedule":
             return self.send(200, sched_json(int(self.path.split("pump=")[1][0]) - 1))
+        if p == "/api/v1/pumps/boost":
+            return boost_preview(self, dict(_pq(_us(self.path).query)))
         if p == "/api/v1/schedule/locks":
             return self.send(200, LOCKS)
         if p == "/api/v1/schedule/status":
@@ -622,7 +654,7 @@ class H(BaseHTTPRequestHandler):
                 pumps.append({"pump": i + 1, "next": {"at": nx[0], "local": time.strftime("%Y-%m-%d %H:%M", time.localtime(nx[0])),
                                                       "ml": round((nx[1] + bx) / 1000, 3), **({"boost_ml": round(bx / 1000, 3)} if bx else {})} if nx else None,
                               "delayed": None, "queued": queued_json(i), "skipped": 0, "last_skip": None, "last_run": None,
-                              "planned_today_ml": PLAN[i], "remaining_days": rd, "boost": boost_json(i)})
+                              "plan": plan_json(i), "planned_today_ml": PLAN[i], "remaining_days": rd, "boost": boost_json(i)})
             return self.send(200, {"clock_valid": True, "now": now, "now_local": time.strftime("%Y-%m-%d %H:%M"), "pumps": pumps})
         if p == "/api/v1/system/info":
             return self.send(200, {"device": {"hostname": "lgal-doser-e4f5", "setup_completed": True},

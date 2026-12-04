@@ -53,6 +53,8 @@ struct DayRule {
 inline int weekday_index(int32_t day) { return static_cast<int>(((day % 7) + 7 + 3) % 7); }  // 0 = Monday
 inline int32_t day_of(int64_t local) { return static_cast<int32_t>(local >= 0 ? local / 86400 : (local - 86399) / 86400); }
 bool active_on(const DayRule& r, int32_t day);
+// Runs on every day: daily (all seven weekdays) or every 1 day
+bool every_day(const DayRule& r);
 // Is there a day d on which a runs and b runs on d + offset? (exact, all future days)
 bool can_coincide(const DayRule& a, const DayRule& b, int offset);
 
@@ -111,6 +113,9 @@ bool runs_on(const PumpSchedule& s, int32_t day);
 int day_slots(const PumpSchedule& s, int32_t day, uint16_t grid_min, Slot* out, int max);
 // Planned amount of the pump on a day
 uint32_t day_total(const PumpSchedule& s, int32_t day);
+// Amount and number of doses on a day the plan runs (0 without a plan)
+uint32_t plan_day_total(const PumpSchedule& s);
+int plan_day_doses(const PumpSchedule& s);
 
 // ---------------------------------------------------------------------------
 // Runtime of one scheduled dose (compensate retraction + main move + retraction)

@@ -274,6 +274,27 @@ def test_rest_draining(mock):
     assert tube()["empty"] is False
 
 
+def test_boost_preview(mock):
+    # before a boost starts, the page asks how many scheduled doses its window holds and when it ends
+    def preview(q):
+        status, _, body = mock.call("GET", "/api/v1/pumps/boost?" + q)
+        return status, json.loads(body)
+    status, body = preview("pump=1&days=3")
+    assert status == 200 and body["doses"] == 36 and body["end_local"]  # 12 doses a day
+    status, body = preview("pump=3&doses=5")  # the window ends with the fifth dose
+    assert status == 200 and body["doses"] == 5 and body["end_utc"] > time.time()
+    status, body = preview("pump=4&days=3")  # off and without a plan
+    assert status == 200 and body["doses"] == 0 and body["end_utc"] is None and body["end_local"] is None
+    for q in ("pump=1", "pump=1&days=3&doses=2", "pump=1&days=31", "pump=1&doses=101", "pump=9&days=3"):
+        status, body = preview(q)
+        assert status == 400 and body["error"]["code"] == "invalid_param", q
+    # the schedule status names the plan: does it run every day, its amount and doses of a day
+    pumps = json.loads(mock.call("GET", "/api/v1/schedule/status")[2])["pumps"]
+    assert pumps[0]["plan"] == {"every_day": True, "day_ml": 60.0, "day_doses": 12}
+    assert pumps[2]["plan"] == {"every_day": False, "day_ml": 7.5, "day_doses": 2}
+    assert pumps[3]["plan"] is None
+
+
 # Routes that end the session or restart the device go last (the mock then is "down" for a few
 # seconds, so the reboot is the very last); the routes after a sign-out need a new sign-in
 # (RELOGIN); the WebSocket needs an upgrade
@@ -281,7 +302,7 @@ LAST = [("/api/v1/auth/engineering", "DELETE"), ("/api/v1/system/factory_reset",
         ("/api/v1/auth/logout_all", "POST"), ("/api/v1/auth/logout", "POST"), ("/api/v1/system/reboot", "POST")]
 RELOGIN = {("/api/v1/auth/logout", "POST"), ("/api/v1/system/reboot", "POST")}
 SKIP = {("/api/v1/ws", "GET")}
-QUERY = {"/api/v1/pumps/schedule": "?pump=1", "/api/v1/hw/tmc": "?pump=1"}
+QUERY = {"/api/v1/pumps/schedule": "?pump=1", "/api/v1/pumps/boost": "?pump=1&days=3", "/api/v1/hw/tmc": "?pump=1"}
 
 
 def _probe_order():

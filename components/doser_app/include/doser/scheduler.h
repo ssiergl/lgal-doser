@@ -51,6 +51,14 @@ sched::Config config();
 const char* boost_start(int pump, uint32_t total_ul, uint16_t days, uint16_t doses = 0,
                         history::Source source = history::Source::Manual);
 void boost_stop(int pump, history::Source source = history::Source::Manual);
+// What a boost started now would get, without starting it: the scheduled
+// doses of its window (0 = none, boost_start answers "no_slots") and its end
+// (days: now + days x 24 h, doses: the last of them; 0 without doses)
+struct BoostPreview {
+    int doses;
+    int64_t end_utc;
+};
+const char* boost_preview(int pump, uint16_t days, uint16_t doses, BoostPreview* out);
 
 // Manual dose with the lock-time policy: Reject -> "collision_lock" with
 // *retry_at and *lock_pump; Queue -> *queued = true, started as soon as the
@@ -85,6 +93,10 @@ struct Status {
     int64_t last_skip_at;
     int64_t last_run_at;
     // plan
+    bool has_plan;            // the pump has a plan (whether it runs is the mode)
+    bool every_day;           // it runs on every day
+    uint32_t plan_day_ul;     // amount on a day it runs
+    uint16_t plan_day_doses;  // doses on a day it runs
     uint32_t planned_today_ul;
     uint32_t boost_today_ul;  // boost on top of planned_today_ul
     float remaining_days;  // < 0: not tracked or nothing planned

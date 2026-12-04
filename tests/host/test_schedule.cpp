@@ -184,6 +184,14 @@ static void test_day_plan() {
     CHECK(day_slots(ps, mon + 1, 5, s, kMaxSlotsPerDay) == 0);
     CHECK(day_total(ps, mon) == 5000 && day_total(ps, mon + 1) == 0);
     CHECK(day_total(PumpSchedule{}, mon) == 0 && !runs_on(PumpSchedule{}, mon));
+
+    // amount and doses of a day it runs, on any day (boost and catch-up in the web UI)
+    CHECK(plan_day_total(ps) == 5000 && plan_day_doses(ps) == 2);
+    CHECK(plan_day_total(spread(480, 1200, 3, 9000)) == 9000 && plan_day_doses(spread(480, 1200, 3, 9000)) == 3);
+    CHECK(plan_day_total(PumpSchedule{}) == 0 && plan_day_doses(PumpSchedule{}) == 0);
+    // every day: daily (all seven weekdays) or every 1 day
+    CHECK(every_day(weekdays(0x7F)) && every_day(every(1, mon)));
+    CHECK(!every_day(weekdays(0x7F & ~kSun)) && !every_day(weekdays(kMon)) && !every_day(every(2, mon)));
 }
 
 static void test_runtime() {
