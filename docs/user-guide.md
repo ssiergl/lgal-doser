@@ -190,10 +190,11 @@ pump settings you choose what happens then:
   status shows "Paused". The skipped doses are counted the same way.
 
 When you then press **Refilled** (or enter a new content), the device asks whether to **make up**
-the missing amount: as a boost on top of the scheduled doses, spread over as many days as the
-plan needs for it. **Adjust…** puts amount and days into the boost card to change them first;
-**Do not make up** leaves it. If the container was not really empty, nothing is missing – then
-do not make it up.
+the missing amount: as a boost on top of the scheduled doses. For a plan that runs every day it is
+spread over as many days that each day gets at most the planned daily amount on top; for any other
+plan over as many doses that each gets at most a normal dose on top. **Adjust…** puts the amount
+and the days or doses into the boost card to change them first; **Do not make up** leaves it. If
+the container was not really empty, nothing is missing – then do not make it up.
 
 ### 6.3 Filling the tube
 

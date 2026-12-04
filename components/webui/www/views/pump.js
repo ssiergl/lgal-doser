@@ -29,6 +29,8 @@ add({
     'cu.text.pause': 'While the container was empty, the pump skipped {doses} with {ml} ml. This amount is missing in the aquarium.',
     'cu.plan': 'As a boost: {total} ml over {d} days, ≈ {ml} ml per day on top of the scheduled doses.',
     'cu.plan1': 'As a boost: {total} ml within the next 24 hours, on top of the scheduled doses.',
+    'cu.doses': 'As a boost: {total} ml over the next {n} scheduled doses, ≈ {ml} ml on top of each.',
+    'cu.dose1': 'As a boost: {total} ml on top of the next scheduled dose.',
     'cu.boost': 'The running boost is replaced, its remaining {ml} ml are included.',
     'cu.ok': 'Make up', 'cu.adjust': 'Adjust…', 'cu.no': 'Do not make up', 'cu.started': 'Container set to full · the missing amount is made up as a boost',
     'cu.noplan': 'Since it was empty: {ml} ml ({doses}). Without a running schedule there is no boost – dose by hand if needed.',
@@ -134,34 +136,48 @@ const prefillHub = hub();
 
 // After a refill: make up what the aquarium missed while the container was
 // empty, as a boost over the scheduled doses (a running boost is replaced and
-// its rest included). Days: as many as the plan needs for the amount, at least
-// up to the next dose (a boost needs a dose in its window).
+// its rest included), in the unit of the boost card. Days: as many as it takes
+// that each gets at most the plan's daily amount on top, at least up to the
+// next dose (a boost needs a dose in its window). Doses: as many as it takes
+// that each gets at most a normal dose on top.
 function offerCatchUp(p, sp, since, doses, paused, ok, msg, nowLocal) {
   const r = Math.round;
-  const planned = sp ? sp.planned_today_ml : 0;
-  if (p.mode !== 'auto' || !sp || (!planned && !sp.next)) {
+  const plan = sp && sp.plan;
+  if (p.mode !== 'auto' || !plan || !sp.next) {
     msg.ok(ok + ' · ' + t('cu.noplan', { ml: num(since, 2), doses: dosesText(doses) }));
     return null;
   }
   const b = sp.boost;
   const total = r((since + (b ? b.remaining_ml : 0)) * 100) / 100;
-  const ms = l => Date.parse(l.slice(0, 16).replace(' ', 'T') + ':00Z');
-  const toNext = sp.next && sp.next.local && nowLocal ? Math.ceil((ms(sp.next.local) - ms(nowLocal)) / 86400000) : 1;
-  const days = Math.min(30, Math.max(1, toNext, Math.ceil(since / (planned > 0 ? planned : since) - 1e-9)));
-  const points = [days === 1 ? t('cu.plan1', { total: num(total, 2) })
-    : t('cu.plan', { total: num(total, 2), d: days, ml: num(total / days, 2) })];
+  const by = boostUnit(sp);
+  let n, point, top;
+  if (by === 'days') {
+    const ms = l => Date.parse(l.slice(0, 16).replace(' ', 'T') + ':00Z');
+    const toNext = sp.next.local && nowLocal ? Math.ceil((ms(sp.next.local) - ms(nowLocal)) / 86400000) : 1;
+    n = Math.min(30, Math.max(1, toNext, Math.ceil(total / (plan.day_ml > 0 ? plan.day_ml : total) - 1e-9)));
+    point = n === 1 ? t('cu.plan1', { total: num(total, 2) })
+      : t('cu.plan', { total: num(total, 2), d: n, ml: num(total / n, 2) });
+    top = plan.day_ml + total / n;
+  } else {
+    const dose = plan.day_doses > 0 && plan.day_ml > 0 ? plan.day_ml / plan.day_doses : total;
+    n = Math.min(kMaxBoostDoses, Math.max(1, Math.ceil(total / dose - 1e-9)));
+    point = n === 1 ? t('cu.dose1', { total: num(total, 2) })
+      : t('cu.doses', { total: num(total, 2), n, ml: num(total / n, 2) });
+    top = boostDay(plan, total, n);
+  }
+  const points = [point];
   if (b) points.push(t('cu.boost', { ml: num(b.remaining_ml, 2) }));
   const lim = p.daily.limit_ml;
-  if (lim > 0 && planned + total / days > lim) points.push(t('bo.limit', { p: num(planned + total / days, 2), l: num(lim, 2) }));
+  if (lim > 0 && top > lim) points.push(t('bo.limit', { p: num(top, 2), l: num(lim, 2) }));
   msg.ok(ok);
   return ask(t('cu.text.' + (paused ? 'pause' : 'continue'), { ml: num(since, 2), doses: dosesText(doses) }),
     // "Adjust…" fills the boost form, which a running boost hides
     { title: t('cu.title'), ok: t('cu.ok'), alt: b ? '' : t('cu.adjust'), cancel: t('cu.no'), points })
     .then(a => {
       // after the dialog has closed and given the focus back
-      if (a === 'alt') { boostPrefill = { pump: p.pump, ml: total, by: 'days', n: days }; setTimeout(prefillHub.emit, 0); return null; }
+      if (a === 'alt') { boostPrefill = { pump: p.pump, ml: total, by, n }; setTimeout(prefillHub.emit, 0); return null; }
       if (a !== true) return null;
-      return api('POST', '/api/v1/pumps/boost?' + qs({ pump: p.pump, ml: dec(total), days }))
+      return api('POST', '/api/v1/pumps/boost?' + qs({ pump: p.pump, ml: dec(total), [by]: n }))
         .then(() => { msg.ok(t('cu.started')); refresh(); });
     }).catch(msg.err);
 }

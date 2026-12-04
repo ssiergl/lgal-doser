@@ -122,6 +122,46 @@ test('empty container: amount since empty, make up after refilling', async ({ pa
   await restore();
 });
 
+// Pump 3 doses on four weekdays (0.75 ml in 2 doses): the missing amount is made up over doses, each
+// gets at most a normal dose (0.375 ml) on top, as days would land on the few dose days
+test('empty container: a plan that does not run every day makes up over doses', async ({ page, cleanup }) => {
+  const before = await pumpOf(page, 3);
+  const plan = await (await page.request.get('/api/v1/pumps/schedule?pump=3')).json();
+  const boost = async () => (await (await page.request.get('/api/v1/schedule/status')).json()).pumps[2].boost;
+  const restore = cleanup(async () => {
+    await page.request.post('/api/v1/pumps/boost?pump=3&action=stop');
+    await page.request.put('/api/v1/pumps/schedule?pump=3', { data: plan });
+    await page.request.post(`/api/v1/pumps/container?pump=3&capacity_ml=${before.container.capacity_ml}&remaining_ml=${before.container.remaining_ml}`);
+  });
+  expect((await page.request.put('/api/v1/pumps/schedule?pump=3', {
+    data: { ...plan, times: [{ time: '10:00', ml: 0.5 }, { time: '22:00', ml: 0.25 }] },
+  })).ok()).toBe(true);
+  await page.request.post('/api/v1/pumps/container?pump=3&remaining_ml=0.1');
+  await doseApi(page, 3, 0.5);
+  await open(page, '#/pump/3');
+  const c = page.locator('section.card.hero');
+  await c.getByRole('button', { name: 'Refilled' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Make up the missing amount?' });
+  await expect(ask.getByRole('listitem')).toHaveText('As a boost: 0.40 ml over the next 2 scheduled doses, ≈ 0.20 ml on top of each.');
+  await ask.getByRole('button', { name: 'Make up', exact: true }).click();
+  await expect(c.getByRole('status')).toHaveText('Container set to full · the missing amount is made up as a boost');
+  await expect.poll(boost).toMatchObject({ total_ml: 0.4, days: 0, doses: 2 });
+
+  // less than a normal dose: on top of the next one; "Adjust…" fills the card in doses
+  await page.request.post('/api/v1/pumps/boost?pump=3&action=stop');
+  await page.request.post('/api/v1/pumps/container?pump=3&remaining_ml=0');
+  await doseApi(page, 3, 0.3);
+  await page.reload();
+  await c.getByRole('button', { name: 'Refilled' }).click();
+  await expect(ask.getByRole('listitem')).toHaveText('As a boost: 0.30 ml on top of the next scheduled dose.');
+  await ask.getByRole('button', { name: 'Adjust…' }).click();
+  const bc = page.locator('section.card.boost');
+  await expect(bc.getByRole('textbox', { name: 'Extra amount' })).toHaveValue('0.30');
+  await expect(bc.getByRole('textbox', { name: 'Spread over doses' })).toHaveValue('1');
+  expect(await boost()).toBeNull();
+  await restore();
+});
+
 test.describe('paused', () => {
   test.use({ allowErrors: /status of 409 .*\/api\/v1\/pumps\/dose/ });  // the refused dose
   test('empty container: the pump can pause', async ({ page, cleanup }) => {
