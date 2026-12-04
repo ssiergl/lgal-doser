@@ -37,7 +37,6 @@
   "al.uncal": "Nicht kalibriert",
   "al.recal": "Kalibrierung älter als {m} Monate",
   "al.newtube": "Neuer Pumpenschlauch – neu kalibrieren",
-  "al.fill": "Schlauch leer – vor der nächsten Dosis füllen",
   "al.limit": "Tageslimit erreicht",
   "al.tube": "Pumpenschlauch tauschen",
   "al.fault": "Letzter Lauf abgebrochen: Treiberfehler",

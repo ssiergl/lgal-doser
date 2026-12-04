@@ -51,7 +51,6 @@
   "al.uncal": "Sin calibrar",
   "al.recal": "Calibración de hace más de {m} meses",
   "al.newtube": "Tubo de bomba nuevo – calibrar de nuevo",
-  "al.fill": "Tubo vacío – llénelo antes de la próxima dosis",
   "al.limit": "Límite diario alcanzado",
   "al.tube": "Cambiar el tubo de bomba",
   "al.fault": "Última ejecución detenida: fallo del driver",

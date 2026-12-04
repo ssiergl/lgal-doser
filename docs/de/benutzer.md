@@ -280,9 +280,6 @@ erreicht ist. In Profi hat die Karte Verbrauch alles für den Wechsel:
 3. **Halten zum Füllen**, bis die Flüssigkeit am Schlauchende ankommt.
 4. Die Pumpe neu kalibrieren.
 
-Nach dem Leeren und nach „Pumpenschlauch getauscht“ zeigt die Pumpe „Schlauch leer – vor der
-nächsten Dosis füllen“, bis der Schlauch gefüllt ist (oder ein Kalibrierlauf ihn füllt).
-
 <p align="center"><img src="../images/de/consumption.png" width="576" alt="Karte Verbrauch in der Ansicht Profi: Pumpenschlauch-Stunden, Halten zum Füllen, Halten zum Leeren und der Knopf Pumpenschlauch getauscht"></p>
 
 ## 7. Im Alltag
@@ -317,7 +314,6 @@ von selbst und lässt sich vorher beenden. Er braucht einen Zeitplan und Betrieb
 | Tageslimit erreicht | eine Dosis wurde ausgelassen → Zeitplan und Limit prüfen |
 | Treiberfehler im letzten Lauf | Motor oder Kabel prüfen; tritt es wieder auf: Pumpe auf „aus“ |
 | Kalibrierung fehlt / zu alt | Pumpe kalibrieren |
-| Schlauch leer – vor der nächsten Dosis füllen | nach „Halten zum Leeren“ oder „Pumpenschlauch getauscht“ → „Halten zum Füllen“ |
 | Neuer Pumpenschlauch – neu kalibrieren | nach „Pumpenschlauch getauscht“ |
 | Pumpenschlauch tauschen | seine Lebensdauer ist erreicht → tauschen |
 | Ausgelassene Dosen | z. B. nach einem Stromausfall; Grund steht im Verlauf |

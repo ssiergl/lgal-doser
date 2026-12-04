@@ -51,7 +51,6 @@
   "al.uncal": "Non étalonnée",
   "al.recal": "Étalonnage de plus de {m} mois",
   "al.newtube": "Nouveau tuyau de pompe – étalonner à nouveau",
-  "al.fill": "Tuyau vide – le remplir avant la prochaine dose",
   "al.limit": "Limite journalière atteinte",
   "al.tube": "Remplacer le tuyau de pompe",
   "al.fault": "Dernier cycle arrêté : défaut du driver",

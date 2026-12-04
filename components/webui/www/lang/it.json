@@ -51,7 +51,6 @@
   "al.uncal": "Non calibrata",
   "al.recal": "Calibrazione più vecchia di {m} mesi",
   "al.newtube": "Tubo pompa nuovo – calibrare di nuovo",
-  "al.fill": "Tubo vuoto – riempirlo prima della prossima dose",
   "al.limit": "Limite giornaliero raggiunto",
   "al.tube": "Sostituire il tubo pompa",
   "al.fault": "Ultima esecuzione fermata: guasto del driver",

@@ -51,7 +51,6 @@
   "al.uncal": "Kalibre edilmemiş",
   "al.recal": "Kalibrasyon {m} aydan eski",
   "al.newtube": "Yeni pompa hortumu – yeniden kalibre edin",
-  "al.fill": "Hortum boş – bir sonraki dozdan önce doldurun",
   "al.limit": "Günlük sınıra ulaşıldı",
   "al.tube": "Pompa hortumunu değiştirin",
   "al.fault": "Son çalışma durduruldu: sürücü hatası",

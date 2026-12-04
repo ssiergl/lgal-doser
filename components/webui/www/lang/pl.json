@@ -51,7 +51,6 @@
   "al.uncal": "Nieskalibrowana",
   "al.recal": "Kalibracja starsza niż {m} mies.",
   "al.newtube": "Nowy wężyk pompy – skalibruj ponownie",
-  "al.fill": "Wężyk pusty – napełnij go przed następną dawką",
   "al.limit": "Osiągnięto limit dzienny",
   "al.tube": "Wymień wężyk pompy",
   "al.fault": "Ostatni przebieg zatrzymany: usterka sterownika",

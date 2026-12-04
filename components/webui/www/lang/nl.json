@@ -51,7 +51,6 @@
   "al.uncal": "Niet gekalibreerd",
   "al.recal": "Kalibratie ouder dan {m} maanden",
   "al.newtube": "Nieuwe pompslang – opnieuw kalibreren",
-  "al.fill": "Slang leeg – vul hem vóór de volgende dosis",
   "al.limit": "Daglimiet bereikt",
   "al.tube": "Pompslang vervangen",
   "al.fault": "Laatste run gestopt: driverfout",
