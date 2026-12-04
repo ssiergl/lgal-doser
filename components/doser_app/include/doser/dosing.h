@@ -56,8 +56,12 @@ struct Status {
     bool calib_pending;
     uint32_t calib_steps;
     uint32_t calib_target_ul;
-    // safety
-    uint32_t used_today_ul;  // pumped within the limit window
+    // Dosed, as reported: a dose is booked in full at its start (the safe side
+    // at a power cut) and an abort credits its rest, so a running dose counts
+    // here only at its end, with what it delivered, and the counters never
+    // drop (Home Assistant total_increasing). The booking is in state.
+    uint32_t used_today_ul;  // within the limit window
+    uint64_t total_ul;
     bool time_valid;
     uint32_t steps_per_rev;
     dose::PumpState state;

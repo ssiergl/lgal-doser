@@ -79,6 +79,11 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Home Assistant (MQTT discovery): "Planned today" and "Since empty" are sent without the device
   class `volume`, which Home Assistant allows only for totals; it logged a warning for each of
   these sensors at every start.
+- Total dosed and dosed today (web UI, API, MQTT/Home Assistant) counted a running dose in full
+  from its start and dropped again when it was stopped. Home Assistant warned about the drop of a
+  `total_increasing` sensor, and a drop of more than 10 % it took as a new meter and counted the
+  amount twice in its statistics. Now a dose counts at its end, with what it delivered. The daily
+  limit and the container still book the full amount at the start (a power cut: the safe side).
 
 ## 0.1.0 – 2026-11-27
 

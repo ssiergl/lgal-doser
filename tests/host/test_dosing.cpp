@@ -202,6 +202,40 @@ static void test_stop_during_unretract() {
     CHECK(m.moves.size() == 2 && m.moves[0] == int32_t(kRetract) && m.moves[1] < 0 && -m.moves[1] < int32_t(kRetract));
 }
 
+// A dose is booked in full at its start; the reported counters (used today, total)
+// count it only at its end, with what it delivered, so that they never drop
+static void test_reported_counters() {
+    sim::reset();
+    const int p = 2;
+    const auto b = dosing::status(p);
+    CHECK(b.total_ul == b.state.total_ul && b.used_today_ul == b.state.ledger.sum_from(0));
+    CHECK(dosing::dose(p, 1000, dosing::Trigger::Manual) == nullptr);
+    auto s = dosing::status(p);
+    CHECK(s.state.total_ul == b.total_ul + 1000);  // booked at once
+    CHECK(s.state.ledger.sum_from(0) == b.used_today_ul + 1000);
+    CHECK(s.total_ul == b.total_ul && s.used_today_ul == b.used_today_ul);
+    for (int i = 0; i < 1000 && dosing::status(p).phase != dosing::Phase::Retract; ++i) sim::tick();
+    s = dosing::status(p);
+    CHECK(s.phase == dosing::Phase::Retract);  // pumped, not ended yet
+    CHECK(s.total_ul == b.total_ul && s.used_today_ul == b.used_today_ul);
+    CHECK(sim::run_until_idle(p));
+    s = dosing::status(p);
+    CHECK(s.total_ul == b.total_ul + 1000 && s.used_today_ul == b.used_today_ul + 1000);
+    // aborted: the counters stay while it runs and then grow by the pumped part
+    CHECK(dosing::dose(p, 20000, dosing::Trigger::Manual) == nullptr);
+    for (int i = 0; i < 100; ++i) sim::tick();  // 2 s
+    s = dosing::status(p);
+    CHECK(s.phase == dosing::Phase::Main && s.state.total_ul == b.total_ul + 21000);
+    CHECK(s.total_ul == b.total_ul + 1000 && s.used_today_ul == b.used_today_ul + 1000);
+    dosing::stop(p);
+    CHECK(sim::run_until_idle(p));
+    s = dosing::status(p);
+    CHECK(s.last_done_ul > 0 && s.last_done_ul < 20000);
+    CHECK(s.total_ul == b.total_ul + 1000 + s.last_done_ul);
+    CHECK(s.used_today_ul == b.used_today_ul + 1000 + s.last_done_ul);
+    CHECK(s.total_ul == s.state.total_ul && s.used_today_ul == s.state.ledger.sum_from(0));
+}
+
 static void test_limits_and_checks() {
     sim::reset();
     const int p = 3;
@@ -939,6 +973,7 @@ int main(int argc, char**) {
     std::printf("Abort and container\n");
     test_abort_and_container();
     test_stop_during_unretract();
+    test_reported_counters();
     std::printf("Daily limit and checks\n");
     test_limits_and_checks();
     std::printf("Priming (dead-man)\n");

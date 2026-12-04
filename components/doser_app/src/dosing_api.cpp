@@ -175,7 +175,7 @@ void write_pump(Json& j, int i) {
         .kv("empty", (st.flags & dose::kTubeEmpty) != 0)  // drained or new: fill before the next dose
         .end();
 
-    j.kv("total_ml", ml(static_cast<int64_t>(st.total_ul)), 3);
+    j.kv("total_ml", ml(static_cast<int64_t>(s.total_ul)), 3);  // a running dose at its end
     j.end();
 }
 

@@ -117,10 +117,13 @@ int64_t local_midnight(int64_t utc) {
     return static_cast<int64_t>(mktime(&lt));
 }
 
-uint32_t used_today(const Pump& p) {
+uint32_t used_in_window(const dose::Ledger& l) {
     const int64_t now = now_utc();
-    return p.st.ledger.sum_from(dose::window_start_hour(s_eng.limit_mode, now, local_midnight(now)));
+    return l.sum_from(dose::window_start_hour(s_eng.limit_mode, now, local_midnight(now)));
 }
+
+// Booked within the limit window, a running dose in full: for the daily limit
+uint32_t used_today(const Pump& p) { return used_in_window(p.st.ledger); }
 
 int tier_or_default(const Pump& p, int tier) {
     return (tier >= 0 && tier < dose::kTiers) ? tier : p.set.speed_tier;
@@ -774,7 +777,12 @@ Status status(int pump) {
     s.calib_pending = p.calib_pending;
     s.calib_steps = p.calib_steps;
     s.calib_target_ul = p.calib_target;
-    s.used_today_ul = used_today(p);
+    // a running dose counts at its end (see Status): until then without its booking
+    const uint32_t running = j.act == Activity::Dosing ? j.booked_ul : 0;
+    dose::Ledger ledger = p.st.ledger;
+    if (running && j.booked_ledger) ledger.subtract(j.booked_hour, running);
+    s.used_today_ul = used_in_window(ledger);
+    s.total_ul = p.st.total_ul > running ? p.st.total_ul - running : 0;
     s.time_valid = time_valid();
     s.state = p.st;
     s.settings = p.set;

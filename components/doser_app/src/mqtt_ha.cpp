@@ -177,7 +177,7 @@ ha::PumpState pump_state(int p) {
     const auto s = scheduler::status(p);
     ha::PumpState st;
     st.activity = dosing::activity_str(d.activity);
-    st.total_ul = d.state.total_ul;
+    st.total_ul = d.total_ul;  // a running dose at its end: total_increasing never drops
     st.planned_ul = s.planned_today_ul;
     st.tracked = d.settings.capacity_ul > 0;
     st.remaining_ul = d.state.remaining_ul;
