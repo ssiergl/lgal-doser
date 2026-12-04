@@ -95,6 +95,7 @@ void write_event(lgal::Json& j, const Event& e, int64_t local, bool leave_open) 
     switch (e.kind) {
         case Kind::Dose:
         case Kind::Prime:
+        case Kind::Drain:
         case Kind::CalibRun:
             j.kv("target_ml", ml(e.target_ul), 3).kv("done_ml", ml(e.done_ul), 3);
             // started over the lock time of this pump (user's choice)
@@ -166,8 +167,8 @@ void write_event(lgal::Json& j, const Event& e, int64_t local, bool leave_open) 
     if (!leave_open) j.end();
 }
 
-bool parse_kinds(const char* s, uint16_t* out) {
-    uint16_t m = 0;
+bool parse_kinds(const char* s, uint32_t* out) {
+    uint32_t m = 0;
     while (s && *s) {
         const char* comma = std::strchr(s, ',');
         const size_t n = comma ? size_t(comma - s) : std::strlen(s);
@@ -177,7 +178,7 @@ bool parse_kinds(const char* s, uint16_t* out) {
         word[n] = '\0';
         Kind k;
         if (!history::parse_kind(word, &k)) return false;
-        m = static_cast<uint16_t>(m | (1u << static_cast<uint8_t>(k)));
+        m |= 1u << static_cast<uint8_t>(k);
         if (comma && !comma[1]) return false;  // trailing comma
         s = comma ? comma + 1 : nullptr;
     }

@@ -13,7 +13,7 @@ ON_CLEAR = []  # callbacks of the other modules (amounts of today), like the fir
 def _add(utc, kind, pump, source, code, target=0.0, done=0.0, **extra):
     e = {"utc": int(utc), "local": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(utc)), "kind": kind, "pump": pump, "code": code}
     if source: e["source"] = source
-    if kind in ("dose", "prime", "calib_run"): e.update(target_ml=round(target, 3), done_ml=round(done, 3))
+    if kind in ("dose", "prime", "drain", "calib_run"): e.update(target_ml=round(target, 3), done_ml=round(done, 3))
     e.update(extra)
     EV.append(e)
 
@@ -122,7 +122,7 @@ def _filter(q):
         return None
     if not 0 <= pump <= 5 or (q.get("days") and not 1 <= days <= KEEP): return None
     kinds = [k for k in q.get("kind", "").split(",") if k]
-    if any(k not in ("dose", "prime", "calib_run", "skip", "container", "calibration", "tube", "alarm", "boost", "mode",
+    if any(k not in ("dose", "prime", "drain", "calib_run", "skip", "container", "calibration", "tube", "alarm", "boost", "mode",
                      "schedule", "settings", "locks", "alarm_end", "system") for k in kinds): return None
     if days:
         lt = time.localtime()

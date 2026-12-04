@@ -179,8 +179,7 @@ esp_err_t get_daily(httpd_req_t* req) {
     const int64_t from = (int64_t(d->first_day) - 1) * 86400;
     f.from = from > 0 ? static_cast<uint32_t>(from) : 0;
     if (dates > 0) f.to = static_cast<uint32_t>((int64_t(last) + 2) * 86400);  // a day later in UTC, too
-    f.kinds = static_cast<uint16_t>((1u << static_cast<uint8_t>(history::Kind::Dose)) |
-                                    (1u << static_cast<uint8_t>(history::Kind::Skip)));
+    f.kinds = (1u << static_cast<uint8_t>(history::Kind::Dose)) | (1u << static_cast<uint8_t>(history::Kind::Skip));
     history::query(f, [](const history::Event& e, void* p) {
         static_cast<hj::Daily*>(p)->add(e, scheduler::to_local(e.utc));
         return true;

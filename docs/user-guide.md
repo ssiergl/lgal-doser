@@ -200,8 +200,9 @@ do not make it up.
 Calibration → **Start calibration** opens the wizard; there keep **Hold to fill** pressed until
 the liquid reaches the end of the tube. The pump only runs while the button is held and stops at
 once on release or when the connection drops (at most 60 seconds in one go). To fill only,
-close the wizard with **Cancel** afterwards. There is no button for it elsewhere, so that
-nobody runs a pump by accident.
+close the wizard with **Cancel** afterwards. In the simple view there is no button for it
+elsewhere, so that nobody runs a pump by accident; in pro the consumption card has **Hold to
+fill** and **Hold to empty** (see [6.7](#67-changing-the-tube)).
 
 ### 6.4 Calibrating
 
@@ -259,8 +260,17 @@ The target amount of the calibration can be changed in pro directly in the calib
 ### 6.7 Changing the tube
 
 Pump tubes wear out. The device counts the operating hours per pump (pump → consumption) and warns when
-the tube life is reached. After the change, press **Tube replaced** in pro and calibrate the pump
-again.
+the tube life is reached. In pro the consumption card has everything for the change:
+
+1. **Hold to empty**: the pump runs backwards and pumps the liquid back into the container. The
+   tube end at the aquarium must be out of the water, otherwise the pump draws aquarium water
+   into the container.
+2. Change the tube, then press **Tube replaced**.
+3. **Hold to fill** until the liquid reaches the end of the tube.
+4. Calibrate the pump again.
+
+After emptying, and after "Tube replaced", the pump shows "Tube empty – fill it before the next
+dose" until the tube is filled (or a calibration run fills it).
 
 <p align="center"><img src="images/en/consumption.png" width="576" alt="Consumption card in the pro view: tube hours and the button Tube replaced"></p>
 
@@ -293,6 +303,7 @@ itself and can be ended earlier. It needs a schedule and mode "automatic".
 | Daily limit reached | a dose was skipped → check schedule and limit |
 | Driver fault in the last run | check motor or cable; if it happens again: set the pump to "off" |
 | Calibration missing / too old | calibrate the pump |
+| Tube empty – fill it before the next dose | after "Hold to empty" or "Tube replaced" → "Hold to fill" |
 | New tube – calibrate again | after "Tube replaced" |
 | Tube life reached | replace the pump tube |
 | Skipped doses | e.g. after a power cut; the reason is in the history |
@@ -376,7 +387,7 @@ The LED always shows the most important state:
 |---|---|
 | red, fast blinking | alarm (container empty, daily limit, driver fault, clock module, no 24 V supply) |
 | white, fast blinking | firmware update running |
-| magenta pulsing | calibrating or filling the tube |
+| magenta pulsing | calibrating, filling or emptying the tube |
 | blue pulsing | a pump is running |
 | white, slowly pulsing | setup Wi-Fi on |
 | yellow, slow blinking | warning (container almost empty, tube, no network, no time, 24 V supply too low) |

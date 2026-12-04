@@ -15,6 +15,10 @@
 //                                 lock policy is "queue" (see schedule_api.h)
 //   POST /api/v1/pumps/stop       ?pump=0..5          (0 = all, also drops a queued dose)
 //   POST /api/v1/pumps/prime      ?pump=&action=start|beat|stop[&tier=]
+//   POST /api/v1/pumps/drain      ?pump=&action=start|beat|stop[&tier=]
+//                                 empty the tube: runs backwards into the container;
+//                                 "tube":{"empty":true} afterwards until filled
+//                                 (prime) or a calibration run
 //   POST /api/v1/pumps/calibrate  ?pump=&action=start[&ml=20][&tier=]
 //                                 ?pump=&action=apply&measured_ml=19.6
 //                                 ?pump=&action=cancel
@@ -26,7 +30,7 @@
 //                                 direction seen from the front, cw = factory setting, 409 pump_busy
 //                                 while the pump runs)
 //   POST /api/v1/pumps/container  ?pump=&remaining_ml=&capacity_ml=
-//   POST /api/v1/pumps/tube       ?pump=&hours=0
+//   POST /api/v1/pumps/tube       ?pump=&hours=0  (0 = new tube: fill, then calibrate)
 //   GET  /api/v1/engineering/dosing           super-admin parameters
 //   POST /api/v1/engineering/dosing ?retract_rev=&calib_ml=&tier1_rpm=&tier2_rpm=&tier3_rpm=
 //                                 &prime_max_s=&prime_heartbeat_ms=&min_dose_ml=&tube_life_h=
@@ -39,9 +43,9 @@
 //   status push      "pumps":[{"pump","activity","phase","trigger"?,"target_ml"?,
 //                    "done_ml"?,"rpm"?,"prime_s"?,"remaining_ml","percent"?,
 //                    "used_today_ml","last"?}]
-//   {"type":"prime","pump":1..5,"action":"start|beat|stop","tier"?}
-//                    hold-to-run priming (dead man): beat every ~150 ms; a
-//                    missing beat or a closed connection stops the pump
+//   {"type":"prime"|"drain","pump":1..5,"action":"start|beat|stop","tier"?}
+//                    hold-to-run priming or draining (dead man): beat every
+//                    ~150 ms; a missing beat or a closed connection stops the pump
 
 #include "esp_err.h"
 #include "esp_http_server.h"

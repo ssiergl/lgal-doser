@@ -78,8 +78,9 @@ static void test_event_json() {
 
 static void test_kinds_and_csv() {
     std::printf("Kinds and CSV\n");
-    uint16_t m = 0;
+    uint32_t m = 0;
     CHECK(hj::parse_kinds("dose,skip", &m) && m == ((1u << 1) | (1u << 4)));
+    CHECK(hj::parse_kinds("prime,drain", &m) && m == ((1u << 2) | (1u << 16)));
     CHECK(hj::parse_kinds("", &m) && m == 0);
     CHECK(!hj::parse_kinds("dose,,skip", &m));
     CHECK(!hj::parse_kinds("dose,foo", &m));
@@ -134,7 +135,7 @@ static void test_change_events() {
     CHECK(a[9]["pumps"].size() == 3 && a[9]["pumps"][2].get(&v) && v == 4);
     CHECK(a[10]["kind"].equals("settings") && a[10]["code"].equals("set"));
 
-    uint16_t m = 0;
+    uint32_t m = 0;
     CHECK(hj::parse_kinds("boost,mode,schedule,settings,locks,alarm_end,system", &m) && m == 0xFE00);
     char line[160];
     size_t n = hj::csv_line(ev(Kind::Mode, 2, 0, 0, 2, "set"), local_at(kDay, 8, 0), line, sizeof(line));

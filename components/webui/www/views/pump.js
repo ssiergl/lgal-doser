@@ -42,6 +42,7 @@ add({
     'tier.0': 'Slow', 'tier.1': 'Normal', 'tier.2': 'Fast',
     'prime.btn': 'Hold to fill', 'prime.held': 'Filling … release to stop', 'prime.run': '{s} s · {ml} ml',
     'prime.rest': 'No live connection – stops 0.5 s after releasing.',
+    'drain.btn': 'Hold to empty', 'drain.held': 'Emptying … release to stop',
     'cal.title': 'Calibration', 'cal.ok': 'Calibrated: {v} ml per revolution', 'cal.none': 'Not calibrated yet – amounts use the nominal value.',
     'cal.when': 'on {d}', 'cal.s0': 'Fill the tube up to its end.', 'cal.s1': 'Put the tube end into a measuring cup.', 'cal.s2': 'Start: the pump delivers about {ml} ml.',
     'cal.dlg.title': 'Calibrate pump {n}', 'cal.dlg.q1': '1 · Is the tube filled?',
@@ -53,12 +54,12 @@ add({
     'cal.apply': 'Apply', 'cal.discard': 'Discard', 'cal.done': 'New calibration saved',
     'use.title': 'Consumption', 'use.limit': 'Daily limit',
     'use.last': 'Last run', 'use.total': 'Total dosed', 'use.tube': 'Tube', 'use.tube.v': '{h} of {lim} h',
-    'use.tube.reset': 'Tube replaced', 'use.tube.ask': 'Reset the tube counter of pump {n}? A new tube conveys a little differently: calibrate the pump again afterwards.',
-    'use.tube.ok': 'Tube counter reset – please calibrate again',
+    'use.tube.reset': 'Tube replaced', 'use.tube.ask': 'Reset the tube counter of pump {n}? A new tube conveys a little differently: fill it and calibrate the pump again afterwards.',
+    'use.tube.ok': 'Tube counter reset – please fill and calibrate again',
     'use.none': '–', 'use.off': 'off',
     'res.success': 'done', 'res.aborted': 'stopped', 'res.heartbeat_lost': 'stopped (connection)',
     'res.max_duration': 'stopped (max. time)', 'res.fault': 'driver fault', 'res.locked': 'locked (update)',
-    'act.dosing': 'Dose', 'act.priming': 'Filling', 'act.calibrating': 'Calibration',
+    'act.dosing': 'Dose', 'act.priming': 'Filling', 'act.calibrating': 'Calibration', 'act.draining': 'Emptying',
     'pset.title': 'Settings', 'pset.name': 'Name', 'pset.name.ph': 'e.g. KH or Calcium', 'pset.mode': 'Operation',
     'pset.recal': 'Calibration reminder', 'pset.recal.off': 'Off', 'pset.recal.m': '{m} mon.',
     'pset.recal.hint': 'Warns when the last calibration is older. The tube wears and the amount per turn drifts.',
@@ -218,7 +219,7 @@ function ContainerCard({ p, sp, nowLocal }) {
 
 function Progress({ p }) {
   const pct = p.target_ml ? Math.min(100, (p.done_ml / p.target_ml) * 100) : null;
-  const text = p.activity === 'priming'
+  const text = p.activity === 'priming' || p.activity === 'draining'
     ? t('prime.run', { s: num(p.prime_s, 0), ml: num(p.done_ml, 2) })
     : t('dose.run', { done: num(p.done_ml, 2), target: num(p.target_ml, 2) });
   return html`<div class="running">
@@ -279,20 +280,27 @@ function DoseCard({ p, pro, nowLocal }) {
   </section>`;
 }
 
-// Fill button (hold) with progress: over the live connection with a dead
-// man's beat, otherwise REST
-function PrimeHold({ p, msg }) {
+// Fill button (hold) with progress, or with drain the button that empties the
+// tube backwards: over the live connection with a dead man's beat, otherwise REST.
+// bare: the button only (the caller shows progress and the note)
+function PrimeHold({ p, msg, drain, bare }) {
   const ws = liveOpen();
+  const type = drain ? 'drain' : 'prime';
+  const act = drain ? 'draining' : 'priming';
+  // both calls written out, so that the contract test checks them against the firmware routes
+  const rest = q => (drain ? api('POST', '/api/v1/pumps/drain?' + q) : api('POST', '/api/v1/pumps/prime?' + q));
   const call = action => (ws
-    ? liveCall({ type: 'prime', pump: p.pump, action })
-    : api('POST', '/api/v1/pumps/prime?' + qs({ pump: p.pump, action })));
+    ? liveCall({ type, pump: p.pump, action })
+    : rest(qs({ pump: p.pump, action })));
   const start = () => { msg.clear(); return call('start').catch(e => { msg.err(e); throw e; }); };
   const beat = () => call('beat').catch(e => { msg.err(e); throw e; });
   const stop = () => call('stop').catch(() => {});
-  const other = p.activity !== 'idle' && p.activity !== 'priming';
-  return html`<${HoldButton} cls="svc" label=${t('prime.btn')} activeLabel=${t('prime.held')}
-      disabled=${other || p.mode === 'disabled'} onStart=${start} onBeat=${beat} onStop=${stop}/>
-    ${p.activity === 'priming' && html`<${Progress} p=${p}/>`}
+  const other = p.activity !== 'idle' && p.activity !== act;
+  const button = html`<${HoldButton} cls="svc" label=${t(type + '.btn')} activeLabel=${t(type + '.held')}
+      disabled=${other || p.mode === 'disabled'} onStart=${start} onBeat=${beat} onStop=${stop}/>`;
+  if (bare) return button;
+  return html`${button}
+    ${p.activity === act && html`<${Progress} p=${p}/>`}
     ${!ws && html`<p class="mut small">${t('prime.rest')}</p>`}`;
 }
 
@@ -404,7 +412,10 @@ function UsageCard({ p, pro }) {
       <dt>${t('use.tube')}</dt><dd class="num">${t('use.tube.v', { h: num(tb.hours, 1), lim: tb.limit_h })}
         <div class="bar"><i style=${{ width: Math.min(100, tb.percent) + '%', background: tb.percent >= 100 ? 'var(--err)' : undefined }}></i></div></dd>
     </dl>
-    ${pro && html`<div class="row"><button class="sec" onClick=${resetTube}>${t('use.tube.reset')}</button></div>`}
+    ${pro && html`<div class="holds"><${PrimeHold} p=${p} msg=${msg} bare/><${PrimeHold} p=${p} msg=${msg} drain bare/></div>
+      ${(p.activity === 'priming' || p.activity === 'draining') && html`<${Progress} p=${p}/>`}
+      ${!liveOpen() && html`<p class="mut small">${t('prime.rest')}</p>`}
+      <div class="row"><button class="sec wide" onClick=${resetTube}>${t('use.tube.reset')}</button></div>`}
     ${msg.node}
   </section>`;
 }

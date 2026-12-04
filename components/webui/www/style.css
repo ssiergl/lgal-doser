@@ -162,6 +162,9 @@ button.hold {
   border: 1px solid color-mix(in srgb, var(--svc) 45%, transparent); user-select: none; -webkit-user-select: none; touch-action: none;
 }
 button.hold.held { background: var(--svc); color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--svc) 30%, transparent); }
+/* consumption card (pro): fill and empty side by side, "pump tube replaced" as wide as both below */
+.holds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button.wide { width: 100%; }
 .steps { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 4px; }
 .stats { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 0 14px; font-size: 14px; }
 .stats dt { color: var(--mut); }

@@ -22,7 +22,7 @@
 //   POST   /api/v1/history/settings  ?keep_days=30..90 retention (engineering area;
 //                                 a shorter value deletes older days within a minute)
 //
-// kinds: dose, prime, calib_run, skip, container, calibration, tube, alarm
+// kinds: dose, prime, drain, calib_run, skip, container, calibration, tube, alarm
 // codes: results (success, aborted, fault, locked, heartbeat_lost, ...), skip
 //        reasons (missed, daily_limit, delay_timeout, ...),
 //        container/calibration/tube changes (set, refilled) and alarms

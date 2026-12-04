@@ -80,6 +80,14 @@ struct Guard {
 
 bool valid_pump(int i) { return i >= 0 && i < kN && s_mx; }
 
+// Priming and draining run while the user holds the button (dead man)
+bool held(Activity a) { return a == Activity::Priming || a == Activity::Draining; }
+
+// The main move: draining turns backwards, back into the container
+int32_t main_move(const Job& j) {
+    return j.act == Activity::Draining ? -static_cast<int32_t>(j.main_steps) : static_cast<int32_t>(j.main_steps);
+}
+
 void log_event(history::Kind kind, int i, Trigger trigger, const char* code, uint32_t target_ul, uint32_t done_ul,
                int32_t value = 0) {
     history::Event e;
@@ -164,11 +172,12 @@ const char* begin(int i, Activity act, uint32_t main_steps, int tier, uint16_t u
     j.main_steps = main_steps;
     j.unretract_mrev = unretract_mrev;
     j.unretract_steps = dose::mrev_to_steps(j.unretract_mrev, j.spr);
-    j.retract_mrev = dose::retract_mrev(p.set, s_eng);
+    // a drained tube has nothing left to drip
+    j.retract_mrev = act == Activity::Draining ? 0 : dose::retract_mrev(p.set, s_eng);
     j.retract_steps = dose::mrev_to_steps(j.retract_mrev, j.spr);
     j.phase = j.unretract_steps ? Phase::Unretract : Phase::Main;
     const esp_err_t err = start_move(i, j.phase == Phase::Unretract ? static_cast<int32_t>(j.unretract_steps)
-                                                                     : static_cast<int32_t>(main_steps));
+                                                                     : main_move(j));
     if (err != ESP_OK) {
         j = Job{};
         return map_motion_err(err);
@@ -196,11 +205,15 @@ void finish(int i, bool fault) {
     const char* blocked = fault ? guard_reason() : nullptr;
     const char* result = fault ? (blocked ? blocked : motion::locked() ? "locked" : "fault")
                          : j.aborted ? "aborted"
-                         : (j.act == Activity::Priming && j.reason) ? j.reason
-                                                                    : "success";
+                         : (held(j.act) && j.reason) ? j.reason
+                                                     : "success";
     // only a dose reaches the aquarium: priming and calibration go into a glass
     // or the measuring cup and start no lock time
     if (j.act == Activity::Dosing && time_valid()) p.st.last_end = static_cast<uint32_t>(now_utc());
+    // a drained tube has to be filled before the next dose; filling or a calibration run fills it
+    if (j.done_ul && j.act == Activity::Draining) p.st.flags |= dose::kTubeEmpty;
+    else if (j.done_ul && (j.act == Activity::Priming || j.act == Activity::Calibrating))
+        p.st.flags &= static_cast<uint8_t>(~dose::kTubeEmpty);
     dosing_store::save_state(i, p.st);
     p.last_result = result;
     p.last_act = j.act;
@@ -210,9 +223,10 @@ void finish(int i, bool fault) {
     if (j.target_ul)
         ESP_LOGI(TAG, "Pump %d: %s %s, %" PRIu32 " of %" PRIu32 " ul", i + 1, activity_str(j.act), result,
                  j.done_ul, j.target_ul);
-    else  // priming has no target amount
+    else  // priming and draining have no target amount
         ESP_LOGI(TAG, "Pump %d: %s %s, %" PRIu32 " ul", i + 1, activity_str(j.act), result, j.done_ul);
     const auto kind = j.act == Activity::Priming       ? history::Kind::Prime
+                      : j.act == Activity::Draining    ? history::Kind::Drain
                       : j.act == Activity::Calibrating ? history::Kind::CalibRun
                                                        : history::Kind::Dose;
     // a dose (part of it) from a container that is empty by calculation
@@ -230,12 +244,13 @@ void tick_pump(int i) {
 
     if (ms.running) {
         if (j.stopping) return;
-        if (j.act == Activity::Priming && j.phase == Phase::Main) {
+        if (held(j.act) && j.phase == Phase::Main) {
             if (j.stop_req) j.reason = "success";
             else if (now_us - j.last_beat_us > int64_t(s_eng.prime_heartbeat_ms) * 1000) j.reason = "heartbeat_lost";
             else if (now_us - j.prime_start_us > int64_t(s_eng.prime_max_s) * 1000000) j.reason = "max_duration";
             if (j.reason) {
-                if (std::strcmp(j.reason, "success") != 0) ESP_LOGW(TAG, "Pump %d: priming stopped (%s)", i + 1, j.reason);
+                if (std::strcmp(j.reason, "success") != 0)
+                    ESP_LOGW(TAG, "Pump %d: %s stopped (%s)", i + 1, activity_str(j.act), j.reason);
                 motion::stop(i, false);
                 j.stopping = true;
             }
@@ -272,7 +287,7 @@ void tick_pump(int i) {
                 }
             } else {
                 j.phase = Phase::Main;
-                if (start_move(i, static_cast<int32_t>(j.main_steps)) != ESP_OK) {
+                if (start_move(i, main_move(j)) != ESP_OK) {
                     refund(p, j.booked_ul);
                     finish(i, true);
                 }
@@ -280,7 +295,7 @@ void tick_pump(int i) {
             return;
 
         case Phase::Main: {
-            const bool complete = moved >= j.main_steps && j.act != Activity::Priming;
+            const bool complete = moved >= j.main_steps && !held(j.act);
             const uint32_t ul = complete && j.act == Activity::Dosing
                                     ? j.target_ul
                                     : dose::steps_to_ul(moved, dose::ul_per_rev(p.set), j.spr);
@@ -343,6 +358,7 @@ const char* activity_str(Activity a) {
         case Activity::Dosing: return "dosing";
         case Activity::Priming: return "priming";
         case Activity::Calibrating: return "calibrating";
+        case Activity::Draining: return "draining";
         default: return "idle";
     }
 }
@@ -456,11 +472,13 @@ const char* dose(int pump, uint32_t ul, Trigger trigger, int tier, int64_t* retr
     return nullptr;
 }
 
-const char* prime_start(int pump, int tier) {
+namespace {
+// Priming or draining: runs as long as the heartbeat arrives
+const char* hold_start(int pump, int tier, Activity act) {
     if (!valid_pump(pump)) return "invalid_param";
     Guard g;
     Pump& p = s_p[pump];
-    if (p.job.act == Activity::Priming) {  // repeated start = heartbeat
+    if (p.job.act == act) {  // repeated start = heartbeat
         p.job.last_beat_us = esp_timer_get_time();
         return nullptr;
     }
@@ -469,22 +487,27 @@ const char* prime_start(int pump, int tier) {
     const uint32_t sps = cfg.rpm_to_sps(s_eng.tier_rpm[tier_or_default(p, tier)]);
     // Enough steps for the maximum duration; stopped via heartbeat/timeout
     const uint64_t steps = uint64_t(sps) * (s_eng.prime_max_s + 5);
-    // The tube gets filled anyway: no retraction compensation needed
-    const char* err = begin(pump, Activity::Priming, steps > 0x7FFFFFFF ? 0x7FFFFFFF : uint32_t(steps), tier, 0);
+    // The tube gets filled or drained anyway: no retraction compensation needed
+    const char* err = begin(pump, act, steps > 0x7FFFFFFF ? 0x7FFFFFFF : uint32_t(steps), tier, 0);
     if (err) return err;
     p.st.retracted_mrev = 0;
     const int64_t now = esp_timer_get_time();
     p.job.prime_start_us = now;
     p.job.last_beat_us = now;
-    ESP_LOGI(TAG, "Pump %d: priming started", pump + 1);
+    ESP_LOGI(TAG, "Pump %d: %s started", pump + 1, activity_str(act));
     return nullptr;
 }
+}  // namespace
+
+const char* prime_start(int pump, int tier) { return hold_start(pump, tier, Activity::Priming); }
+
+const char* drain_start(int pump, int tier) { return hold_start(pump, tier, Activity::Draining); }
 
 const char* prime_beat(int pump) {
     if (!valid_pump(pump)) return "invalid_param";
     Guard g;
     Job& j = s_p[pump].job;
-    if (j.act != Activity::Priming || j.stopping) return "not_priming";
+    if (!held(j.act) || j.stopping) return "not_priming";
     j.last_beat_us = esp_timer_get_time();
     return nullptr;
 }
@@ -493,7 +516,7 @@ const char* prime_stop(int pump) {
     if (!valid_pump(pump)) return "invalid_param";
     Guard g;
     Job& j = s_p[pump].job;
-    if (j.act != Activity::Priming) return "not_priming";
+    if (!held(j.act)) return "not_priming";
     j.stop_req = true;
     return nullptr;
 }
@@ -707,7 +730,7 @@ const char* set_tube_hours(int pump, uint32_t hours) {
     if (!valid_pump(pump) || hours > 100000) return "invalid_param";
     Guard g;
     s_p[pump].st.tube_ms = uint64_t(hours) * 3600000ULL;
-    if (hours == 0) s_p[pump].st.flags |= dose::kTubeChanged;
+    if (hours == 0) s_p[pump].st.flags |= dose::kTubeChanged | dose::kTubeEmpty;  // fill, then calibrate
     dosing_store::save_state(pump, s_p[pump].st);
     log_setting(history::Kind::Tube, pump, "set", 0, 0, static_cast<int32_t>(hours));
     return nullptr;
@@ -741,7 +764,7 @@ Status status(int pump) {
             s.done_ul = dose::steps_to_ul(motion::status(pump).position, dose::ul_per_rev(p.set), j.spr);
         else if (j.phase == Phase::Retract)
             s.done_ul = j.done_ul;
-        if (j.act == Activity::Priming) s.prime_ms = uint32_t((esp_timer_get_time() - j.prime_start_us) / 1000);
+        if (held(j.act)) s.prime_ms = uint32_t((esp_timer_get_time() - j.prime_start_us) / 1000);
     }
     s.last_result = p.last_result;
     s.last_activity = p.last_act;
@@ -770,7 +793,7 @@ bool service() {
     if (!s_mx) return false;
     Guard g;
     for (const auto& p : s_p)
-        if (p.job.act == Activity::Priming || p.job.act == Activity::Calibrating) return true;
+        if (held(p.job.act) || p.job.act == Activity::Calibrating) return true;
     return false;
 }
 

@@ -50,7 +50,7 @@ test('dose now runs and shows on the overview', async ({ page }) => {
   await expect(page.locator('a.pump-card').first().locator('.running')).toBeVisible();
 });
 
-// Filling the tube only in the calibration dialog: no card of its own to press by accident
+// In the simple view filling the tube only in the calibration dialog: nothing to press by accident
 test('hold to fill primes only while held', async ({ page }) => {
   await open(page, '#/pump/5');
   await expect(page.locator('main button.hold')).toHaveCount(0);
@@ -88,7 +88,11 @@ test('a running dose can be stopped', async ({ page }) => {
 
 test('tube replaced (pro view): asks first, then resets the counter', async ({ page, cleanup }) => {
   const hours = (await pumpOf(page, 2)).tube.hours;
-  cleanup(() => page.request.post(`/api/v1/pumps/tube?pump=2&hours=${hours}`));
+  cleanup(async () => {
+    await page.request.post(`/api/v1/pumps/tube?pump=2&hours=${hours}`);
+    await page.request.post('/api/v1/pumps/prime?pump=2&action=start');  // the new tube is empty: fill it
+    await page.request.post('/api/v1/pumps/prime?pump=2&action=stop');
+  });
   await page.request.post('/api/v1/pumps/tube?pump=2&hours=120');
   await open(page, '#/pump/2');
   await proMode(page);
@@ -102,9 +106,47 @@ test('tube replaced (pro view): asks first, then resets the counter', async ({ p
 
   await c.getByRole('button', { name: 'Tube replaced' }).click();
   await ask.getByRole('button', { name: 'Tube replaced' }).click();
-  await expect(c.getByRole('status')).toHaveText('Tube counter reset – please calibrate again');
+  await expect(c.getByRole('status')).toHaveText('Tube counter reset – please fill and calibrate again');
   await expect(c.getByText(/^0\.0 of \d+ h$/)).toBeVisible();
   expect((await pumpOf(page, 2)).tube.hours).toBe(0);
+  // a new tube: fill it, then calibrate
+  const warn = page.locator('section.notice.warn');
+  await expect(warn).toContainText('Tube empty – fill it before the next dose');
+  await expect(warn).toContainText('New tube – calibrate again');
+});
+
+// Pro view: fill and empty the tube from the consumption card, both always there; emptying
+// runs backwards and asks to fill the tube before the next dose
+test('empty and fill the tube (pro view)', async ({ page }) => {
+  await open(page, '#/pump/5');
+  await expect(card(page, 'Consumption').locator('button.hold')).toHaveCount(0);
+  await proMode(page);
+  const c = card(page, 'Consumption');
+  const fill = c.getByRole('button', { name: 'Hold to fill' });
+  const empty = c.getByRole('button', { name: 'Hold to empty' });
+  const notice = page.locator('section.notice.warn').getByText('Tube empty – fill it before the next dose');
+  await expect(fill).toBeVisible();
+  await expect(empty).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  const hold = async (button, activity) => {
+    await button.hover();
+    await page.mouse.down();
+    await expect.poll(async () => (await pumpOf(page, 5)).activity).toBe(activity);
+    await expect(c.getByText(/^\d+ s · [\d.]+ ml$/)).toBeVisible();
+    await page.mouse.up();
+    await expect.poll(async () => (await pumpOf(page, 5)).activity).toBe('idle');
+  };
+  await hold(empty, 'draining');
+  await expect(notice).toBeVisible();
+  expect((await pumpOf(page, 5)).tube.empty).toBe(true);
+  await expect(c.getByText(/^Emptying · [\d.]+ ml · done$/)).toBeVisible();
+  await expect(fill).toBeVisible();
+  await expect(empty).toBeVisible();
+  await hold(fill, 'priming');
+  await expect(notice).toHaveCount(0);
+  expect((await pumpOf(page, 5)).tube.empty).toBe(false);
+  await expect(fill).toBeVisible();
+  await expect(empty).toBeVisible();
 });
 
 test('a boost above the daily limit warns before it starts', async ({ page, cleanup }) => {

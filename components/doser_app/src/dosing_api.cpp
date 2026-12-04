@@ -109,7 +109,8 @@ void write_pump(Json& j, int i) {
             .kv("target_ml", ml(s.target_ul), 3)
             .kv("done_ml", ml(s.done_ul), 3)
             .kv("rpm", static_cast<double>(s.rpm), 1);
-        if (s.activity == dosing::Activity::Priming) j.kv("prime_s", s.prime_ms / 1000.0, 1);
+        if (s.activity == dosing::Activity::Priming || s.activity == dosing::Activity::Draining)
+            j.kv("prime_s", s.prime_ms / 1000.0, 1);
     }
     j.obj("last");
     if (s.last_result) {
@@ -171,6 +172,7 @@ void write_pump(Json& j, int i) {
         .kv("hours", tube_h, 2)
         .kv("limit_h", eng.tube_life_h)
         .kv("percent", 100.0 * tube_h / eng.tube_life_h, 1)
+        .kv("empty", (st.flags & dose::kTubeEmpty) != 0)  // drained or new: fill before the next dose
         .end();
 
     j.kv("total_ml", ml(static_cast<int64_t>(st.total_ul)), 3);
@@ -247,21 +249,27 @@ esp_err_t post_stop(httpd_req_t* req) {
     return http::send_json(req, "{\"status\":\"stopping\"}");
 }
 
-esp_err_t post_prime(httpd_req_t* req) {
+// Priming or draining (hold to run)
+esp_err_t post_hold(httpd_req_t* req, bool drain) {
     if (!http::authorize(req)) return ESP_OK;
     const int p = pump_arg(req);
     char action[8] = "";
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
     http::query_str(req, "action", action, sizeof(action));
     const char* e = nullptr;
-    if (!std::strcmp(action, "start")) e = dosing::prime_start(p, tier_arg(req));
+    if (!std::strcmp(action, "start")) e = drain ? dosing::drain_start(p, tier_arg(req)) : dosing::prime_start(p, tier_arg(req));
     else if (!std::strcmp(action, "beat")) e = dosing::prime_beat(p);
-    // Ends priming only: when the device has ended it already (heartbeat, maximum duration), a
-    // scheduled dose may have started in its place and must keep running. Nothing to stop = ok.
+    // Ends priming or draining only: when the device has ended it already (heartbeat, maximum
+    // duration), a scheduled dose may have started in its place and must keep running. Nothing
+    // to stop = ok.
     else if (!std::strcmp(action, "stop")) dosing::prime_stop(p);
     else return fail(req, "invalid_param", "action=start|beat|stop");
     return e ? fail(req, e) : ok(req);
 }
+
+esp_err_t post_prime(httpd_req_t* req) { return post_hold(req, false); }
+
+esp_err_t post_drain(httpd_req_t* req) { return post_hold(req, true); }
 
 esp_err_t post_calibrate(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
@@ -466,7 +474,8 @@ void write_live(Json& j) {
                 .kv("target_ml", ml(s.target_ul), 3)
                 .kv("done_ml", ml(s.done_ul), 3)
                 .kv("rpm", static_cast<double>(s.rpm), 1);
-            if (s.activity == dosing::Activity::Priming) j.kv("prime_s", s.prime_ms / 1000.0, 1);
+            if (s.activity == dosing::Activity::Priming || s.activity == dosing::Activity::Draining)
+                j.kv("prime_s", s.prime_ms / 1000.0, 1);
         }
         const int32_t rem = s.state.remaining_ul > 0 ? s.state.remaining_ul : 0;
         j.kv("remaining_ml", ml(rem), 2);
@@ -487,14 +496,14 @@ void write_live(Json& j) {
     j.end();
 }
 
-// Client that started priming per pump (-1 = none / REST). Only touched in
-// the HTTP server task (messages and close hook), no lock needed.
+// Client that started priming or draining per pump (-1 = none / REST). Only
+// touched in the HTTP server task (messages and close hook), no lock needed.
 int s_prime_owner[kMaxPumps] = {};  // WebSocket client + 1, 0 = none
 
-// {"type":"prime","pump":1..5,"action":"start|beat|stop","tier"?:0..2}
+// {"type":"prime"|"drain","pump":1..5,"action":"start|beat|stop","tier"?:0..2}
 // Hold-to-run: start once, beat every ~150 ms while the button is held. A
 // missing beat (prime_heartbeat_ms) or a closed connection stops the pump.
-const char* ws_prime(int client, const JsonValue& msg, Json& reply) {
+const char* ws_hold(int client, const JsonValue& msg, Json& reply, bool drain) {
     int64_t pump = 0, tier = -1;
     char action[8] = "";
     if (!msg["pump"].get(&pump) || pump < 1 || pump > kMaxPumps) return "invalid_param";
@@ -504,7 +513,7 @@ const char* ws_prime(int client, const JsonValue& msg, Json& reply) {
     reply.kv("pump", pump).kv("action", action);
     const char* e = nullptr;
     if (!std::strcmp(action, "start")) {
-        e = dosing::prime_start(p, static_cast<int>(tier));
+        e = drain ? dosing::drain_start(p, static_cast<int>(tier)) : dosing::prime_start(p, static_cast<int>(tier));
         if (!e) s_prime_owner[p] = client + 1;
     } else if (!std::strcmp(action, "beat")) {
         e = dosing::prime_beat(p);
@@ -518,11 +527,15 @@ const char* ws_prime(int client, const JsonValue& msg, Json& reply) {
     return e;
 }
 
+const char* ws_prime(int client, const JsonValue& msg, Json& reply) { return ws_hold(client, msg, reply, false); }
+
+const char* ws_drain(int client, const JsonValue& msg, Json& reply) { return ws_hold(client, msg, reply, true); }
+
 void ws_closed(int client) {
     for (int p = 0; p < kMaxPumps; ++p) {
         if (s_prime_owner[p] != client + 1) continue;
         s_prime_owner[p] = 0;
-        if (!dosing::prime_stop(p)) ESP_LOGW("dosing_api", "Pump %d: priming stopped (connection closed)", p + 1);
+        if (!dosing::prime_stop(p)) ESP_LOGW("dosing_api", "Pump %d: priming or draining stopped (connection closed)", p + 1);
     }
 }
 }  // namespace
@@ -533,6 +546,7 @@ esp_err_t register_handlers(httpd_handle_t server) {
     http::route(server, "/api/v1/pumps/dose", HTTP_POST, post_dose);
     http::route(server, "/api/v1/pumps/stop", HTTP_POST, post_stop);
     http::route(server, "/api/v1/pumps/prime", HTTP_POST, post_prime);
+    http::route(server, "/api/v1/pumps/drain", HTTP_POST, post_drain);
     http::route(server, "/api/v1/pumps/calibrate", HTTP_POST, post_calibrate);
     http::route(server, "/api/v1/pumps/settings", HTTP_POST, post_settings);
     http::route(server, "/api/v1/pumps/container", HTTP_POST, post_container);
@@ -541,6 +555,7 @@ esp_err_t register_handlers(httpd_handle_t server) {
     http::route(server, "/api/v1/engineering/dosing", HTTP_POST, post_engineering);
     lgal::ws::set_status_writer(write_live);
     lgal::ws::on_message("prime", ws_prime);
+    lgal::ws::on_message("drain", ws_drain);
     lgal::ws::on_close(ws_closed);
     return ESP_OK;
 }

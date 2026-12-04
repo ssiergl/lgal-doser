@@ -87,7 +87,7 @@ void write_pump(Writer& w, const DeviceInfo& d, const Names& n, int p) {
     if (w.open(key + "state", "sensor", on)) {
         w.name(label, n.state);
         j.kv("state_topic", state).kv("value_template", "{{ value_json.activity }}").kv("device_class", "enum");
-        j.arr("options").v("idle").v("dosing").v("priming").v("calibrating").end();
+        j.arr("options").v("idle").v("dosing").v("priming").v("calibrating").v("draining").end();
         j.kv("icon", "mdi:pump").end();
     }
     if (w.open(key + "total", "sensor", on)) {

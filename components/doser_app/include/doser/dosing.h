@@ -3,8 +3,8 @@
 
 #pragma once
 // Dosing engine (M2): amount in µl -> steps, anti-drip retraction,
-// calibration, priming with dead-man heartbeat, container, daily limit,
-// tube runtime.
+// calibration, priming and draining with dead-man heartbeat, container,
+// daily limit, tube runtime.
 //
 // Sequence of one run per pump:
 //   [compensate retraction] -> main move -> [retraction]
@@ -28,7 +28,7 @@ struct PumpConfig;
 
 namespace doser::dosing {
 
-enum class Activity : uint8_t { Idle, Dosing, Priming, Calibrating };
+enum class Activity : uint8_t { Idle, Dosing, Priming, Calibrating, Draining };
 enum class Phase : uint8_t { None, Unretract, Main, Retract };
 enum class Trigger : uint8_t { Manual, Api, Schedule, Boost, Mqtt };
 // Direction of rotation seen from the front (driver GCONF.shaft, DIR is wired to GND)
@@ -45,7 +45,7 @@ struct Status {
     uint32_t target_ul;      // running job
     uint32_t done_ul;        // of which pumped (main move)
     float rpm;               // main move
-    uint32_t prime_ms;       // priming: duration so far
+    uint32_t prime_ms;       // priming or draining: duration so far
     // last finished job
     const char* last_result;  // "success", "aborted", "fault", "locked", start guard reason, nullptr
     Activity last_activity;
@@ -84,8 +84,12 @@ const char* dose(int pump, uint32_t ul, Trigger trigger, int tier = -1, int64_t*
 
 // Priming ("fill tube"): runs as long as beat() arrives in time
 const char* prime_start(int pump, int tier = -1);
+// Draining ("empty tube"): runs backwards, back into the container, as long
+// as beat() arrives in time; the tube counts as empty afterwards (kTubeEmpty)
+const char* drain_start(int pump, int tier = -1);
+// Heartbeat and end of priming or draining; "not_priming" when neither runs
 const char* prime_beat(int pump);
-// Ends priming only (other activities keep running); "not_priming" otherwise
+// Ends priming or draining only (other activities keep running)
 const char* prime_stop(int pump);
 
 // Calibration: pumps the target amount (0 = engineering default) with the
@@ -129,8 +133,8 @@ const char* set_container(int pump, int64_t remaining_ul, int64_t capacity_ul);
 // A scheduled dose of ul was skipped because the container is empty and the
 // pump pauses then: it counts as since empty (the aquarium misses it)
 void count_missed(int pump, uint32_t ul);
-// Tube counter: reset (0 = new tube, the pump has to be calibrated again) or
-// set to hours
+// Tube counter: reset (0 = new tube, the pump has to be filled and calibrated
+// again) or set to hours
 const char* set_tube_hours(int pump, uint32_t hours);
 
 dose::Engineering engineering();
@@ -138,6 +142,6 @@ dose::PumpSettings settings(int pump);
 Status status(int pump);
 
 bool busy();     // any job active (OTA lock)
-bool service();  // calibration/priming active (LED)
+bool service();  // calibration, priming or draining active (LED)
 
 }  // namespace doser::dosing

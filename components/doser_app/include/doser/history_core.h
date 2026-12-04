@@ -41,9 +41,10 @@ enum class Kind : uint8_t {
                   // done = previous version as major*10000+minor*100+patch), "restored" (value = backup
                   // parts), "time_set", "cleared" (history), "settings" (device), "channels" (value = mask),
                   // "engineering", "network", "mqtt", "password", "key_added", "key_removed"
+    Drain,        // emptying the tube (backwards into the container) finished (done, result)
 };
-constexpr uint8_t kKindMax = static_cast<uint8_t>(Kind::System);
-static_assert(kKindMax < 16, "Filter::kinds is a 16 bit mask");
+constexpr uint8_t kKindMax = static_cast<uint8_t>(Kind::Drain);
+static_assert(kKindMax < 32, "Filter::kinds is a 32 bit mask");
 
 enum class Source : uint8_t { None, Manual, Api, Schedule, Boost, Mqtt };
 
@@ -97,7 +98,7 @@ struct Filter {
     uint32_t from = 0;           // utc, inclusive
     uint32_t to = UINT32_MAX;    // utc, inclusive
     uint8_t pump = 0;            // 0 = all
-    uint16_t kinds = 0;          // bit (1 << kind), 0 = all
+    uint32_t kinds = 0;          // bit (1 << kind), 0 = all
     bool match(const Event& e) const {
         return e.utc >= from && e.utc <= to && (!pump || e.pump == pump) &&
                (!kinds || (kinds & (1u << static_cast<uint8_t>(e.kind))));

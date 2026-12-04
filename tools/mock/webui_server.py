@@ -7,7 +7,7 @@
 #
 # Serves components/webui/www straight from the working tree (reload the page
 # after an edit) and simulates the REST API and the WebSocket /api/v1/ws with
-# in-memory state: pumps, dosing and priming (dead-man heartbeat), schedules,
+# in-memory state: pumps, dosing, priming and draining (dead-man heartbeat), schedules,
 # history, network, auth, MQTT, backup and the engineering area. Test values
 # only: admin password "test-admin-pw", engineering key "test-eng-key".
 # Modules: sys_mock (time, network, auth, system), hist_mock (history, backup),
@@ -32,7 +32,7 @@ P[2]["last"] = {"result": "success", "activity": "dosing", "target_ml": 2.0, "do
 for i, p in enumerate(P):
     p.update(mode="auto" if i != 3 else "disabled", tier=1, rset="global" if i == 0 else "off", rrev=0.25, limit=[80.0, 0, 20.0, 0, 5.0][i],
              warn=0, low=0, mlrev=0.37 if i != 3 else 0.0, calat=int(time.time()) - 86400 * (100 if i == 2 else 20) if i != 3 else 0, recal=3,
-             pending=False, ptarget=0.0, target=0.0, tube=12.4, newtube=False, total=345.678, kind="",
+             pending=False, ptarget=0.0, target=0.0, tube=12.4, newtube=False, tempty=False, total=345.678, kind="",
              onempty="continue", empty_doses=0)
 GRID = 5
 WDN = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -286,10 +286,10 @@ def tick():
                         USED[i] += p["target"]; p["total"] += p["target"]
                         if CAP[i]: take_dose(p, p["target"])
                     else:
-                        p["pending"] = True; p["ptarget"] = p["target"]
+                        p["pending"] = True; p["ptarget"] = p["target"]; p["tempty"] = False  # a calibration run fills the tube
                     p["last"] = {"result": "success", "activity": act, "target_ml": p["target"], "done_ml": p["target"], "at": int(now)}
                 continue
-            if p["activity"] != "priming":
+            if p["activity"] not in HELD:
                 if QUEUED[i] and p["activity"] == "idle" and lock_until(i, now)[0] is None:
                     qd = QUEUED[i]; QUEUED[i] = None
                     log("pump", i + 1, "queued dose of", qd["ml"], "ml starts")
@@ -310,17 +310,23 @@ def container_json(i):
     return {"remaining_ml": rem, **({"percent": round(100 * rem / CAP[i], 1)} if CAP[i] else {}),
             "since_empty_ml": round(max(0.0, -p["remaining"]), 2), "since_empty_doses": p["empty_doses"]}
 
+HELD = ("priming", "draining")  # hold to run (dead man)
+
 def end(i, reason):
-    p = P[i]; p["activity"] = "idle"; p["owner"] = None
-    p["last"] = {"result": reason, "activity": "priming", "target_ml": 0, "done_ml": round(p["done"], 3), "at": int(time.time())}
-    log("pump", i + 1, "priming ended:", reason, "%.2f ml" % p["done"])
+    p = P[i]; act = p["activity"]; p["activity"] = "idle"; p["owner"] = None
+    p["done"] = max(p["done"], (time.time() - p["start"]) * 74.0 / 60)  # up to now, not only up to the last tick
+    p["last"] = {"result": reason, "activity": act, "target_ml": 0, "done_ml": round(p["done"], 3), "at": int(time.time())}
+    # as dosing.cpp: a drained tube has to be filled before the next dose, filling fills it
+    if p["done"] > 0: p["tempty"] = act == "draining"
+    note("drain" if act == "draining" else "prime", i + 1, reason.split(" ")[0], target_ml=0.0, done_ml=round(p["done"], 3))
+    log("pump", i + 1, act, "ended:", reason, "%.2f ml" % p["done"])
 
 def live():
     out = []
     with LOCK:
         for i, p in enumerate(P):
             l = {"pump": i + 1, "activity": p["activity"], "phase": "main" if p["activity"] != "idle" else "none"}
-            if p["activity"] == "priming":
+            if p["activity"] in HELD:
                 l.update(trigger="api", target_ml=0, done_ml=round(p["done"], 3), rpm=200.0, prime_s=round(time.time() - p["start"], 1))
             elif p["activity"] != "idle":
                 l.update(trigger="api", target_ml=p["target"], done_ml=round(p["done"], 3), rpm=[100, 200, 300][p["tier"]])
@@ -344,8 +350,9 @@ def full(i):
          "container": {"tracked": CAP[i] > 0, "capacity_ml": CAP[i], "percent": 0, **container_json(i), "on_empty": p["onempty"],
                        "warn_days": p["warn"] or ENG["warn_days"], "low_days": p["low"] or ENG["low_days"],
                        "own_warn_days": p["warn"], "own_low_days": p["low"]},
-         "tube": {"hours": p["tube"], "limit_h": ENG["tube_life_h"], "percent": round(100 * p["tube"] / ENG["tube_life_h"], 1)}, "total_ml": p["total"]}
-    if p["activity"] == "priming":
+         "tube": {"hours": p["tube"], "limit_h": ENG["tube_life_h"], "percent": round(100 * p["tube"] / ENG["tube_life_h"], 1), "empty": p["tempty"]},
+         "total_ml": p["total"]}
+    if p["activity"] in HELD:
         d.update(trigger="api", target_ml=0, done_ml=p["done"], rpm=200.0, prime_s=time.time() - p["start"])
     elif p["activity"] != "idle":
         d.update(trigger="api", target_ml=p["target"], done_ml=p["done"], rpm=[100, 200, 300][p["tier"]])
@@ -386,10 +393,10 @@ def pumps_post(h, path, q):
     num = lambda k: float(q[k])
     # 24 V supply (MOCK_BOARD_REV=1.1, MOCK_SUPPLY): every start is blocked like on the device
     sup = sys_mock.supply_state()
-    starts = path == "/api/v1/pumps/dose" or (path in ("/api/v1/pumps/prime", "/api/v1/pumps/calibrate") and q.get("action") == "start")
+    starts = path == "/api/v1/pumps/dose" or (path in ("/api/v1/pumps/prime", "/api/v1/pumps/drain", "/api/v1/pumps/calibrate") and q.get("action") == "start")
     if starts and sup in ("missing", "low"): return err(h, "supply_" + sup, status=409)
-    if path == "/api/v1/pumps/prime":  # prime() takes the lock itself
-        e = prime(None, {"pump": n, "action": q.get("action")})
+    if path in ("/api/v1/pumps/prime", "/api/v1/pumps/drain"):  # prime() takes the lock itself
+        e = prime(None, {"pump": n, "action": q.get("action")}, act="draining" if path.endswith("drain") else "priming")
         if e == "not_priming" and q.get("action") == "stop": e = None  # the firmware: nothing to stop = ok
         return err(h, e, status=409) if e else h.send(200, {"status": "ok"})
     with LOCK:
@@ -487,7 +494,9 @@ def pumps_post(h, path, q):
             p["empty_doses"] = 0
             return h.send(200, {"status": "ok"})
         if path == "/api/v1/pumps/tube":
-            p["tube"] = num("hours"); p["newtube"] = p["newtube"] or p["tube"] == 0; return h.send(200, {"status": "ok"})
+            p["tube"] = num("hours"); p["newtube"] = p["newtube"] or p["tube"] == 0
+            p["tempty"] = p["tempty"] or p["tube"] == 0  # a new tube: fill, then calibrate
+            return h.send(200, {"status": "ok"})
     return h.no_route()
 
 def frame(text):
@@ -503,8 +512,8 @@ def recv_exact(s, n):
         buf += c
     return buf
 
-def prime(cid, m, reply=None):
-    # as dosing_api.cpp ws_prime: the reply names pump and action once the pump is valid
+def prime(cid, m, reply=None, act="priming"):
+    # as dosing_api.cpp ws_hold (priming or draining): the reply names pump and action once the pump is valid
     pump, action, tier = m.get("pump"), m.get("action"), m.get("tier", 0)
     if not isinstance(pump, int) or not 1 <= pump <= 5: return "invalid_param"
     if not isinstance(tier, int) or not 0 <= tier <= 2: return "invalid_param"
@@ -512,14 +521,15 @@ def prime(cid, m, reply=None):
     i = pump - 1; p = P[i]; now = time.time()
     with LOCK:
         if action == "start":
-            if p["activity"] == "priming": p["beat"] = now; p["owner"] = cid; return None
-            p.update(activity="priming", start=now, beat=now, done=0.0, owner=cid); log("pump", pump, "priming started by client", cid)
+            if p["activity"] == act: p["beat"] = now; p["owner"] = cid; return None
+            if p["activity"] != "idle": return "pump_busy"
+            p.update(activity=act, start=now, beat=now, done=0.0, owner=cid); log("pump", pump, act, "started by client", cid)
             return None
         if action == "beat":
-            if p["activity"] != "priming": return "not_priming"
+            if p["activity"] not in HELD: return "not_priming"
             p["beat"] = now; return None
         if action == "stop":
-            if p["activity"] != "priming": return "not_priming"
+            if p["activity"] not in HELD: return "not_priming"
             end(i, "success"); return None
     return "invalid_param"
 
@@ -699,13 +709,13 @@ class H(BaseHTTPRequestHandler):
                 try: m = json.loads(data)
                 except ValueError: m = None
                 t = m.get("type") if isinstance(m, dict) else None
-                if not isinstance(t, str) or t not in ("prime", "ping"):
+                if not isinstance(t, str) or t not in ("prime", "drain", "ping"):
                     r = {"type": "error", "ok": False, "error": "unknown_type" if isinstance(t, str) else "invalid_json"}
                     with LOCK: s.sendall(frame(json.dumps(r)))
                     continue
                 r = {"type": t}
                 if isinstance(m.get("id"), int): r["id"] = m["id"]
-                e = prime(cid, m, r) if t == "prime" else None
+                e = prime(cid, m, r, "draining" if t == "drain" else "priming") if t != "ping" else None
                 r["ok"] = e is None
                 if e: r["error"] = e
                 with LOCK: s.sendall(frame(json.dumps(r)))
@@ -714,7 +724,7 @@ class H(BaseHTTPRequestHandler):
         with LOCK:
             CLIENTS.pop(cid, None)
             for i, p in enumerate(P):
-                if p["owner"] == cid and p["activity"] == "priming": end(i, "success (connection closed)")
+                if p["owner"] == cid and p["activity"] in HELD: end(i, "success (connection closed)")
         log("client", cid, "disconnected")
         self.close_connection = True
 

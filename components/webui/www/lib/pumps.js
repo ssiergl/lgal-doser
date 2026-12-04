@@ -9,11 +9,11 @@ import { hm as clock } from './prefs.js';
 add({
   en: {
     'pump': 'Pump {n}',
-    'st.idle': 'Ready', 'st.dosing': 'Dosing', 'st.priming': 'Priming', 'st.calibrating': 'Calibrating',
+    'st.idle': 'Ready', 'st.dosing': 'Dosing', 'st.priming': 'Priming', 'st.calibrating': 'Calibrating', 'st.draining': 'Emptying',
     'st.disabled': 'Off', 'st.manual_only': 'Manual only', 'st.paused': 'Paused',
     'al.low': 'Container almost empty', 'al.empty': 'Container empty',
     'al.empty.pause': 'Container empty – the pump pauses until it is refilled', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day',
-    'al.uncal': 'Not calibrated', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New tube – calibrate again', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the tube',
+    'al.uncal': 'Not calibrated', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New tube – calibrate again', 'al.fill': 'Tube empty – fill it before the next dose', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the tube',
     'al.fault': 'Last run stopped: driver fault',
     'al.delayed': 'Dose waiting (lock time)', 'al.skipped': '{n} doses skipped today', 'al.calib': 'Enter the measured amount',
     'day.tomorrow': 'tomorrow',
@@ -78,6 +78,8 @@ export function alerts(p, sp) {
   if (sp && sp.delayed) out.push({ cls: 'warn', text: t('al.delayed') });
   if (p.daily.limit_ml && p.daily.used_ml >= p.daily.limit_ml) out.push({ cls: 'warn', text: t('al.limit') });
   if (sp && sp.skipped) out.push({ cls: 'warn', text: t('al.skipped', { n: sp.skipped }) });
+  // a drained or new tube: fill it first, then calibrate (a new tube)
+  if (p.tube && p.tube.empty && p.mode !== 'disabled') out.push({ cls: 'warn', text: t('al.fill') });
   if (!p.calibration.calibrated && p.mode !== 'disabled') out.push({ cls: 'warn', text: t('al.uncal') });
   else if (p.calibration.tube_changed && p.mode !== 'disabled') out.push({ cls: 'warn', text: t('al.newtube') });
   else if (p.calibration.due && p.mode !== 'disabled') out.push({ cls: 'warn', text: t('al.recal', { m: p.calibration.remind_months }) });

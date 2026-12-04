@@ -281,6 +281,7 @@ void t_strings(const Bytes& b) {
     char out[65];
     char tiny[2];
     uint16_t u16;
+    uint32_t u32;
     int32_t day;
     lgal::auth::cookie_value(c, "lgal_session", out, sizeof(out));
     lgal::auth::cookie_value(c, "a", tiny, sizeof(tiny));
@@ -292,7 +293,7 @@ void t_strings(const Bytes& b) {
     lgal::ws::origin_allowed(c, c);
     sched_json::parse_hhmm(c, &u16);
     sched_json::parse_date(c, &day);
-    history_json::parse_kinds(c, &u16);
+    history_json::parse_kinds(c, &u32);
     uint8_t parts;
     bk::parse_parts(c, &parts);
     tz::Zone z;

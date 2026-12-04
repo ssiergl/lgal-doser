@@ -25,7 +25,7 @@ add({
     'hi.keep': 'Kept for {n} days.',
     'hi.events': 'Events', 'hi.all': 'All', 'hi.allpumps': 'All pumps', 'hi.more': 'Load more', 'hi.csv': 'CSV export',
     'hi.none': 'No events in this period.', 'hi.device': 'Device',
-    'hk.dose': 'Dose', 'hk.prime': 'Filling', 'hk.calib_run': 'Calibration run', 'hk.skip': 'Skipped',
+    'hk.dose': 'Dose', 'hk.prime': 'Filling', 'hk.drain': 'Emptying', 'hk.calib_run': 'Calibration run', 'hk.skip': 'Skipped',
     'hk.container': 'Container', 'hk.calibration': 'Calibration', 'hk.tube': 'Tube', 'hk.alarm': 'Alarm',
     'hs.schedule': 'schedule', 'hs.manual': 'manual', 'hs.api': 'API', 'hs.boost': 'boost', 'hs.mqtt': 'MQTT',
     'hd.done': '{d} ml', 'hd.part': '{d} of {t} ml', 'hd.over': 'lock time to {p} passed over', 'hd.slots': '{n} doses', 'hd.ct': '{r} of {c} ml',
@@ -61,7 +61,7 @@ add({
 
 const kRanges = [7, 14, 30];
 const kMaxKeep = 90;  // the longest retention: how far back a period can start until the device answered
-const kKinds = ['dose', 'skip', 'boost', 'prime', 'calib_run', 'container', 'calibration', 'tube', 'mode', 'schedule',
+const kKinds = ['dose', 'skip', 'boost', 'prime', 'drain', 'calib_run', 'container', 'calibration', 'tube', 'mode', 'schedule',
   'settings', 'locks', 'alarm', 'alarm_end', 'system'];
 const kPage = 50;
 const kBad = ['aborted', 'fault', 'locked', 'heartbeat_lost', 'max_duration', 'rtc_fault', 'daily_limit', 'supply_missing', 'supply_low'];
@@ -248,8 +248,8 @@ function DailyCard({ keep }) {
 // nameOf: pump number -> name (for a passed-over lock time)
 function detail(e, nameOf) {
   switch (e.kind) {
-    case 'dose': case 'prime': case 'calib_run': {
-      const amount = e.code === 'success' || e.kind === 'prime' ? t('hd.done', { d: num(e.done_ml, 2) })
+    case 'dose': case 'prime': case 'drain': case 'calib_run': {
+      const amount = e.code === 'success' || e.kind === 'prime' || e.kind === 'drain' ? t('hd.done', { d: num(e.done_ml, 2) })
         : t('hd.part', { d: num(e.done_ml, 2), t: num(e.target_ml, 2) });
       return e.lock_overridden ? amount + ' · ' + t('hd.over', { p: nameOf(e.lock_overridden) }) : amount;
     }

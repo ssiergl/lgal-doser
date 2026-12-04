@@ -30,7 +30,7 @@ constexpr const char* kCodes[] = {
 constexpr uint8_t kCodeCount = sizeof(kCodes) / sizeof(kCodes[0]);
 constexpr const char* kKinds[] = {"",         "dose",     "prime",  "calib_run", "skip",      "container",
                                   "calibration", "tube",  "alarm",  "boost",     "mode",      "schedule",
-                                  "settings",  "locks",    "alarm_end", "system"};
+                                  "settings",  "locks",    "alarm_end", "system",    "drain"};
 static_assert(sizeof(kKinds) / sizeof(kKinds[0]) == kKindMax + 1);
 constexpr const char* kSources[] = {"", "manual", "api", "schedule", "boost", "mqtt"};
 constexpr int kMaxDays = 400;

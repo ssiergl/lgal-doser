@@ -32,6 +32,12 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Pump setting "When the container is empty": keep dosing (default) or pause. A paused pump
   refuses every dose (`container_empty`) until the container is refilled; its scheduled doses are
   skipped with this reason and count as since empty. Status "Paused".
+- Empty the tube (pro view): "Hold to empty" in the consumption card runs the pump backwards and
+  pumps the tube back into the container, like filling only while the button is held. "Hold to
+  fill" sits next to it. After emptying, and after "Tube replaced", the pump warns "Tube empty –
+  fill it before the next dose" until the tube is filled or a calibration run fills it. History
+  kind `drain`, API `POST /api/v1/pumps/drain` and WebSocket `drain`, activity `draining` (also in
+  Home Assistant).
 
 ### Changed
 
