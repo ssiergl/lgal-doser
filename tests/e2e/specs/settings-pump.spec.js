@@ -122,6 +122,30 @@ test('empty container: amount since empty, make up after refilling', async ({ pa
   await restore();
 });
 
+// The device counts the doses since empty up to 255: the answer is changed on the way, as 255
+// doses take too long
+test('empty container: from 255 doses since empty the page shows 255+', async ({ page, cleanup }) => {
+  const before = await pumpOf(page, 5);
+  const restore = cleanup(() => page.request.post(
+    `/api/v1/pumps/container?pump=5&capacity_ml=${before.container.capacity_ml}&remaining_ml=${before.container.remaining_ml}`));
+  await page.request.post('/api/v1/pumps/container?pump=5&remaining_ml=0.1');
+  await doseApi(page, 5, 0.6);
+  let doses = 254;
+  await page.route('**/api/v1/pumps', async route => {
+    const res = await route.fetch();
+    const j = await res.json();
+    j.pumps.find(p => p.pump === 5).container.since_empty_doses = doses;
+    await route.fulfill({ response: res, json: j });
+  });
+  await open(page, '#/pump/5');
+  const c = page.locator('section.card.hero');
+  await expect(c.getByText('Empty · 0.50 ml dosed since (254 doses)', { exact: true })).toBeVisible();
+  doses = 255;
+  await page.reload();
+  await expect(c.getByText('Empty · 0.50 ml dosed since (255+ doses)', { exact: true })).toBeVisible();
+  await restore();
+});
+
 // Pump 3 doses on four weekdays (0.75 ml in 2 doses): the missing amount is made up over doses, each
 // gets at most a normal dose (0.375 ml) on top, as days would land on the few dose days
 test('empty container: a plan that does not run every day makes up over doses', async ({ page, cleanup }) => {

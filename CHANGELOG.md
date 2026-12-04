@@ -24,8 +24,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   only the more urgent of the two. By default the pump keeps dosing, as the content is calculated.
 - Amount since empty: what a pump doses from a container at 0 ml is counted until it is
   refilled, shown as "Empty · x ml dosed since" on the overview and with the number of doses on
-  the pump page, and sent to Home Assistant (new sensor "Since empty"). In the history such doses
-  are marked "container empty", and the refill entry names the amount.
+  the pump page (counted up to 255, more show as "255+"), and sent to Home Assistant (new sensor
+  "Since empty"). In the history such doses are marked "container empty", and the refill entry
+  names the amount.
 - Make up after refilling: when a container is refilled after an amount since empty, the web UI
   offers to make it up as a boost over the scheduled doses, or to adjust it in the boost card
   first. For a plan that runs every day it takes as many days that each gets at most the planned

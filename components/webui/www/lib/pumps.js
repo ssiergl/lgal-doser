@@ -47,7 +47,8 @@ export const isEmpty = c => c.tracked && c.remaining_ml <= 0;
 export const pausedEmpty = c => isEmpty(c) && c.on_empty === 'pause';
 // Dosed (or skipped while paused) since the container was empty
 export const sinceEmpty = c => (isEmpty(c) && c.since_empty_ml > 0 ? c.since_empty_ml : 0);
-export const dosesText = n => (n === 1 ? t('ct.doses1') : t('ct.doses', { n }));
+// The device counts the doses since empty up to 255 and stops there: from then on "255+"
+export const dosesText = n => (n === 1 ? t('ct.doses1') : t('ct.doses', { n: n >= 255 ? '255+' : n }));
 const daysText = d => Math.floor(d) === 1 ? t('ov.day1') : t('ov.days', { d: num(Math.floor(d), 0) });
 
 // Colour class of a supply in days against the container thresholds in
