@@ -122,6 +122,32 @@ test('empty container: amount since empty, make up after refilling', async ({ pa
   await restore();
 });
 
+// The page may load new data right after "Adjust…" (a status push, a slow answer). The question
+// gives the focus back to "Refilled" before the boost card takes it, never after. Without
+// animation frames the effects that wait for a paint run at Preact's 35 ms fallback, after the
+// reload: the order is then the one a slow device shows.
+test('empty container: "Adjust…" keeps the focus when the page reloads at once', async ({ page, cleanup }) => {
+  const before = await pumpOf(page, 5);
+  const restore = cleanup(() => page.request.post(
+    `/api/v1/pumps/container?pump=5&capacity_ml=${before.container.capacity_ml}&remaining_ml=${before.container.remaining_ml}`));
+  await page.request.post('/api/v1/pumps/container?pump=5&remaining_ml=0.1');
+  await doseApi(page, 5, 0.6);
+  await open(page, '#/pump/5');
+  await page.locator('section.card.hero').getByRole('button', { name: 'Refilled' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Make up the missing amount?' })).toBeVisible();
+  await page.evaluate(async () => {
+    const store = await import('/ui/lib/store.js');
+    window.requestAnimationFrame = () => 0;
+    [...document.querySelectorAll('[role=alertdialog] button')].find(b => b.textContent.startsWith('Adjust')).click();
+    setTimeout(() => setTimeout(store.reloadPumps, 0), 0);  // after the boost card took the amount
+    await new Promise(r => setTimeout(r, 500));
+  });
+  const amount = page.locator('section.card.boost').getByRole('textbox', { name: 'Extra amount' });
+  await expect(amount).toHaveValue('0.50');
+  await expect(amount).toBeFocused();
+  await restore();
+});
+
 // The device counts the doses since empty up to 255: the answer is changed on the way, as 255
 // doses take too long
 test('empty container: from 255 doses since empty the page shows 255+', async ({ page, cleanup }) => {

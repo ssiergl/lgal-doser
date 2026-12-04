@@ -196,7 +196,10 @@ export function DialogHost() {
   dialogs.use();
   const first = useRef(null);
   const a = asking;
-  useEffect(() => {
+  // A layout effect: the focus is back on the opener when the answer's handlers run. A
+  // plain effect gives it back after the next paint, or on the next render of the page,
+  // after what the handlers focused (the boost card after "Adjust…").
+  useLayoutEffect(() => {
     if (!a) return undefined;
     const back = document.activeElement;
     if (first.current) first.current.focus();
