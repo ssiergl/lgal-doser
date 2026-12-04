@@ -82,6 +82,10 @@ All notable changes to the LGAL Doser firmware. The format follows
   `total_increasing` sensor, and a drop of more than 10 % it took as a new meter and counted the
   amount twice in its statistics. Now a dose counts at its end, with what it delivered. The daily
   limit and the container still book the full amount at the start (a power cut: the safe side).
+- A restart from the web UI or the API (maintenance page, changing the fitted pumps) cut a running
+  dose like a power cut: it stayed booked in full and was missing from the history. Now running
+  jobs stop first as with the stop button, the amount not pumped is credited, and the history
+  records them as aborted; no new job starts until the restart.
 
 ## 0.1.0 – 2026-11-27
 

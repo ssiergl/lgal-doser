@@ -6,6 +6,7 @@
 // The order is safety-relevant: first the pump drivers are
 // switched off, only then does anything else start.
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -191,6 +192,8 @@ void log_core_event(const char* code, lgal::events::By by, int32_t value) {
     history::note(history::Kind::System, -1, src, code, 0, 0, value);
 }
 
+std::atomic<bool> s_restarting{false};  // a restart was requested (prepare_restart)
+
 // Why no job may start now (start guard of the dosing engine), nullptr = free
 const char* start_blocked() {
     switch (doser::supply::state()) {  // State::None without sense input
@@ -199,8 +202,21 @@ const char* start_blocked() {
         default: break;
     }
     // An update was accepted: a download locks the pumps only once the connection to the file
-    // stands, but no job may start before that either (a scheduled dose waits as in the lock)
-    return lgal::ota::in_progress() ? "locked" : nullptr;
+    // stands, but no job may start before that either (a scheduled dose waits as in the lock).
+    // The same before a requested restart.
+    return lgal::ota::in_progress() || s_restarting ? "locked" : nullptr;
+}
+
+// Before a requested restart (maintenance page, fitted pumps): no new job starts (a scheduled
+// dose runs after the restart), running ones stop as with the stop button, so that the amount
+// not pumped is credited and the history records them; then their entries are written. After
+// 2 s the device restarts anyway, as at a power cut.
+void prepare_restart() {
+    s_restarting = true;
+    doser::dosing::stop_all();
+    for (int i = 0; i < 40 && doser::dosing::busy(); ++i) vTaskDelay(pdMS_TO_TICKS(50));
+    if (doser::dosing::busy()) ESP_LOGW(TAG, "Restart: a pump is still running");
+    if (!doser::history::flush(500)) ESP_LOGW(TAG, "Restart: history entries still queued");
 }
 
 // 24 V supply (board with sense input): false = missing at boot. The board
@@ -396,6 +412,7 @@ extern "C" void app_main(void) {
         j.kv("volts", doser::supply::millivolts() / 1000.0, 1).end();
     });
     lgal::sysapi::add_link("setup", "Setup wizard", "/setup");
+    lgal::sysapi::set_restart_hook(prepare_restart);
 
     lgal::ota::set_guard([](std::string& reason) {
         if (doser::motion::any_running() || doser::dosing::busy()) {

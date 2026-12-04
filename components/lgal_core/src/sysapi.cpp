@@ -22,6 +22,8 @@
 #include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "lgal/device.h"
 #include "lgal/device_name.h"
 #include "lgal/events.h"
@@ -51,6 +53,7 @@ struct Link {
 };
 std::vector<Link> s_links;
 std::vector<void (*)(Json&)> s_info;
+void (*s_restart_hook)() = nullptr;
 
 }  // namespace
 
@@ -212,18 +215,23 @@ esp_err_t get_log(httpd_req_t* req) {
     return httpd_resp_send(req, log.data(), log.size());
 }
 
-void restart_cb(void*) { esp_restart(); }
+// A requested restart: first what the device has to finish (set_restart_hook),
+// then the restart, at the earliest 1 s after the answer so that it goes out
+[[noreturn]] void restart(int64_t answered_us) {
+    if (s_restart_hook) s_restart_hook();
+    const int64_t left_ms = 1000 - (esp_timer_get_time() - answered_us) / 1000;
+    if (left_ms > 0) vTaskDelay(pdMS_TO_TICKS(left_ms));
+    esp_restart();
+}
+
+void reboot_task(void*) { restart(esp_timer_get_time()); }
 
 esp_err_t post_reboot(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     ESP_LOGW(TAG, "Reboot requested via API");
     lgal::ota::keep_pending_on_restart();  // a new firmware is checked again, not rolled back
     http::send_json(req, "{\"status\":\"rebooting\"}");
-    esp_timer_create_args_t args{};
-    args.callback = restart_cb;
-    args.name = "reboot";
-    esp_timer_handle_t t;
-    if (esp_timer_create(&args, &t) == ESP_OK) esp_timer_start_once(t, 1000 * 1000);
+    if (xTaskCreate(reboot_task, "reboot", 4096, nullptr, 5, nullptr) != pdPASS) restart(esp_timer_get_time());
     return ESP_OK;
 }
 
@@ -496,6 +504,7 @@ void add_link(const char* id, const char* name, const char* path) { s_links.push
 void add_info(void (*write)(Json& j)) { s_info.push_back(write); }
 
 void set_home_page(esp_err_t (*send)(httpd_req_t* req)) { s_home = send; }
+void set_restart_hook(void (*prepare)()) { s_restart_hook = prepare; }
 
 esp_err_t register_handlers(httpd_handle_t server) {
     if (!server) return ESP_ERR_INVALID_STATE;

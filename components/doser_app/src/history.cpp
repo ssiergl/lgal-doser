@@ -32,6 +32,7 @@ QueueHandle_t s_q = nullptr;
 SemaphoreHandle_t s_mx = nullptr;
 Store* s_store = nullptr;
 std::atomic<uint32_t> s_dropped{0};
+std::atomic<int> s_queued{0};  // handed to the writer and not written yet (flush)
 std::atomic<uint16_t> s_keep{kKeepDaysDefault};
 std::atomic<bool> s_prune_now{false};
 
@@ -50,6 +51,7 @@ void task(void*) {
                 s_dropped.fetch_add(1);
                 ESP_LOGW(TAG, "append failed (%s pump %u)", kind_str(e.kind), e.pump);
             }
+            s_queued.fetch_sub(1);
         }
         const auto ts = lgal::timesync::status();
         if (ts.valid && (ts.utc - last_prune >= kPruneEveryS || s_prune_now.exchange(false))) {
@@ -111,7 +113,19 @@ void record(const Event& in) {
         if (!ts.valid) return;  // without a time an entry is worthless
         e.utc = static_cast<uint32_t>(ts.utc);
     }
-    if (xQueueSend(s_q, &e, 0) != pdTRUE) s_dropped.fetch_add(1);
+    s_queued.fetch_add(1);
+    if (xQueueSend(s_q, &e, 0) != pdTRUE) {
+        s_queued.fetch_sub(1);
+        s_dropped.fetch_add(1);
+    }
+}
+
+bool flush(uint32_t timeout_ms) {
+    for (uint32_t waited = 0; s_queued.load() > 0; waited += 10) {
+        if (waited >= timeout_ms) return false;
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    return true;
 }
 
 size_t query(const Filter& f, bool (*cb)(const Event&, void*), void* ctx) {

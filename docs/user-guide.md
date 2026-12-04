@@ -364,7 +364,9 @@ Settings → **Maintenance**:
 - During an update and while a pump runs, the update is locked or the pumps stand still. If the
   new firmware does not start cleanly, the device **returns to the old version by itself**; the
   maintenance page then shows a hint.
-- **Restart** and **factory reset** (with the admin password entered again).
+- **Restart** and **factory reset** (with the admin password entered again). A dose that is
+  running stops first; the history shows it as aborted, and the part not pumped is credited back
+  to the container and the daily limit.
 - Licenses of the firmware and the included third-party software.
 
 After an update: briefly check that schedules and amounts are right.

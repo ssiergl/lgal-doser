@@ -91,7 +91,10 @@ def uptime():
     """Seconds since the start: the mock begins as if up for 2 days 3 hours, after a restart from 0"""
     return int(max(0, time.time() - SYS["boot"])) + (0 if SYS.get("restarted") else 2 * 86400 + 3 * 3600)
 
+STOP_PUMPS = lambda: None  # set by webui_server.py
+
 def restart(delay=6):
+    STOP_PUMPS()  # as main.cpp prepare_restart: running jobs stop first
     SYS["down_until"] = time.time() + delay; SYS["boot"] = time.time() + delay; SYS["restarted"] = True; ENG["until"] = 0
     SESSIONS.intersection_update(REMEMBERED)  # normal sessions live in RAM, remembered ones are stored
 

@@ -935,6 +935,39 @@ static void test_pump_config() {
     CHECK_STR(dosing::set_pump_config(5, c), "invalid_param");
 }
 
+// Before a requested restart (main.cpp prepare_restart) the start guard blocks new jobs and
+// stop_all() stops the running ones as the stop button does: a dose credits what it did not
+// pump, and the history records it as aborted (not as locked)
+static void test_stop_for_restart() {
+    sim::reset();
+    dosing::set_start_guard([]() -> const char* { return g_guard; });
+    const auto before = dosing::status(0);
+    CHECK(dosing::dose(0, 20000, dosing::Trigger::Schedule) == nullptr);
+    CHECK(dosing::prime_start(1) == nullptr);
+    for (int i = 0; i < 100 && dosing::status(0).done_ul == 0; ++i) {
+        sim::tick();
+        dosing::prime_beat(1);
+    }
+    CHECK(dosing::status(0).phase == dosing::Phase::Main);
+    CHECK(dosing::status(1).activity == dosing::Activity::Priming);
+    g_guard = "locked";
+    dosing::stop_all();
+    CHECK(sim::run_until_idle(0, 2) && sim::run_until_idle(1, 2) && !dosing::busy());
+    const auto s = dosing::status(0);
+    CHECK_STR(s.last_result, "aborted");
+    CHECK(s.last_done_ul > 0 && s.last_done_ul < 20000);
+    CHECK(s.total_ul == before.total_ul + s.last_done_ul && s.state.total_ul == s.total_ul);
+    CHECK_STR(dosing::status(1).last_result, "success");  // filling ends as when the button is let go
+    const auto* e = sim::last_event(history::Kind::Dose, 1);
+    CHECK(e && e->source == history::Source::Schedule && std::strcmp(history::code_str(e->code), "aborted") == 0);
+    CHECK(e && e->target_ul == 20000 && e->done_ul == s.last_done_ul);
+    // nothing new starts until the restart
+    CHECK_STR(dosing::dose(0, 1000, dosing::Trigger::Schedule), "locked");
+    CHECK_STR(dosing::prime_start(1), "locked");
+    g_guard = nullptr;
+    dosing::set_start_guard(nullptr);
+}
+
 int main(int argc, char**) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     g_log_verbose = argc > 1;
@@ -981,6 +1014,8 @@ int main(int argc, char**) {
     test_locks_service();
     std::printf("Direction and driver configuration\n");
     test_pump_config();
+    std::printf("Stop before a requested restart\n");
+    test_stop_for_restart();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

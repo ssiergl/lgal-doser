@@ -42,7 +42,7 @@ constexpr ErrInfo kErrors[] = {
     {"pump_disabled", "409 Conflict", "Pump is disabled"},
     {"pump_not_fitted", "409 Conflict", "Pump is not fitted"},
     {"pump_manual_only", "409 Conflict", "Pump is set to manual only"},
-    {"locked", "409 Conflict", "Pumps are locked (update in progress)"},
+    {"locked", "409 Conflict", "Pumps are locked (update or restart in progress)"},
     {"supply_missing", "409 Conflict", "No 24 V supply"},
     {"supply_low", "409 Conflict", "24 V supply too low"},
     {"daily_limit", "409 Conflict", "Daily limit would be exceeded"},

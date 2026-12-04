@@ -9,7 +9,7 @@
 //   GET    /api/v1/system/info      version, partition, OTA status, network, memory,
 //                                   device-specific keys (add_info)
 //   GET    /api/v1/system/log       RAM log (text)
-//   POST   /api/v1/system/reboot    reboot
+//   POST   /api/v1/system/reboot    reboot (after set_restart_hook)
 //   GET    /api/v1/system/coredump  last core dump (ELF), 404 if none
 //   DELETE /api/v1/system/coredump  delete core dump
 //   GET    /api/v1/system/language  current and available languages
@@ -42,5 +42,9 @@ void add_link(const char* id, const char* name, const char* path);
 void add_info(void (*write)(Json& j));
 // Page for "/" (called after the setup check and login)
 void set_home_page(esp_err_t (*send)(httpd_req_t* req));
+// Called before a requested restart (POST /api/v1/system/reboot) in a task of
+// its own, e.g. to stop the pumps: the device restarts when it returns, at the
+// earliest 1 s after the answer.
+void set_restart_hook(void (*prepare)());
 
 }  // namespace lgal::sysapi

@@ -389,17 +389,21 @@ def full(i):
 def err(h, code, msg="x", status=400, **extra):
     return h.send(status, {"error": dict(code=code, message=msg, **extra)})
 
+def stop_pumps(n):
+    """Stop button of pump n (1..5, 0 = all); all of them before a restart (sys_mock.restart)"""
+    with LOCK:
+        for i, p in enumerate(P):
+            if n == 0 or n == i + 1: QUEUED[i] = None
+            if (n == 0 or n == i + 1) and p["activity"] != "idle":
+                p["last"] = {"result": "aborted", "activity": p["activity"], "target_ml": p["target"], "done_ml": round(p["done"], 3), "at": int(time.time())}
+                if p["activity"] == "dosing": LAST_END[i] = time.time()
+                p["activity"] = "idle"; p["owner"] = None
+
 def pumps_post(h, path, q):
     try: n = int(q.get("pump", "x"))
     except ValueError: return err(h, "invalid_param", "pump")
     if path == "/api/v1/pumps/stop":
-        with LOCK:
-            for i, p in enumerate(P):
-                if n == 0 or n == i + 1: QUEUED[i] = None
-                if (n == 0 or n == i + 1) and p["activity"] != "idle":
-                    p["last"] = {"result": "aborted", "activity": p["activity"], "target_ml": p["target"], "done_ml": round(p["done"], 3), "at": int(time.time())}
-                    if p["activity"] == "dosing": LAST_END[i] = time.time()
-                    p["activity"] = "idle"; p["owner"] = None
+        stop_pumps(n)
         return h.send(200, {"status": "stopped"})
     if not 1 <= n <= 5: return err(h, "invalid_param", "pump")
     i = n - 1; p = P[i]
@@ -562,6 +566,7 @@ def prime(cid, m, reply=None, act="priming"):
 
 import eng_mock, sys_mock
 sys_mock.LANG_SET = lambda code: LANG.update(v=code)
+sys_mock.STOP_PUMPS = lambda: stop_pumps(0)
 import hist_mock
 hist_mock.ON_CLEAR.append(lambda: USED.__setitem__(slice(None), [0.0] * len(USED)))  # history cleared
 from urllib.parse import urlsplit as _us, parse_qsl as _pq

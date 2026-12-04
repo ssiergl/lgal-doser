@@ -21,6 +21,9 @@ bool ready();
 
 // Queue an event. utc 0 = now; dropped without a valid clock or when the queue is full.
 void record(const Event& e);
+// Wait until the events queued so far are written, at most timeout_ms (before a
+// restart). false = some are still queued.
+bool flush(uint32_t timeout_ms);
 
 // Event "now" of a pump (0-based) or of the device (pump < 0)
 inline void note(Kind kind, int pump, Source source, const char* code, uint32_t target_ul = 0, uint32_t done_ul = 0,
