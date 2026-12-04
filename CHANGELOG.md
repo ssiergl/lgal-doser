@@ -76,6 +76,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Update: a restart from the web UI or the API, or a factory reset, in the first minute after an
   update rolled the new firmware back, as if it had failed. Now it is checked again after the
   restart. A crash or power cut in that time still rolls it back.
+- Home Assistant (MQTT discovery): "Planned today" and "Since empty" are sent without the device
+  class `volume`, which Home Assistant allows only for totals; it logged a warning for each of
+  these sensors at every start.
 
 ## 0.1.0 – 2026-11-27
 

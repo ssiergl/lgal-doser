@@ -965,7 +965,9 @@ per pump, "Stop all" and "Install" on the update entity are added (the latter al
 pump runs); without control the device removes these entities again and ignores commands. When
 Home Assistant restarts (`homeassistant/status` = `online`), the device sends discovery and
 states again. Doses over MQTT run like manual doses (daily limit, lock times, container)
-and appear with source `mqtt` in the history.
+and appear with source `mqtt` in the history. Planned today and the amount since empty are plain
+measurements in mL without device class: Home Assistant allows `volume` only for totals, and the
+amount since empty drops when an aborted dose is credited.
 
 **Events** (`<base>/event`, function descriptions 1 and 9): all entries of the
 [history](#history-m6) – doses, skipped doses, priming, calibration, container, tube, boost,

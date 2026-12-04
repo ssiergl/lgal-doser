@@ -96,10 +96,12 @@ void write_pump(Writer& w, const DeviceInfo& d, const Names& n, int p) {
         j.kv("unit_of_measurement", "mL").kv("device_class", "volume").kv("state_class", "total_increasing");
         j.kv("suggested_display_precision", 1).end();
     }
+    // Home Assistant allows the device class volume only for totals (total,
+    // total_increasing): planned today and since empty are plain measurements
     if (w.open(key + "planned", "sensor", on)) {
         w.name(label, n.planned);
         j.kv("state_topic", state).kv("value_template", "{{ value_json.planned_ml }}");
-        j.kv("unit_of_measurement", "mL").kv("device_class", "volume").kv("state_class", "measurement");
+        j.kv("unit_of_measurement", "mL").kv("state_class", "measurement");
         j.kv("suggested_display_precision", 1).end();
     }
     if (w.open(key + "remaining", "sensor", on)) {
@@ -108,11 +110,12 @@ void write_pump(Writer& w, const DeviceInfo& d, const Names& n, int p) {
         j.kv("unit_of_measurement", "mL").kv("device_class", "volume_storage").kv("state_class", "measurement");
         j.kv("suggested_display_precision", 2).end();
     }
-    // dosed (or skipped while paused) since the container was empty, 0 after refilling
+    // dosed (or skipped while paused) since the container was empty, 0 after refilling;
+    // an aborted dose credits its rest, so it can drop: no total_increasing
     if (w.open(key + "since_empty", "sensor", on)) {
         w.name(label, n.since_empty);
         j.kv("state_topic", state).kv("value_template", "{{ value_json.since_empty_ml }}");
-        j.kv("unit_of_measurement", "mL").kv("device_class", "volume").kv("state_class", "measurement");
+        j.kv("unit_of_measurement", "mL").kv("state_class", "measurement");
         j.kv("suggested_display_precision", 2).end();
     }
     if (w.open(key + "days", "sensor", on)) {

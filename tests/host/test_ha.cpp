@@ -80,6 +80,9 @@ static void test_discovery() {
             ++full;
             CHECK(str(v["unique_id"]) == key);
             CHECK(str(v["name"]) != "<none>");
+            // Home Assistant allows the device class volume only for totals
+            if (str(v["device_class"]) == "volume")
+                CHECK(str(v["state_class"]) == "total" || str(v["state_class"]) == "total_increasing");
         } else {
             CHECK(v.size() == 1 && str(v["platform"]) != "<none>");  // removal stub
         }
@@ -96,6 +99,12 @@ static void test_discovery() {
     const auto se = c["lgal_doser_eeff_p1_since_empty"];
     CHECK(str(se["platform"]) == "sensor" && str(se["name"]) == "Pump 1 Since empty");
     CHECK(str(se["value_template"]) == "{{ value_json.since_empty_ml }}" && str(se["unit_of_measurement"]) == "mL");
+    // plain measurements without device class (since empty drops when an aborted dose is credited)
+    CHECK(str(se["state_class"]) == "measurement" && str(se["device_class"]) == "<none>");
+    const auto planned = c["lgal_doser_eeff_p1_planned"];
+    CHECK(str(planned["state_class"]) == "measurement" && str(planned["device_class"]) == "<none>");
+    CHECK(str(planned["unit_of_measurement"]) == "mL");
+    CHECK(str(total["device_class"]) == "volume");
     CHECK(str(c["lgal_doser_eeff_p4_tube"]["unit_of_measurement"]) == "h");
     CHECK(str(c["lgal_doser_eeff_p4_tube"]["entity_category"]) == "diagnostic");
     CHECK(str(c["lgal_doser_eeff_p4_tube"]["name"]) == "Pump 4 Pump tube hours");
