@@ -375,7 +375,9 @@ Einstellungen → **Wartung**:
 - Während eines Updates und solange eine Pumpe läuft, ist das Update gesperrt bzw. die Pumpen
   stehen. Startet die neue Firmware nicht sauber, kehrt das Gerät **von selbst zur alten
   Version zurück**; die Wartungsseite zeigt dann einen Hinweis.
-- **Neustart** und **Werkseinstellungen** (mit erneuter Eingabe des Admin-Passworts).
+- **Neustart** und **Werkseinstellungen** (mit erneuter Eingabe des Admin-Passworts). Eine
+  laufende Dosis stoppt vorher; der Verlauf zeigt sie als abgebrochen, und der nicht gepumpte
+  Teil wird Behälter und Tageslimit wieder gutgeschrieben.
 - Lizenzen der Firmware und der enthaltenen Fremdsoftware.
 
 Nach einem Update: kurz prüfen, ob Zeitpläne und Mengen stimmen.
