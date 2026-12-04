@@ -34,7 +34,7 @@ Wie das Gerät gebaut wird, steht in der [Nachbau-Anleitung](nachbau.md), techni
 - **Mengen begrenzen:** Für jede Pumpe ein Tageslimit setzen (Ansicht Profi, Pumpe →
   Einstellungen), das eine gefährliche Menge sicher ausschließt. Behälter nicht größer wählen
   als nötig.
-- **Kontrollieren:** Nach jeder Änderung an Schlauch, Behälter, Zeitplan oder Firmware die
+- **Kontrollieren:** Nach jeder Änderung an Pumpenschlauch, Behälter, Zeitplan oder Firmware die
   Pumpe neu kalibrieren bzw. die Menge prüfen und die Wasserwerte in den folgenden Tagen öfter
   messen.
 - **Schläuche richtig führen:** Die Schlauchenden im Becken oberhalb des Wasserspiegels
@@ -43,7 +43,7 @@ Wie das Gerät gebaut wird, steht in der [Nachbau-Anleitung](nachbau.md), techni
 - **Strom und Wasser:** Gerät und Netzteil spritzwassergeschützt und oberhalb des Beckens
   aufstellen, Kabel mit Tropfschlaufe verlegen, Netzteil an einer Steckdose mit
   Fehlerstrom-Schutzschalter (FI) betreiben. Nur das vorgesehene 24-V-Netzteil verwenden.
-- **Vor Arbeiten am Gerät** (Schlauch wechseln, Pumpe tauschen) den Betrieb der Pumpe auf
+- **Vor Arbeiten am Gerät** (Pumpenschlauch wechseln, Pumpe tauschen) den Betrieb der Pumpe auf
   „aus“ stellen oder das Netzteil ziehen.
 
 ## 2. Aufstellen und anschließen
@@ -207,8 +207,9 @@ Kalibrierung → **Kalibrierung starten** öffnet den Assistenten; dort **Halten
 gedrückt halten, bis die Flüssigkeit am Schlauchende ankommt. Die Pumpe läuft nur, solange der
 Knopf gehalten wird, und stoppt sofort beim Loslassen oder wenn die Verbindung abreißt
 (höchstens 60 Sekunden am Stück). Wer nur füllen will, schließt den Assistenten danach mit
-**Abbrechen**. Woanders gibt es den Knopf nicht, damit niemand aus Versehen eine Pumpe laufen
-lässt.
+**Abbrechen**. In der Ansicht Einfach gibt es den Knopf sonst nirgends, damit niemand aus
+Versehen eine Pumpe laufen lässt; in Profi hat die Karte Verbrauch **Halten zum Füllen** und
+**Halten zum Leeren** (siehe [6.7](#67-pumpenschlauch-wechseln)).
 
 ### 6.4 Kalibrieren
 
@@ -226,7 +227,7 @@ abweichen kann. **Darum jede Pumpe vor dem Einsatz kalibrieren.**
 <p align="center"><img src="../images/de/calibration-measure.png" width="576" alt="Nach dem Lauf: die tatsächlich gemessene Menge eintragen"></p>
 
 Die Pumpe erinnert an eine neue Kalibrierung (einstellbar: aus, 3, 6, 9 oder 12 Monate,
-Standard 3). Nach einem Schlauchwechsel immer neu kalibrieren.
+Standard 3). Nach einem Pumpenschlauch-Wechsel immer neu kalibrieren.
 
 ### 6.5 Zeitplan
 
@@ -264,13 +265,23 @@ Pumpe → Einstellungen in Profi:
 
 Die Zielmenge der Kalibrierung lässt sich in Profi direkt im Kalibrier-Assistenten ändern.
 
-### 6.7 Schlauch wechseln
+### 6.7 Pumpenschlauch wechseln
 
-Pumpenschläuche verschleißen. Das Gerät zählt die Betriebsstunden pro Pumpe (Pumpe →
-Verbrauch) und warnt, wenn die Lebensdauer erreicht ist. Nach dem Wechsel in Profi
-**Schlauch getauscht** drücken und die Pumpe neu kalibrieren.
+Der Pumpenschlauch im Pumpenkopf (BPT, 3 × 5 mm bei den Kamoer-Pumpen) verschleißt. Das Gerät
+zählt seine Betriebsstunden pro Pumpe (Pumpe → Verbrauch) und warnt, wenn die Lebensdauer
+erreicht ist. In Profi hat die Karte Verbrauch alles für den Wechsel:
 
-<p align="center"><img src="../images/de/consumption.png" width="576" alt="Karte Verbrauch in der Ansicht Profi: Schlauchstunden und der Knopf Schlauch getauscht"></p>
+1. **Halten zum Leeren**: Die Pumpe läuft rückwärts und pumpt die Flüssigkeit zurück in den
+   Behälter. Das Schlauchende am Aquarium muss dabei aus dem Wasser sein, sonst zieht die
+   Pumpe Aquariumwasser in den Behälter.
+2. Pumpenschlauch wechseln, dann **Pumpenschlauch getauscht** drücken.
+3. **Halten zum Füllen**, bis die Flüssigkeit am Schlauchende ankommt.
+4. Die Pumpe neu kalibrieren.
+
+Nach dem Leeren und nach „Pumpenschlauch getauscht“ zeigt die Pumpe „Schlauch leer – vor der
+nächsten Dosis füllen“, bis der Schlauch gefüllt ist (oder ein Kalibrierlauf ihn füllt).
+
+<p align="center"><img src="../images/de/consumption.png" width="576" alt="Karte Verbrauch in der Ansicht Profi: Pumpenschlauch-Stunden, Halten zum Füllen, Halten zum Leeren und der Knopf Pumpenschlauch getauscht"></p>
 
 ## 7. Im Alltag
 
@@ -302,8 +313,9 @@ Zeitplan und Betrieb „automatisch“.
 | Tageslimit erreicht | eine Dosis wurde ausgelassen → Zeitplan und Limit prüfen |
 | Treiberfehler im letzten Lauf | Motor oder Kabel prüfen; tritt es wieder auf: Pumpe auf „aus“ |
 | Kalibrierung fehlt / zu alt | Pumpe kalibrieren |
-| Neuer Schlauch – neu kalibrieren | nach „Schlauch getauscht“ |
-| Schlauch-Lebensdauer erreicht | Pumpenschlauch tauschen |
+| Schlauch leer – vor der nächsten Dosis füllen | nach „Halten zum Leeren“ oder „Pumpenschlauch getauscht“ → „Halten zum Füllen“ |
+| Neuer Pumpenschlauch – neu kalibrieren | nach „Pumpenschlauch getauscht“ |
+| Pumpenschlauch tauschen | seine Lebensdauer ist erreicht → tauschen |
 | Ausgelassene Dosen | z. B. nach einem Stromausfall; Grund steht im Verlauf |
 | Keine gültige Uhrzeit | Zeitpläne pausieren; Netz/Zeitserver prüfen oder Uhrzeit setzen |
 
@@ -386,10 +398,10 @@ Die LED zeigt immer den wichtigsten Zustand:
 |---|---|
 | rot, schnell blinkend | Alarm (Behälter leer, Tageslimit, Treiberfehler, Uhrenmodul, keine 24-V-Versorgung) |
 | weiß, schnell blinkend | Firmware-Update läuft |
-| magenta pulsierend | Kalibrieren oder Schlauch füllen |
+| magenta pulsierend | Kalibrieren, Schlauch füllen oder leeren |
 | blau pulsierend | eine Pumpe läuft |
 | weiß, langsam pulsierend | Setup-WLAN an |
-| gelb, langsam blinkend | Warnung (Behälter fast leer, Schlauch, kein Netz, keine Uhrzeit, 24-V-Versorgung zu niedrig) |
+| gelb, langsam blinkend | Warnung (Behälter fast leer, Pumpenschlauch, kein Netz, keine Uhrzeit, 24-V-Versorgung zu niedrig) |
 | grün | bereit, per LAN oder WLAN verbunden |
 | weiß aufblendend | Start |
 
@@ -411,7 +423,7 @@ bietet Firmware-Upload, Neustart und Log.
 | Gerät nicht erreichbar | LED gelb blinkend = kein Netz: Kabel, Router, WLAN prüfen. Statt `….local` die IP-Adresse aus dem Router verwenden. |
 | „Keine 24-V-Versorgung“ (LED rot) | Nur Platine v1.1: Das Netzteil ist nicht angeschlossen oder ausgefallen; Pumpen, LAN und Uhrenmodul sind aus, das Gerät öffnet sein Einrichtungs-WLAN. Netzteil anschließen, das Gerät startet von selbst neu. „Zu niedrig“ = Netzteil prüfen (24 V). |
 | Pumpe dosiert nicht nach Plan | Betrieb „automatisch“? Gültige Uhrzeit? Tageslimit oder Sperrzeit? Der Verlauf (Profi) nennt den Grund jeder ausgelassenen Dosis. |
-| Menge stimmt nicht | Schlauch gefüllt? Neu kalibrieren; nach einem Schlauchwechsel immer. Alter Schlauch fördert weniger. |
+| Menge stimmt nicht | Schlauch gefüllt? Neu kalibrieren; nach einem Pumpenschlauch-Wechsel immer. Ein alter Pumpenschlauch fördert weniger. |
 | Pumpe brummt, dreht aber nicht | Schlauch klemmt oder Pumpenkopf blockiert; Pumpe auf „aus“, prüfen. |
 | Uhrzeit nach Stromausfall falsch | Pufferbatterie des Uhrenmoduls leer (Hinweis in Einstellungen → Uhrzeit) oder kein Zeitserver erreichbar. |
 | Update lässt sich nicht starten | Läuft eine Pumpe? Passt die Datei zum Modul (Meldung „falsche Variante“)? |

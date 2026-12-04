@@ -34,7 +34,7 @@ struct Names {
     const char* since_empty;
 };
 constexpr Names kDe = {"Pumpe %d",       "Status",       "Dosiert gesamt", "Geplant heute", "Vorrat",
-                       "Reicht noch",    "Nächste Dosierung", "Schlauch-Betriebsstunden",
+                       "Reicht noch",    "Nächste Dosierung", "Pumpenschlauch-Betriebsstunden",
                        "Zeitplan",       "Dosiermenge",  "Dosieren",       "Alarm",         "Warnung",
                        "Alle stoppen",   "Firmware",     "Versorgungsspannung", "Seit leer"};
 constexpr Names kEn = {"Pump %d",   "State",      "Total dosed", "Planned today",   "Container", "Days left",
