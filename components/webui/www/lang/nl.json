@@ -27,6 +27,7 @@
   "err.dose_too_small": "Hoeveelheid kleiner dan de minimale dosis",
   "err.dose_too_large": "Hoeveelheid te groot",
   "err.not_priming": "Vullen is al gestopt",
+  "err.not_draining": "Legen is al gestopt",
   "err.collision_lock": "Spertijd loopt",
   "err.storage_error": "Opslaan mislukt",
   "err.unauthorized": "Meld je opnieuw aan",

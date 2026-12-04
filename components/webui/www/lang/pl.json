@@ -27,6 +27,7 @@
   "err.dose_too_small": "Ilość mniejsza niż minimalna dawka",
   "err.dose_too_large": "Ilość zbyt duża",
   "err.not_priming": "Napełnianie jest już zatrzymane",
+  "err.not_draining": "Opróżnianie jest już zatrzymane",
   "err.collision_lock": "Trwa czas blokady",
   "err.storage_error": "Nie udało się zapisać",
   "err.unauthorized": "Zaloguj się ponownie",

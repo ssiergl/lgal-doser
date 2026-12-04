@@ -27,6 +27,7 @@
   "err.dose_too_small": "Quantità inferiore alla dose minima",
   "err.dose_too_large": "Quantità troppo grande",
   "err.not_priming": "L’adescamento è già fermo",
+  "err.not_draining": "Lo svuotamento è già fermo",
   "err.collision_lock": "Tempo di blocco in corso",
   "err.storage_error": "Impossibile salvare",
   "err.unauthorized": "Effettua di nuovo l’accesso",

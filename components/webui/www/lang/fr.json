@@ -27,6 +27,7 @@
   "err.dose_too_small": "Quantité inférieure à la dose minimale",
   "err.dose_too_large": "Quantité trop grande",
   "err.not_priming": "L’amorçage est déjà arrêté",
+  "err.not_draining": "La vidange est déjà arrêtée",
   "err.collision_lock": "Temps de blocage en cours",
   "err.storage_error": "Enregistrement impossible",
   "err.unauthorized": "Veuillez vous reconnecter",

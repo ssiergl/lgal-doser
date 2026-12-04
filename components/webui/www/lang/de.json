@@ -13,6 +13,7 @@
   "err.dose_too_small": "Menge unter der kleinsten Dosis",
   "err.dose_too_large": "Menge zu groß",
   "err.not_priming": "Entlüften ist bereits beendet",
+  "err.not_draining": "Leeren ist bereits beendet",
   "err.collision_lock": "Sperrzeit läuft",
   "err.storage_error": "Speichern fehlgeschlagen",
   "err.unauthorized": "Bitte erneut anmelden",

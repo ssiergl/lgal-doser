@@ -27,6 +27,7 @@
   "err.dose_too_small": "剂量小于最小剂量",
   "err.dose_too_large": "剂量过大",
   "err.not_priming": "灌注已停止",
+  "err.not_draining": "排空已停止",
   "err.collision_lock": "间隔时间进行中",
   "err.storage_error": "无法保存",
   "err.unauthorized": "请重新登录",

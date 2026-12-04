@@ -27,6 +27,7 @@
   "err.dose_too_small": "Cantidad inferior a la dosis mínima",
   "err.dose_too_large": "Cantidad demasiado grande",
   "err.not_priming": "El cebado ya está detenido",
+  "err.not_draining": "El vaciado ya está detenido",
   "err.collision_lock": "Tiempo de bloqueo en curso",
   "err.storage_error": "No se pudo guardar",
   "err.unauthorized": "Inicie sesión de nuevo, por favor",

@@ -27,6 +27,7 @@
   "err.dose_too_small": "Miktar en küçük dozdan az",
   "err.dose_too_large": "Miktar çok büyük",
   "err.not_priming": "Doldurma zaten durduruldu",
+  "err.not_draining": "Boşaltma zaten durduruldu",
   "err.collision_lock": "Bekleme süresi sürüyor",
   "err.storage_error": "Kaydedilemedi",
   "err.unauthorized": "Lütfen yeniden oturum açın",
