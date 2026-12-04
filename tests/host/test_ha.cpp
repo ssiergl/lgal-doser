@@ -98,7 +98,7 @@ static void test_discovery() {
     CHECK(str(se["value_template"]) == "{{ value_json.since_empty_ml }}" && str(se["unit_of_measurement"]) == "mL");
     CHECK(str(c["lgal_doser_eeff_p4_tube"]["unit_of_measurement"]) == "h");
     CHECK(str(c["lgal_doser_eeff_p4_tube"]["entity_category"]) == "diagnostic");
-    CHECK(str(c["lgal_doser_eeff_p4_tube"]["name"]) == "Pump 4 Tube hours");
+    CHECK(str(c["lgal_doser_eeff_p4_tube"]["name"]) == "Pump 4 Pump tube hours");
     CHECK(c["lgal_doser_eeff_p1_dose"].size() == 1 && str(c["lgal_doser_eeff_p1_dose"]["platform"]) == "button");
     CHECK(str(c["lgal_doser_eeff_critical"]["json_attributes_topic"]) == "lgal-doser-eeff/state");
     CHECK(c["lgal_doser_eeff_firmware"].size() == 1 && str(c["lgal_doser_eeff_firmware"]["platform"]) == "update");

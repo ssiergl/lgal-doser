@@ -33,7 +33,7 @@ MQTT topics, internals) in the [technical documentation](technical.md).
 
 - **Limit the amounts:** set a daily limit for every pump (pro view, pump → settings) that safely
   rules out a dangerous amount. Do not use larger containers than needed.
-- **Check:** after every change to tube, container, schedule or firmware, calibrate the pump
+- **Check:** after every change to pump tube, container, schedule or firmware, calibrate the pump
   again or check the amount, and test the water more often in the following days.
 - **Route the tubes correctly:** fix the tube ends in the tank above the water level or use a
   check valve, so that nothing flows back or keeps running. Do not swap tubes – seen from the
@@ -41,7 +41,7 @@ MQTT topics, internals) in the [technical documentation](technical.md).
 - **Power and water:** place device and power supply protected from splash water and above the
   tank, lay cables with a drip loop, and plug the power supply into a socket protected by a
   residual current device (RCD). Use only the intended 24 V power supply.
-- **Before working on the device** (changing a tube, replacing a pump) set the pump's mode to
+- **Before working on the device** (changing a pump tube, replacing a pump) set the pump's mode to
   "off" or unplug the power supply.
 
 ## 2. Placing and connecting
@@ -202,7 +202,7 @@ the liquid reaches the end of the tube. The pump only runs while the button is h
 once on release or when the connection drops (at most 60 seconds in one go). To fill only,
 close the wizard with **Cancel** afterwards. In the simple view there is no button for it
 elsewhere, so that nobody runs a pump by accident; in pro the consumption card has **Hold to
-fill** and **Hold to empty** (see [6.7](#67-changing-the-tube)).
+fill** and **Hold to empty** (see [6.7](#67-changing-the-pump-tube)).
 
 ### 6.4 Calibrating
 
@@ -220,7 +220,7 @@ the tube. **So calibrate every pump before use.**
 <p align="center"><img src="images/en/calibration-measure.png" width="576" alt="After the run: entering the amount actually measured"></p>
 
 The pump reminds you to calibrate again (configurable: off, 3, 6, 9 or 12 months, default 3).
-Always calibrate again after a tube change.
+Always calibrate again after a pump tube change.
 
 ### 6.5 Schedule
 
@@ -257,22 +257,22 @@ Pump → settings in pro:
 
 The target amount of the calibration can be changed in pro directly in the calibration wizard.
 
-### 6.7 Changing the tube
+### 6.7 Changing the pump tube
 
-Pump tubes wear out. The device counts the operating hours per pump (pump → consumption) and warns when
-the tube life is reached. In pro the consumption card has everything for the change:
+The pump tube in the pump head (BPT, 3 × 5 mm in the Kamoer pumps) wears out. The device counts
+its operating hours per pump (pump → consumption) and warns when its lifetime is reached. In pro the consumption card has everything for the change:
 
 1. **Hold to empty**: the pump runs backwards and pumps the liquid back into the container. The
    tube end at the aquarium must be out of the water, otherwise the pump draws aquarium water
    into the container.
-2. Change the tube, then press **Tube replaced**.
+2. Change the pump tube, then press **Pump tube replaced**.
 3. **Hold to fill** until the liquid reaches the end of the tube.
 4. Calibrate the pump again.
 
-After emptying, and after "Tube replaced", the pump shows "Tube empty – fill it before the next
+After emptying, and after "Pump tube replaced", the pump shows "Tube empty – fill it before the next
 dose" until the tube is filled (or a calibration run fills it).
 
-<p align="center"><img src="images/en/consumption.png" width="576" alt="Consumption card in the pro view: tube hours and the button Tube replaced"></p>
+<p align="center"><img src="images/en/consumption.png" width="576" alt="Consumption card in the pro view: pump tube hours, Hold to fill, Hold to empty and the button Pump tube replaced"></p>
 
 ## 7. Daily use
 
@@ -303,9 +303,9 @@ itself and can be ended earlier. It needs a schedule and mode "automatic".
 | Daily limit reached | a dose was skipped → check schedule and limit |
 | Driver fault in the last run | check motor or cable; if it happens again: set the pump to "off" |
 | Calibration missing / too old | calibrate the pump |
-| Tube empty – fill it before the next dose | after "Hold to empty" or "Tube replaced" → "Hold to fill" |
-| New tube – calibrate again | after "Tube replaced" |
-| Tube life reached | replace the pump tube |
+| Tube empty – fill it before the next dose | after "Hold to empty" or "Pump tube replaced" → "Hold to fill" |
+| New pump tube – calibrate again | after "Pump tube replaced" |
+| Replace the pump tube | its lifetime is reached → replace it |
 | Skipped doses | e.g. after a power cut; the reason is in the history |
 | No valid time | schedules pause; check network/time server or set the time |
 
@@ -390,7 +390,7 @@ The LED always shows the most important state:
 | magenta pulsing | calibrating, filling or emptying the tube |
 | blue pulsing | a pump is running |
 | white, slowly pulsing | setup Wi-Fi on |
-| yellow, slow blinking | warning (container almost empty, tube, no network, no time, 24 V supply too low) |
+| yellow, slow blinking | warning (container almost empty, pump tube, no network, no time, 24 V supply too low) |
 | green | ready, connected via LAN or Wi-Fi |
 | white fading in | start |
 
@@ -412,7 +412,7 @@ offers firmware upload, restart and log.
 | Device unreachable | LED blinking yellow = no network: check cable, router, Wi-Fi. Use the IP address from the router instead of `….local`. |
 | "No 24 V supply" (LED red) | Board v1.1 only: the power supply is not connected or has failed; pumps, LAN and clock module are off, the device opens its setup Wi-Fi. Connect the power supply, the device restarts by itself. "Too low" = check the power supply (24 V). |
 | Pump does not dose as planned | Mode "automatic"? Valid time? Daily limit or lock time? The history (pro) names the reason of every skipped dose. |
-| Amount is wrong | Tube primed? Calibrate again; always after a tube change. An old tube delivers less. |
+| Amount is wrong | Tube primed? Calibrate again; always after a pump tube change. An old pump tube delivers less. |
 | Pump hums but does not turn | Tube stuck or pump head blocked; set the pump to "off" and check. |
 | Time wrong after a power cut | Backup battery of the clock module flat (hint in settings → time) or no time server reachable. |
 | Update cannot be started | Is a pump running? Does the file match the module (message "wrong variant")? |

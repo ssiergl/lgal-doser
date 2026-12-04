@@ -38,7 +38,7 @@ constexpr Names kDe = {"Pumpe %d",       "Status",       "Dosiert gesamt", "Gepl
                        "Zeitplan",       "Dosiermenge",  "Dosieren",       "Alarm",         "Warnung",
                        "Alle stoppen",   "Firmware",     "Versorgungsspannung", "Seit leer"};
 constexpr Names kEn = {"Pump %d",   "State",      "Total dosed", "Planned today",   "Container", "Days left",
-                       "Next dose", "Tube hours", "Schedule", "Dose amount", "Dose",
+                       "Next dose", "Pump tube hours", "Schedule", "Dose amount", "Dose",
                        "Alarm",     "Warning",    "Stop all", "Firmware", "Supply voltage", "Since empty"};
 
 double ml(int64_t ul) { return static_cast<double>(ul) / 1000.0; }

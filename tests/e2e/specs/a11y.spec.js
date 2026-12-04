@@ -36,7 +36,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Start', exact: true })).toBeFocused();
     found.push(...await check(page, 'calibration dialog'));
     await page.keyboard.press('Escape');
-    await page.locator('main').getByRole('button', { name: 'Tube replaced' }).click();
+    await page.locator('main').getByRole('button', { name: 'Pump tube replaced' }).click();
     await expect(page.getByRole('alertdialog')).toBeVisible();
     found.push(...await check(page, 'confirmation'));
     await page.keyboard.press('Escape');

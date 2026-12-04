@@ -236,7 +236,7 @@ test('tubes: set and reset a counter, lifetime', async ({ page, cleanup }) => {
     await page.request.post(`/api/v1/pumps/tube?pump=1&hours=${pumps[0].tube.hours}`);
     await page.request.post(`/api/v1/engineering/dosing?tube_life_h=${life}`);
   });
-  const c = card(page, 'Tubes');
+  const c = card(page, 'Pump tubes');
   const row = c.getByRole('row').filter({ hasText: 'KH' });
   const set = row.getByRole('button', { name: 'Set', exact: true });
   await expect(set).toBeDisabled();
@@ -248,10 +248,10 @@ test('tubes: set and reset a counter, lifetime', async ({ page, cleanup }) => {
   await expect(c.getByRole('status')).toHaveText('Pump 1: counter set to 0 h.');
   await expect(row.getByRole('cell', { name: '0.0 h' })).toBeVisible();
 
-  const lt = c.getByRole('textbox', { name: /^Tube lifetime/ });
+  const lt = c.getByRole('textbox', { name: /^Pump tube lifetime/ });
   await lt.fill('5');
   await c.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(c.getByRole('status')).toHaveText('Please check: Tube lifetime (maintenance warning) (10 … 65,535)');
+  await expect(c.getByRole('status')).toHaveText('Please check: Pump tube lifetime (maintenance warning) (10 … 65,535)');
   await lt.fill('1500');
   await save(c);
   expect((await dosing(page)).tube_life_h).toBe(1500);

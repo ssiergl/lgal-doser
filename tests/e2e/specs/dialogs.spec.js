@@ -49,14 +49,14 @@ test('calibration dialog is modal and can be cancelled', async ({ page }) => {
 test('confirmation: focus, Escape cancels, focus goes back', async ({ page }) => {
   await open(page, '#/pump/3');
   await proMode(page);
-  const trigger = page.locator('main').getByRole('button', { name: 'Tube replaced' });
+  const trigger = page.locator('main').getByRole('button', { name: 'Pump tube replaced' });
   const hoursBefore = await page.getByRole('definition').filter({ hasText: /of \d+ h/ }).textContent();
   await trigger.focus();
   await page.keyboard.press('Enter');
   const ask = page.getByRole('alertdialog');
-  await expect(ask).toContainText('Reset the tube counter of pump 3?');
+  await expect(ask).toContainText('Reset the pump tube counter of pump 3?');
   await expectModal(page, ask);
-  await expect(ask.getByRole('button', { name: 'Tube replaced' })).toBeFocused();
+  await expect(ask.getByRole('button', { name: 'Pump tube replaced' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(ask).toBeHidden();
   await expect(trigger).toBeFocused();

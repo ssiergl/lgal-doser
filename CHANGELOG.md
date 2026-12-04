@@ -34,13 +34,17 @@ All notable changes to the LGAL Doser firmware. The format follows
   skipped with this reason and count as since empty. Status "Paused".
 - Empty the tube (pro view): "Hold to empty" in the consumption card runs the pump backwards and
   pumps the tube back into the container, like filling only while the button is held. "Hold to
-  fill" sits next to it. After emptying, and after "Tube replaced", the pump warns "Tube empty –
-  fill it before the next dose" until the tube is filled or a calibration run fills it. History
-  kind `drain`, API `POST /api/v1/pumps/drain` and WebSocket `drain`, activity `draining` (also in
-  Home Assistant).
+  fill" sits next to it. After emptying, and after "Pump tube replaced", the pump warns "Tube
+  empty – fill it before the next dose" until the tube is filled or a calibration run fills it.
+  History kind `drain`, API `POST /api/v1/pumps/drain` and WebSocket `drain`, activity `draining`
+  (also in Home Assistant).
 
 ### Changed
 
+- "Pump tube" for the worn tube in the pump head, whose hours the device counts: consumption card,
+  "Pump tube replaced", warnings, history, LED legend, maintenance and the Home Assistant sensor
+  "Pump tube hours" (its entity ID stays). "Tube" alone now means the line from the container to
+  the aquarium.
 - Web UI: the warning and error outline of the container graphic runs around the cap as well,
   not only around the body (overview and pump page).
 - Container amounts with 2 decimals everywhere: overview, pump page, history and the edit

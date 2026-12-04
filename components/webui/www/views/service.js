@@ -44,7 +44,7 @@ add({
     'sv.lim': 'Timeouts, minimum dose and grid', 'sv.prime_max': 'Priming: max. duration', 'sv.prime_hb': 'Priming: dead-man timeout',
     'sv.min_dose': 'Smallest single dose', 'sv.limit': 'Daily limit window', 'sv.limit.calendar_day': 'Calendar day', 'sv.limit.rolling_24h': 'Rolling 24 h',
     'sv.grid': 'Schedule grid', 'sv.delay': 'Max. delay of a scheduled dose',
-    'sv.tube': 'Tubes', 'sv.tube_life': 'Tube lifetime (maintenance warning)', 'sv.tube.set': 'Set', 'sv.tube.reset': 'Reset',
+    'sv.tube': 'Pump tubes', 'sv.tube_life': 'Pump tube lifetime (maintenance warning)', 'sv.tube.set': 'Set', 'sv.tube.reset': 'Reset',
     'sv.tube.run': 'Run time', 'sv.tube.wear': 'Wear', 'sv.tube.count': 'Set counter',
     'sv.tube.done': 'Pump {n}: counter set to {h} h.',
     'sv.thr': 'Container thresholds', 'sv.thr.h': 'Days of supply from the schedule; defaults for all pumps, a pump can set its own in its settings (pro mode). 0 = off.',

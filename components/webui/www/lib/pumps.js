@@ -13,7 +13,7 @@ add({
     'st.disabled': 'Off', 'st.manual_only': 'Manual only', 'st.paused': 'Paused',
     'al.low': 'Container almost empty', 'al.empty': 'Container empty',
     'al.empty.pause': 'Container empty – the pump pauses until it is refilled', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day',
-    'al.uncal': 'Not calibrated', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New tube – calibrate again', 'al.fill': 'Tube empty – fill it before the next dose', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the tube',
+    'al.uncal': 'Not calibrated', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New pump tube – calibrate again', 'al.fill': 'Tube empty – fill it before the next dose', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the pump tube',
     'al.fault': 'Last run stopped: driver fault',
     'al.delayed': 'Dose waiting (lock time)', 'al.skipped': '{n} doses skipped today', 'al.calib': 'Enter the measured amount',
     'day.tomorrow': 'tomorrow',

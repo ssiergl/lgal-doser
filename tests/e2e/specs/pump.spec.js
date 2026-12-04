@@ -99,20 +99,20 @@ test('tube replaced (pro view): asks first, then resets the counter', async ({ p
   const c = card(page, 'Consumption');
   await expect(c.getByText(/^120\.0 of \d+ h$/)).toBeVisible();
   const ask = page.getByRole('alertdialog');
-  await c.getByRole('button', { name: 'Tube replaced' }).click();
-  await expect(ask).toContainText('Reset the tube counter of pump 2?');
+  await c.getByRole('button', { name: 'Pump tube replaced' }).click();
+  await expect(ask).toContainText('Reset the pump tube counter of pump 2?');
   await ask.getByRole('button', { name: 'Cancel' }).click();
   expect((await pumpOf(page, 2)).tube.hours).toBe(120);
 
-  await c.getByRole('button', { name: 'Tube replaced' }).click();
-  await ask.getByRole('button', { name: 'Tube replaced' }).click();
-  await expect(c.getByRole('status')).toHaveText('Tube counter reset – please fill and calibrate again');
+  await c.getByRole('button', { name: 'Pump tube replaced' }).click();
+  await ask.getByRole('button', { name: 'Pump tube replaced' }).click();
+  await expect(c.getByRole('status')).toHaveText('Pump tube counter reset – please fill and calibrate again');
   await expect(c.getByText(/^0\.0 of \d+ h$/)).toBeVisible();
   expect((await pumpOf(page, 2)).tube.hours).toBe(0);
   // a new tube: fill it, then calibrate
   const warn = page.locator('section.notice.warn');
   await expect(warn).toContainText('Tube empty – fill it before the next dose');
-  await expect(warn).toContainText('New tube – calibrate again');
+  await expect(warn).toContainText('New pump tube – calibrate again');
 });
 
 // Pro view: fill and empty the tube from the consumption card, both always there; emptying

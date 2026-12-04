@@ -175,7 +175,7 @@ test('events: the text of every kind', async ({ page }) => {
     [ev('container', 2, 'manual', 'set', { remaining_ml: 1500, capacity_ml: 2000 }), 'Container · manual', /^1,?500\.00 of 2,?000\.00 ml$/, 'changed', 'mut'],
     [ev('container', 5, 'manual', 'set', { remaining_ml: 500, capacity_ml: 500, since_empty_ml: 4.5 }), 'Container · manual', '500.00 of 500.00 ml · 4.50 ml since empty', 'changed', 'mut'],
     [ev('calibration', 1, 'manual', 'set', { ul_per_rev: 245, measured_ml: 9.87, target_ml: 10 }), 'Calibration · manual', '0.245 ml/rev. · measured 9.87 of 10.00 ml', 'changed', 'mut'],
-    [ev('tube', 3, 'manual', 'set', { hours: 12 }), 'Tube · manual', '12 h', 'changed', 'mut'],
+    [ev('tube', 3, 'manual', 'set', { hours: 12 }), 'Pump tube · manual', '12 h', 'changed', 'mut'],
     [ev('boost', 1, 'manual', 'started', { total_ml: 6, days: 3 }), 'Boost · manual', '6.00 ml over 3 days', 'started', 'mut'],
     [ev('boost', 2, 'mqtt', 'started', { total_ml: 4, doses: 4 }), 'Boost · MQTT', '4.00 ml over 4 doses', 'started', 'mut'],
     [ev('boost', 1, 'manual', 'cancelled', { total_ml: 6, done_ml: 1 }), 'Boost · manual', '1.00 of 6.00 ml', 'cancelled', 'mut'],

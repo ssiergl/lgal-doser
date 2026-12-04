@@ -17,7 +17,7 @@ add({
     'led.s.service': 'Magenta pulsing – calibration, filling or emptying the tube',
     'led.s.dosing': 'Blue pulsing – a pump is dosing',
     'led.s.setup_ap': 'White, slow pulsing – setup Wi-Fi is on',
-    'led.s.warning': 'Yellow, slow blinking – warning: container almost empty (lasts fewer days than the alarm threshold, standard 4), tube worn, no network or no valid time',
+    'led.s.warning': 'Yellow, slow blinking – warning: container almost empty (lasts fewer days than the alarm threshold, standard 4), pump tube worn, no network or no valid time',
     'led.s.idle': 'Green – ready, connected by LAN or Wi-Fi',
     'led.s.boot': 'White fading in – starting', 'led.s.button_ap': 'White – button held 3 s', 'led.s.button_reset': 'Red – button held 10 s',
     'led.s.off': 'Off',
