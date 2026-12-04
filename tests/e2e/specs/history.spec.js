@@ -164,7 +164,7 @@ test('events: the text of every kind', async ({ page }) => {
   const rows = [
     [ev('dose', 1, 'schedule', 'success', { target_ml: 2.5, done_ml: 2.5 }), 'Dose · schedule', '2.50 ml', 'done', 'mut'],
     [ev('dose', 2, 'manual', 'aborted', { target_ml: 5, done_ml: 1.25 }), 'Dose · manual', '1.25 of 5.00 ml', 'stopped', 'err'],
-    [ev('dose', 5, 'schedule', 'success', { target_ml: 2, done_ml: 2, from_empty: true }), 'Dose · schedule', '2.00 ml', 'done · container empty', 'warn'],
+    [ev('dose', 5, 'schedule', 'success', { target_ml: 2, done_ml: 2, from_empty: true }), 'Dose · schedule', '2.00 ml', 'done · container empty', 'err'],
     [ev('dose', 1, 'api', 'heartbeat_lost', { target_ml: 4, done_ml: 1 }), 'Dose · API', '1.00 of 4.00 ml', 'stopped (connection)', 'err'],
     [ev('prime', 3, 'manual', 'aborted', { target_ml: 10, done_ml: 3 }), 'Filling · manual', '3.00 ml', 'stopped', 'err'],
     [ev('calib_run', 1, 'manual', 'success', { target_ml: 10, done_ml: 10 }), 'Calibration run · manual', '10.00 ml', 'done', 'mut'],
