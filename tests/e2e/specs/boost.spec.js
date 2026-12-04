@@ -7,6 +7,13 @@ const card = page => page.locator('section.card').filter({ has: page.getByRole('
 
 const boostOf = async (page, n) => (await (await page.request.get('/api/v1/schedule/status')).json()).pumps[n - 1].boost;
 
+// "YYYY-MM-DD" n days from today, local time as the mock counts days
+function dayAhead(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 // Ends a running boost through the card (it always asks first)
 async function endBoost(page) {
   const c = card(page);
@@ -28,7 +35,8 @@ test('boost over days: preview, start, overview, end', async ({ page, cleanup })
   await expect(start).toBeDisabled();
   await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('6');
   await c.getByRole('textbox', { name: 'Spread over days' }).fill('3');
-  await expect(c.getByText(/≈ 2\.00 ml extra per day/)).toBeVisible();
+  // the device counts the doses of the 3 days: 12 a day
+  await expect(c.getByText(/^36 doses until .+ · ≈ 0\.17 ml extra per dose$/)).toBeVisible();
   cleanup(() => page.request.post('/api/v1/pumps/boost?pump=1&action=stop'));  // safety net when the test stops before the end
   await start.click();
   await expect(c.getByRole('status')).toHaveText('Boost started');
@@ -61,6 +69,39 @@ test('boost over doses (pro view)', async ({ page, cleanup }) => {
   expect((await boostOf(page, 2)).doses).toBe(6);
   await endBoost(page);
   expect(await boostOf(page, 2)).toBeNull();
+});
+
+// Pump 3 every 7 days, the next dose in 3 days: the card spreads over doses, as days would
+// land on the one dose day; over days (pro) it names the doses the days hold
+test('boost for a plan that does not run every day', async ({ page, cleanup }) => {
+  const before = await (await page.request.get('/api/v1/pumps/schedule?pump=3')).json();
+  const restore = cleanup(() => page.request.put('/api/v1/pumps/schedule?pump=3', { data: before }));
+  expect((await page.request.put('/api/v1/pumps/schedule?pump=3', {
+    data: { kind: 'times', times: [{ time: '10:00', ml: 5 }], days: { mode: 'interval', every: 7, anchor: dayAhead(3) } },
+  })).ok()).toBe(true);
+  await open(page, '#/pump/3');
+  const c = card(page);
+  // simple view: doses, no choice; the window ends with the second dose in 10 days
+  await expect(c.getByRole('radio')).toHaveCount(0);
+  await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('3');
+  await c.getByRole('textbox', { name: 'Spread over doses' }).fill('2');
+  await expect(c.getByText(/^≈ 1\.50 ml extra per dose · until \d+\.\d+\. 10:00$/)).toBeVisible();
+
+  await proMode(page);
+  await expect(c.getByRole('radio', { name: 'Doses' })).toHaveAttribute('aria-checked', 'true');
+  await c.getByRole('radio', { name: 'Days' }).click();
+  await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('3');
+  const days = c.getByRole('textbox', { name: 'Spread over days' });
+  await days.fill('1');
+  await expect(c.getByText('No scheduled doses in this period')).toBeVisible();
+  await expect(c.getByRole('button', { name: 'Start boost' })).toBeDisabled();
+  await days.fill('4');
+  await expect(c.getByText(/^Only one dose until .+ – it gets all 3\.00 ml extra\.$/)).toBeVisible();
+  await expect(c.getByRole('button', { name: 'Start boost' })).toBeEnabled();
+  // the daily limit of 20 ml: the whole boost lands on the one dose day, 5 + 18 ml
+  await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('18');
+  await expect(c.getByText('With the boost up to about 23.00 ml on one day – more than the daily limit of 20.00 ml. Doses above the limit are skipped.')).toBeVisible();
+  await restore();
 });
 
 test('boost needs a valid amount', async ({ page }) => {

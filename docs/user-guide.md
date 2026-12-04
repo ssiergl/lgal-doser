@@ -288,11 +288,14 @@ anyway (the history notes it).
 ### Boost
 
 Dose more for a limited time, e.g. after a water change: pump → **Boost**, choose the extra amount
-and the period (1–30 days). The amount is spread evenly over the scheduled doses; the preview
-shows "≈ X ml extra per day". In pro "over the next N doses" is possible too. A boost ends by
-itself and can be ended earlier. It needs a schedule and mode "automatic".
+and the period: days (1–30) for a plan that runs every day, otherwise the next doses (1–100), as
+over days the boost would land on the few dose days in between; in pro you can switch. The amount
+is spread evenly over the scheduled doses of the period; the preview names how many there are,
+what each gets on top and when the boost ends. If the period holds only one dose, it gets it all,
+and the card warns. A boost ends by itself and can be ended earlier. It needs a schedule and mode
+"automatic".
 
-<p align="center"><img src="images/en/boost.png" width="576" alt="Boost: 20 ml extra over 5 days, the preview names the extra amount per day"></p>
+<p align="center"><img src="images/en/boost.png" width="576" alt="Boost: 20 ml extra over 5 days, the preview names the doses and the extra amount per dose"></p>
 
 ### Alarms and warnings
 

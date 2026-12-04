@@ -44,6 +44,11 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ### Changed
 
+- Boost card: the period follows the plan, days for a plan that runs every day and doses for any
+  other (over days a boost on weekdays or every N days landed on the few dose days in between);
+  the pro view can still switch. The preview names the scheduled doses of the period and what
+  each gets on top instead of an amount per day, and warns when one dose would get it all; a
+  period without doses cannot be started. The daily limit warning counts the heaviest day.
 - "Pump tube" for the worn tube in the pump head, whose hours the device counts: consumption card,
   "Pump tube replaced", warnings, history, LED legend, maintenance and the Home Assistant sensor
   "Pump tube hours" (its entity ID stays). "Tube" alone now means the line from the container to

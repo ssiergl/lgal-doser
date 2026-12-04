@@ -43,7 +43,7 @@ Assistant as well. Firmware, circuit board and enclosure are open in this reposi
   priming by holding a button in the wizard, and in the pro view emptying the tube back into the
   container (both stop at once on release or when the connection drops).
 - **Schedules:** per pump a daily amount spread over N doses, or fixed times with their own
-  amount; daily, on weekdays or every N days. Plus boost (extra amount over a few days) and
+  amount; daily, on weekdays or every N days. Plus boost (extra amount over a few days or doses) and
   lock times between pumps, e.g. no calcium right after alkalinity.
 - **Protection against overdosing:** hard daily limit per pump, container level with range in
   days, all schedules checked on save, defined behaviour after a power cut.

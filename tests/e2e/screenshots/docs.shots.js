@@ -159,10 +159,12 @@ for (const lang of ['en', 'de']) {
       await settle(page, 300);
       await hero.screenshot({ path: file('container-edit') });
       await button(hero, lang, 'ct.cancel').click();
-      // boost: amount and days entered, the preview names the extra amount per day
+      // boost: amount and days entered, the preview names the doses the device counts and the
+      // extra amount per dose
       const boost = card(page, lang, 'bo.title');
       await boost.getByLabel(tr(lang, 'bo.ml')).fill('20');
       await boost.getByLabel(tr(lang, 'bo.days')).fill('5');
+      await expect(boost.locator('form p.small:not(.mut):not(.warn)')).toBeVisible();
       await settle(page, 300);
       await boost.screenshot({ path: file('boost') });
       // dose now: a dose of 5 ml running

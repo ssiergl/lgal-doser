@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, liveCall, liveOpen, qs } from '../lib/api.js';
 import { html } from '../lib/html.js';
 import { add, decimalSep, getLang, num, t } from '../lib/i18n.js';
-import { hm, usePrefs } from '../lib/prefs.js';
+import { usePrefs } from '../lib/prefs.js';
 import { hub } from '../lib/hub.js';
 import { Container, Ic, PumpStats, PumpTabs, alerts, dosesText, fittedOf, pumpColor, pumpName, sinceEmpty, status,
   whenLocal } from '../lib/pumps.js';
@@ -79,10 +79,12 @@ add({
     'ph.retract': 'anti-drip', 'ph.unretract': 'preparing', 'ph.main': 'delivering', 'ph.none': '',
     'bo.title': 'Boost', 'bo.hint': 'An extra amount, e.g. to raise a value. It is spread evenly over all scheduled doses from now for the chosen days (days × 24 h) and ends by itself.',
     'bo.ml': 'Extra amount', 'bo.days': 'Spread over', 'bo.dunit': 'days', 'bo.start': 'Start boost',
-    'bo.per': '≈ {ml} ml extra per day · until {end}', 'bo.started': 'Boost started',
+    'bo.per.n': '{n} doses until {end} · ≈ {ml} ml extra per dose', 'bo.started': 'Boost started',
+    'bo.one': 'Only one dose until {end} – it gets all {ml} ml extra.',
     'bo.by.days': 'Days', 'bo.by.doses': 'Doses', 'bo.nunit': 'doses',
     'bo.hint.doses': 'An extra amount, e.g. to raise a value. It is spread evenly over the next scheduled doses and ends with the last of them.',
-    'bo.per.dose': '≈ {ml} ml extra per dose', 'err.doses': 'Spread over 1 to {max} doses',
+    'bo.per.dose': '≈ {ml} ml extra per dose', 'bo.per.until': '≈ {ml} ml extra per dose · until {end}',
+    'err.doses': 'Spread over 1 to {max} doses',
     'bo.active': '{rest} of {total} ml still to dose', 'bo.until': 'Until {end} · {n} doses left at {ml} ml',
     'bo.wait': 'Starts with the next scheduled dose.', 'bo.stop': 'End boost',
     'bo.stop.ask': 'End the boost of pump {n}? The remaining {ml} ml are dropped.', 'bo.stopped': 'Boost ended',
@@ -91,7 +93,7 @@ add({
     'bo.mode.disabled': 'The pump is off – no boost possible.',
     'bo.paused.manual_only': 'The pump is set to “manual only” – the boost is paused.',
     'bo.paused.disabled': 'The pump is off – the boost is paused.',
-    'bo.limit': 'With the boost about {p} ml per day – more than the daily limit of {l} ml. Doses above the limit are skipped.',
+    'bo.limit': 'With the boost up to about {p} ml on one day – more than the daily limit of {l} ml. Doses above the limit are skipped.',
     'err.no_slots': 'No scheduled doses in this period',
     'chip.boost': 'Boost',
   },
@@ -116,8 +118,18 @@ function PumpAlerts({ p, sp }) {
   });
 }
 
-// The boost card takes an amount and days from the catch-up question ("Adjust…")
-let boostPrefill = null;  // {pump, ml, days}
+const kMaxBoostDoses = 100;  // sched::kMaxBoostDoses
+
+// Unit of a boost window: days for a plan that runs every day, otherwise
+// doses (over days a boost would land on the few dose days in between)
+const boostUnit = sp => (sp && sp.plan && !sp.plan.every_day ? 'doses' : 'days');
+
+// About the most one day gets with a boost of v ml over n doses: a dose day of
+// the plan plus the share of at most its doses (for the daily limit warning)
+const boostDay = (plan, v, n) => plan.day_ml + (Math.min(plan.day_doses, n) * v) / n;
+
+// The boost card takes an amount and its window from the catch-up question ("Adjust…")
+let boostPrefill = null;  // {pump, ml, by: 'days' or 'doses', n}
 const prefillHub = hub();
 
 // After a refill: make up what the aquarium missed while the container was
@@ -147,7 +159,7 @@ function offerCatchUp(p, sp, since, doses, paused, ok, msg, nowLocal) {
     { title: t('cu.title'), ok: t('cu.ok'), alt: b ? '' : t('cu.adjust'), cancel: t('cu.no'), points })
     .then(a => {
       // after the dialog has closed and given the focus back
-      if (a === 'alt') { boostPrefill = { pump: p.pump, ml: total, days }; setTimeout(prefillHub.emit, 0); return null; }
+      if (a === 'alt') { boostPrefill = { pump: p.pump, ml: total, by: 'days', n: days }; setTimeout(prefillHub.emit, 0); return null; }
       if (a !== true) return null;
       return api('POST', '/api/v1/pumps/boost?' + qs({ pump: p.pump, ml: dec(total), days }))
         .then(() => { msg.ok(t('cu.started')); refresh(); });
@@ -420,30 +432,31 @@ function UsageCard({ p, pro }) {
   </section>`;
 }
 
-// "YYYY-MM-DD" plus n days -> "12.11."
-function dayText(date, plus = 0) {
-  const d = new Date(date + 'T12:00:00Z');
-  d.setUTCDate(d.getUTCDate() + plus);
-  return `${d.getUTCDate()}.${d.getUTCMonth() + 1}.`;
-}
-
-const kMaxBoostDoses = 100;  // sched::kMaxBoostDoses
-
+// Window in days or in doses: by the plan (boostUnit), the pro view can
+// switch. Before the start the device says how many scheduled doses the window
+// holds and when it ends; the card names the share per dose from that.
 function BoostCard({ p, sp, nowLocal, pro }) {
   const [ml, setMl] = useState('');
   const [days, setDays] = useState('3');
   const [doses, setDoses] = useState('5');
-  const [by, setBy] = useState('days');  // window in days or (pro) in doses
+  const unit = boostUnit(sp);
+  const [by, setBy] = useState(unit);
+  const [preview, setPreview] = useState(null);  // GET /api/v1/pumps/boost and what it was asked for (key)
   const [busy, setBusy] = useState(false);
   const msg = useMsg();
   const card = useRef(null);
-  // "Adjust…" in the catch-up question: its amount and days in the form
+  useEffect(() => setBy(unit), [p.pump, unit]);  // another pump or plan: its unit again
+  // "Adjust…" in the catch-up question: its amount and window in the form
   prefillHub.use();
   useEffect(() => {
     const f = boostPrefill;
     if (!f || f.pump !== p.pump) return;
     boostPrefill = null;
-    setMl(mlText(f.ml)); setDays(String(f.days)); setBy('days'); msg.clear();
+    setMl(mlText(f.ml));
+    if (f.by === 'doses') setDoses(String(f.n));
+    else setDays(String(f.n));
+    setBy(f.by);
+    msg.clear();
     if (card.current) {
       card.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
       const input = card.current.querySelector('input');
@@ -451,13 +464,27 @@ function BoostCard({ p, sp, nowLocal, pro }) {
     }
   });
   const b = sp && sp.boost;
-  const today = nowLocal ? nowLocal.slice(0, 10) : null;
-  const run = (q, ok) => {
+  const auto = p.mode === 'auto';
+  const plan = sp && sp.plan;
+  const byDoses = (pro ? by : unit) === 'doses';
+  const v = parseNum(ml), n = parseInt(byDoses ? doses : days, 10);
+  const nOk = byDoses ? n >= 1 && n <= kMaxBoostDoses : n >= 1 && n <= 30;
+  const ok = v > 0 && nOk;
+  // asked again with every status (a dose passed, the plan changed)
+  const key = !b && auto && plan && ok ? `${p.pump} ${byDoses ? 'doses' : 'days'} ${n}` : '';
+  useEffect(() => {
+    if (!key) return undefined;
+    let live = true;
+    const wait = setTimeout(() => api('GET', '/api/v1/pumps/boost?' + qs({ pump: p.pump, [byDoses ? 'doses' : 'days']: n }))
+      .then(r => live && setPreview({ ...r, key }), () => live && setPreview(null)), 250);
+    return () => { live = false; clearTimeout(wait); };
+  }, [key, sp]);
+  const pv = preview && preview.key === key ? preview : null;
+  const run = (q, note) => {
     setBusy(true);
     return api('POST', '/api/v1/pumps/boost?' + qs({ pump: p.pump, ...q }))
-      .then(() => { msg.ok(ok); refresh(); }).catch(msg.err).finally(() => setBusy(false));
+      .then(() => { msg.ok(note); refresh(); }).catch(msg.err).finally(() => setBusy(false));
   };
-  const auto = p.mode === 'auto';
   let body;
   if (b) {
     const done = Math.max(0, b.total_ml - b.remaining_ml);
@@ -471,16 +498,19 @@ function BoostCard({ p, sp, nowLocal, pro }) {
   } else if (!auto) {
     body = null;  // the plan does not run, so the device takes no boost (no_slots)
   } else {
-    const byDoses = pro && by === 'doses';
-    const v = parseNum(ml), n = parseInt(byDoses ? doses : days, 10);
-    const nOk = byDoses ? n >= 1 && n <= kMaxBoostDoses : n >= 1 && n <= 30;
-    const ok = v > 0 && nOk;
-    const planned = sp ? sp.planned_today_ml : 0;
-    const noPlan = sp && !planned && !sp.next;
+    const none = pv && !pv.doses;  // the device would answer no_slots
     const lim = p.daily.limit_ml;
+    const cnt = byDoses ? n : pv ? pv.doses : 0;
+    const top = ok && plan && cnt > 0 ? boostDay(plan, v, cnt) : 0;
+    const end = pv && pv.end_local ? whenLocal(pv.end_local, nowLocal) : '';
+    let share = null;
+    if (ok && byDoses) share = html`<p class="small">${end ? t('bo.per.until', { ml: num(v / n, 2), end }) : t('bo.per.dose', { ml: num(v / n, 2) })}</p>`;
+    else if (ok && pv && pv.doses === 1) share = html`<p class="small warn">${t('bo.one', { ml: num(v, 2), end })}</p>`;
+    else if (ok && pv && pv.doses > 1) share = html`<p class="small">${t('bo.per.n', { n: pv.doses, ml: num(v / pv.doses, 2), end })}</p>`;
     const submit = e => {
       e.preventDefault();
       if (!ok) { msg.err(v > 0 && byDoses ? t('err.doses', { max: kMaxBoostDoses }) : { code: 'invalid_param' }); return; }
+      if (none) { msg.err({ code: 'no_slots' }); return; }
       run({ ml: dec(v), ...(byDoses ? { doses: n } : { days: n }) }, t('bo.started')).then(() => setMl(''));
     };
     body = html`<p class="small mut">${t(byDoses ? 'bo.hint.doses' : 'bo.hint')}</p>
@@ -492,11 +522,11 @@ function BoostCard({ p, sp, nowLocal, pro }) {
             ? html`<label>${t('bo.days')}<${Amount} value=${doses} onInput=${setDoses} unit=${t('bo.nunit')}/></label>`
             : html`<label>${t('bo.days')}<${Amount} value=${days} onInput=${setDays} unit=${t('bo.dunit')}/></label>`}
         </div>
-        ${ok && byDoses && html`<p class="small">${t('bo.per.dose', { ml: num(v / n, 2) })}</p>`}
-        ${ok && !byDoses && today && html`<p class="small">${t('bo.per', { ml: num(v / n, 2), end: dayText(today, n) + ' ' + hm(nowLocal.slice(11, 16)) })}</p>`}
-        ${ok && !byDoses && lim > 0 && planned + v / n > lim && html`<p class="small warn">${t('bo.limit', { p: num(planned + v / n, 2), l: num(lim, 2) })}</p>`}
-        ${noPlan && html`<p class="small warn">${t('bo.noplan')}</p>`}
-        <div class="row"><button type="submit" disabled=${busy || !ok}>${t('bo.start')}</button></div>
+        ${share}
+        ${ok && none && html`<p class="small warn">${t('err.no_slots')}</p>`}
+        ${lim > 0 && top > lim && html`<p class="small warn">${t('bo.limit', { p: num(top, 2), l: num(lim, 2) })}</p>`}
+        ${sp && !plan && html`<p class="small warn">${t('bo.noplan')}</p>`}
+        <div class="row"><button type="submit" disabled=${busy || !ok || none}>${t('bo.start')}</button></div>
       </form>`;
   }
   return html`<section ref=${card} class=${'card boost' + (p.mode === 'disabled' ? ' off' : '')}><h2>${t('bo.title')}</h2>

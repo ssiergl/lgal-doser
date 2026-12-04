@@ -160,7 +160,7 @@ test('a boost above the daily limit warns before it starts', async ({ page, clea
   await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('30');
   await c.getByRole('textbox', { name: 'Spread over days' }).fill('3');
   // 10 ml a day on top of the plan, 5 ml are allowed
-  await expect(c.getByText(`With the boost about ${(planned + 10).toFixed(2)} ml per day – more than the daily limit of ${(planned + 5).toFixed(2)} ml. Doses above the limit are skipped.`)).toBeVisible();
+  await expect(c.getByText(`With the boost up to about ${(planned + 10).toFixed(2)} ml on one day – more than the daily limit of ${(planned + 5).toFixed(2)} ml. Doses above the limit are skipped.`)).toBeVisible();
   await c.getByRole('textbox', { name: 'Spread over days' }).fill('30');  // 1 ml a day fits
   await expect(c.getByText(/more than the daily limit/)).toHaveCount(0);
 });
