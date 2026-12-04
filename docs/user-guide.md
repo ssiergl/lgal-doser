@@ -270,9 +270,6 @@ its operating hours per pump (pump → consumption) and warns when its lifetime 
 3. **Hold to fill** until the liquid reaches the end of the tube.
 4. Calibrate the pump again.
 
-After emptying, and after "Pump tube replaced", the pump shows "Tube empty – fill it before the next
-dose" until the tube is filled (or a calibration run fills it).
-
 <p align="center"><img src="images/en/consumption.png" width="576" alt="Consumption card in the pro view: pump tube hours, Hold to fill, Hold to empty and the button Pump tube replaced"></p>
 
 ## 7. Daily use
@@ -307,7 +304,6 @@ and the card warns. A boost ends by itself and can be ended earlier. It needs a 
 | Daily limit reached | a dose was skipped → check schedule and limit |
 | Driver fault in the last run | check motor or cable; if it happens again: set the pump to "off" |
 | Calibration missing / too old | calibrate the pump |
-| Tube empty – fill it before the next dose | after "Hold to empty" or "Pump tube replaced" → "Hold to fill" |
 | New pump tube – calibrate again | after "Pump tube replaced" |
 | Replace the pump tube | its lifetime is reached → replace it |
 | Skipped doses | e.g. after a power cut; the reason is in the history |

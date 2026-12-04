@@ -136,7 +136,7 @@ struct PumpState {
     // until it is refilled. Up to 0.1.1-rc.2 it stopped at 0.
     int32_t remaining_ul;
     uint16_t retracted_mrev; // executed retraction [1/1000 rev], compensate before the next run
-    uint8_t flags;          // kTubeChanged, kTubeEmpty (older records: 0)
+    uint8_t flags;          // kTubeChanged (older records: 0)
     uint8_t empty_doses;    // doses since the container was empty, up to 255 (older records: 0)
     uint64_t tube_ms;       // tube runtime
     uint64_t total_ul;      // total dosed (statistics)
@@ -148,9 +148,8 @@ static_assert(sizeof(PumpState) == 136);
 // The tube counter was reset (new tube) after the last calibration: the
 // pump has to be calibrated again; a calibration clears it.
 constexpr uint8_t kTubeChanged = 1;
-// The tube is empty (drained or new): fill it before the next dose. Filling
-// or a calibration run clears it.
-constexpr uint8_t kTubeEmpty = 2;
+// Bit 2 marked a drained or new tube in 0.1.1 pre-releases and may still be
+// set in a stored state: do not reuse it.
 
 // Amount since the container was empty (0 while it has content)
 inline uint32_t since_empty_ul(const PumpState& s) {

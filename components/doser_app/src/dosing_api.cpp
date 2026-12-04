@@ -172,7 +172,6 @@ void write_pump(Json& j, int i) {
         .kv("hours", tube_h, 2)
         .kv("limit_h", eng.tube_life_h)
         .kv("percent", 100.0 * tube_h / eng.tube_life_h, 1)
-        .kv("empty", (st.flags & dose::kTubeEmpty) != 0)  // drained or new: fill before the next dose
         .end();
 
     j.kv("total_ml", ml(static_cast<int64_t>(s.total_ul)), 3);  // a running dose at its end

@@ -257,21 +257,17 @@ def test_rest_priming(mock):
 
 
 def test_rest_draining(mock):
-    # draining runs like priming; the tube counts as empty until it is filled again
+    # draining runs like priming
     def call(path, action):
         return mock.call("POST", f"/api/v1/pumps/{path}?pump=5&action={action}", {})[0]
-    def tube():
-        return json.loads(mock.call("GET", "/api/v1/pumps")[2])["pumps"][4]["tube"]
     assert call("drain", "start") == 200
     assert call("drain", "beat") == 200
     assert call("prime", "start") == 409  # pump_busy
     time.sleep(0.2)
     assert call("drain", "stop") == 200
-    assert tube()["empty"] is True
     assert call("prime", "start") == 200
     time.sleep(0.2)
     assert call("prime", "stop") == 200
-    assert tube()["empty"] is False
 
 
 def test_boost_preview(mock):

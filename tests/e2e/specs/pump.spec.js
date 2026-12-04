@@ -88,11 +88,7 @@ test('a running dose can be stopped', async ({ page }) => {
 
 test('tube replaced (pro view): asks first, then resets the counter', async ({ page, cleanup }) => {
   const hours = (await pumpOf(page, 2)).tube.hours;
-  cleanup(async () => {
-    await page.request.post(`/api/v1/pumps/tube?pump=2&hours=${hours}`);
-    await page.request.post('/api/v1/pumps/prime?pump=2&action=start');  // the new tube is empty: fill it
-    await page.request.post('/api/v1/pumps/prime?pump=2&action=stop');
-  });
+  cleanup(async () => { await page.request.post(`/api/v1/pumps/tube?pump=2&hours=${hours}`); });
   await page.request.post('/api/v1/pumps/tube?pump=2&hours=120');
   await open(page, '#/pump/2');
   await proMode(page);
@@ -109,14 +105,12 @@ test('tube replaced (pro view): asks first, then resets the counter', async ({ p
   await expect(c.getByRole('status')).toHaveText('Pump tube counter reset – please fill and calibrate again');
   await expect(c.getByText(/^0\.0 of \d+ h$/)).toBeVisible();
   expect((await pumpOf(page, 2)).tube.hours).toBe(0);
-  // a new tube: fill it, then calibrate
-  const warn = page.locator('section.notice.warn');
-  await expect(warn).toContainText('Tube empty – fill it before the next dose');
-  await expect(warn).toContainText('New pump tube – calibrate again');
+  // a new tube: calibrate again
+  await expect(page.locator('section.notice.warn')).toContainText('New pump tube – calibrate again');
 });
 
 // Pro view: fill and empty the tube from the consumption card, both always there; emptying
-// runs backwards and asks to fill the tube before the next dose
+// runs backwards
 test('empty and fill the tube (pro view)', async ({ page }) => {
   await open(page, '#/pump/5');
   await expect(card(page, 'Consumption').locator('button.hold')).toHaveCount(0);
@@ -124,10 +118,8 @@ test('empty and fill the tube (pro view)', async ({ page }) => {
   const c = card(page, 'Consumption');
   const fill = c.getByRole('button', { name: 'Hold to fill' });
   const empty = c.getByRole('button', { name: 'Hold to empty' });
-  const notice = page.locator('section.notice.warn').getByText('Tube empty – fill it before the next dose');
   await expect(fill).toBeVisible();
   await expect(empty).toBeVisible();
-  await expect(notice).toHaveCount(0);
   const hold = async (button, activity) => {
     await button.hover();
     await page.mouse.down();
@@ -137,14 +129,11 @@ test('empty and fill the tube (pro view)', async ({ page }) => {
     await expect.poll(async () => (await pumpOf(page, 5)).activity).toBe('idle');
   };
   await hold(empty, 'draining');
-  await expect(notice).toBeVisible();
-  expect((await pumpOf(page, 5)).tube.empty).toBe(true);
   await expect(c.getByText(/^Emptying · [\d.]+ ml · done$/)).toBeVisible();
   await expect(fill).toBeVisible();
   await expect(empty).toBeVisible();
   await hold(fill, 'priming');
-  await expect(notice).toHaveCount(0);
-  expect((await pumpOf(page, 5)).tube.empty).toBe(false);
+  await expect(c.getByText(/^Filling · [\d.]+ ml · done$/)).toBeVisible();
   await expect(fill).toBeVisible();
   await expect(empty).toBeVisible();
 });

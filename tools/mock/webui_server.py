@@ -32,7 +32,7 @@ P[2]["last"] = {"result": "success", "activity": "dosing", "target_ml": 2.0, "do
 for i, p in enumerate(P):
     p.update(mode="auto" if i != 3 else "disabled", tier=1, rset="global" if i == 0 else "off", rrev=0.25, limit=[80.0, 0, 20.0, 0, 5.0][i],
              warn=0, low=0, mlrev=0.37 if i != 3 else 0.0, calat=int(time.time()) - 86400 * (100 if i == 2 else 20) if i != 3 else 0, recal=3,
-             pending=False, ptarget=0.0, target=0.0, tube=12.4, newtube=False, tempty=False, total=345.678, kind="",
+             pending=False, ptarget=0.0, target=0.0, tube=12.4, newtube=False, total=345.678, kind="",
              onempty="continue", empty_doses=0)
 GRID = 5
 WDN = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -316,7 +316,7 @@ def tick():
                         USED[i] += p["target"]; p["total"] += p["target"]
                         if CAP[i]: take_dose(p, p["target"])
                     else:
-                        p["pending"] = True; p["ptarget"] = p["target"]; p["tempty"] = False  # a calibration run fills the tube
+                        p["pending"] = True; p["ptarget"] = p["target"]
                     p["last"] = {"result": "success", "activity": act, "target_ml": p["target"], "done_ml": p["target"], "at": int(now)}
                 continue
             if p["activity"] not in HELD:
@@ -346,8 +346,6 @@ def end(i, reason):
     p = P[i]; act = p["activity"]; p["activity"] = "idle"; p["owner"] = None
     p["done"] = max(p["done"], (time.time() - p["start"]) * 74.0 / 60)  # up to now, not only up to the last tick
     p["last"] = {"result": reason, "activity": act, "target_ml": 0, "done_ml": round(p["done"], 3), "at": int(time.time())}
-    # as dosing.cpp: a drained tube has to be filled before the next dose, filling fills it
-    if p["done"] > 0: p["tempty"] = act == "draining"
     note("drain" if act == "draining" else "prime", i + 1, reason.split(" ")[0], target_ml=0.0, done_ml=round(p["done"], 3))
     log("pump", i + 1, act, "ended:", reason, "%.2f ml" % p["done"])
 
@@ -380,7 +378,7 @@ def full(i):
          "container": {"tracked": CAP[i] > 0, "capacity_ml": CAP[i], "percent": 0, **container_json(i), "on_empty": p["onempty"],
                        "warn_days": p["warn"] or ENG["warn_days"], "low_days": p["low"] or ENG["low_days"],
                        "own_warn_days": p["warn"], "own_low_days": p["low"]},
-         "tube": {"hours": p["tube"], "limit_h": ENG["tube_life_h"], "percent": round(100 * p["tube"] / ENG["tube_life_h"], 1), "empty": p["tempty"]},
+         "tube": {"hours": p["tube"], "limit_h": ENG["tube_life_h"], "percent": round(100 * p["tube"] / ENG["tube_life_h"], 1)},
          "total_ml": p["total"]}
     if p["activity"] in HELD:
         d.update(trigger="api", target_ml=0, done_ml=p["done"], rpm=200.0, prime_s=time.time() - p["start"])
@@ -525,7 +523,6 @@ def pumps_post(h, path, q):
             return h.send(200, {"status": "ok"})
         if path == "/api/v1/pumps/tube":
             p["tube"] = num("hours"); p["newtube"] = p["newtube"] or p["tube"] == 0
-            p["tempty"] = p["tempty"] or p["tube"] == 0  # a new tube: fill, then calibrate
             return h.send(200, {"status": "ok"})
     return h.no_route()
 

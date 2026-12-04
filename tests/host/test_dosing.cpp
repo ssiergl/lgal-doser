@@ -329,9 +329,8 @@ static void test_priming() {
     CHECK_STR(dosing::status(p).last_result, "success");
 }
 
-// Draining runs backwards into the container while the button is held; the
-// tube counts as empty until it is filled or a calibration run fills it. A new
-// tube has to be filled and calibrated.
+// Draining runs backwards into the container while the button is held. A new
+// tube has to be calibrated again.
 static void test_draining() {
     sim::reset();
     const int p = 4;
@@ -354,44 +353,25 @@ static void test_draining() {
     CHECK(s.last_activity == dosing::Activity::Draining && s.last_done_ul > 0);
     // one move, backwards, no retraction compensated before it and none after it
     CHECK(sim::motor[p].moves.size() == 1 && sim::motor[p].moves[0] < 0);
-    CHECK(s.state.retracted_mrev == 0);
-    CHECK(s.state.flags & dose::kTubeEmpty);
+    CHECK(s.state.retracted_mrev == 0 && s.state.flags == before.flags);
     CHECK(s.state.remaining_ul == before.remaining_ul && s.state.total_ul == before.total_ul);
     CHECK(s.state.ledger.sum_from(0) == before.ledger.sum_from(0));
     CHECK(s.state.tube_ms > before.tube_ms + 900);
     const auto* e = sim::last_event(history::Kind::Drain, p + 1);
     CHECK(e && e->code == history::code_of("success") && e->done_ul == s.last_done_ul);
-    // a dose does not clear it: the hint says to fill first
-    CHECK(dosing::dose(p, 1000, dosing::Trigger::Manual) == nullptr);
-    CHECK(sim::run_until_idle(p));
-    CHECK(dosing::status(p).state.flags & dose::kTubeEmpty);
-    // filling clears it
-    CHECK(dosing::prime_start(p) == nullptr);
-    sim::tick();
-    CHECK(dosing::prime_stop(p) == nullptr);
-    CHECK(sim::run_until_idle(p, 2));
-    CHECK(!(dosing::status(p).state.flags & dose::kTubeEmpty));
-    // the heartbeat stops: draining ends after 500 ms, the tube counts as empty all the same
+    // the heartbeat stops: draining ends after 500 ms
     CHECK(dosing::drain_start(p) == nullptr);
     CHECK(sim::run_until_idle(p, 5));
     CHECK_STR(dosing::status(p).last_result, "heartbeat_lost");
-    CHECK(dosing::status(p).state.flags & dose::kTubeEmpty);
-    // a calibration run fills it, too
-    CHECK(dosing::calibrate_start(p, 5000) == nullptr);
-    CHECK(sim::run_until_idle(p));
-    CHECK(!(dosing::status(p).state.flags & dose::kTubeEmpty));
-    dosing::calibrate_cancel(p);
-    // a new tube: fill and calibrate
+    // a new tube: calibrate again; filling does not change that
     CHECK(dosing::set_tube_hours(p, 0) == nullptr);
-    s = dosing::status(p);
-    CHECK((s.state.flags & dose::kTubeEmpty) && (s.state.flags & dose::kTubeChanged));
+    CHECK(dosing::status(p).state.flags & dose::kTubeChanged);
     CHECK(dosing::prime_start(p) == nullptr);
     sim::tick();
     CHECK(dosing::prime_stop(p) == nullptr);
     CHECK(sim::run_until_idle(p, 2));
-    s = dosing::status(p);
-    CHECK(!(s.state.flags & dose::kTubeEmpty) && (s.state.flags & dose::kTubeChanged));
-    // the calibration clears the other one (the pump stays uncalibrated for the tests below)
+    CHECK(dosing::status(p).state.flags & dose::kTubeChanged);
+    // the calibration clears it (the pump stays uncalibrated for the tests below)
     CHECK(dosing::calibrate_start(p, 5000) == nullptr);
     CHECK(sim::run_until_idle(p));
     CHECK(dosing::calibrate_apply(p, 5000) == nullptr);
@@ -401,7 +381,7 @@ static void test_draining() {
     CHECK(dosing::set_settings(p, set) == nullptr);
     // hours set by hand keep the tube as it is
     CHECK(dosing::set_tube_hours(p, 5) == nullptr);
-    CHECK(!(dosing::status(p).state.flags & dose::kTubeEmpty));
+    CHECK(!(dosing::status(p).state.flags & dose::kTubeChanged));
     CHECK_STR(dosing::drain_start(7), "invalid_param");
     CHECK(std::strcmp(dosing::activity_str(dosing::Activity::Draining), "draining") == 0);
 }

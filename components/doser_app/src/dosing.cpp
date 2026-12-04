@@ -213,10 +213,6 @@ void finish(int i, bool fault) {
     // only a dose reaches the aquarium: priming and calibration go into a glass
     // or the measuring cup and start no lock time
     if (j.act == Activity::Dosing && time_valid()) p.st.last_end = static_cast<uint32_t>(now_utc());
-    // a drained tube has to be filled before the next dose; filling or a calibration run fills it
-    if (j.done_ul && j.act == Activity::Draining) p.st.flags |= dose::kTubeEmpty;
-    else if (j.done_ul && (j.act == Activity::Priming || j.act == Activity::Calibrating))
-        p.st.flags &= static_cast<uint8_t>(~dose::kTubeEmpty);
     dosing_store::save_state(i, p.st);
     p.last_result = result;
     p.last_act = j.act;
@@ -733,7 +729,7 @@ const char* set_tube_hours(int pump, uint32_t hours) {
     if (!valid_pump(pump) || hours > 100000) return "invalid_param";
     Guard g;
     s_p[pump].st.tube_ms = uint64_t(hours) * 3600000ULL;
-    if (hours == 0) s_p[pump].st.flags |= dose::kTubeChanged | dose::kTubeEmpty;  // fill, then calibrate
+    if (hours == 0) s_p[pump].st.flags |= dose::kTubeChanged;  // a new tube: calibrate again
     dosing_store::save_state(pump, s_p[pump].st);
     log_setting(history::Kind::Tube, pump, "set", 0, 0, static_cast<int32_t>(hours));
     return nullptr;

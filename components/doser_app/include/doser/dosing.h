@@ -89,7 +89,7 @@ const char* dose(int pump, uint32_t ul, Trigger trigger, int tier = -1, int64_t*
 // Priming ("fill tube"): runs as long as beat() arrives in time
 const char* prime_start(int pump, int tier = -1);
 // Draining ("empty tube"): runs backwards, back into the container, as long
-// as beat() arrives in time; the tube counts as empty afterwards (kTubeEmpty)
+// as beat() arrives in time
 const char* drain_start(int pump, int tier = -1);
 // Heartbeat and end of priming or draining; "not_priming" when neither runs
 const char* prime_beat(int pump);
