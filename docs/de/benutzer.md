@@ -150,7 +150,8 @@ Eine Pumpenkarte in der Übersicht:
   Tage reicht als die Warnschwelle (Standard 7 Tage), und **rot** unter der Alarmschwelle
   (Standard 4 Tage). Gestrichelt = ohne Behälter-Erfassung.
 - **Heute:** bereits dosiert / für heute geplant. Türkis bei laufendem Boost.
-- **Reicht:** wie viele Tage der Vorrat beim aktuellen Zeitplan noch reicht.
+- **Reicht:** wie viele volle Tage der Vorrat beim aktuellen Zeitplan noch reicht. Weniger als
+  ein Tag zeigt „< 1 Tag“, ein leerer Behälter „0 Tage“.
 - **Nächste:** Zeitpunkt und Menge der nächsten geplanten Dosis.
 - **Symbole neben dem Status:** Anzahl der Alarme (rot) und Warnungen (gelb), ein Pfeil bei
   laufendem Boost. Die Texte dazu stehen auf der Pumpenseite.
