@@ -46,12 +46,13 @@ test('container: refill, change, 2 decimals, empty, no tracking', async ({ page,
   await expect(c.getByText('of 1,000.00 ml')).toBeVisible();
   expect((await pumpOf(page, 2)).container).toMatchObject({ tracked: true, capacity_ml: 1000, remaining_ml: 750 });
 
-  // half a ml left: shown as 0.50 ml (not rounded up to 1 ml), less than a day is "0 days"
+  // half a ml left: shown as 0.50 ml (not rounded up to 1 ml); less than a day with some left is
+  // "< 1 day" (the device sends 0.0 days), "0 days" is for an empty container only
   await c.getByRole('button', { name: 'Change' }).click();
   await c.getByRole('textbox', { name: 'Content now' }).fill('0.5');
   await c.getByRole('button', { name: 'Save' }).click();
   await expect(c.getByText('0.50 ml', { exact: true })).toBeVisible();
-  await expect(c.getByText('0 days', { exact: true })).toBeVisible();
+  await expect(c.getByText('< 1 day', { exact: true })).toBeVisible();
   await c.getByRole('button', { name: 'Change' }).click();
   await expect(c.getByRole('textbox', { name: 'Content now' })).toHaveValue('0.50');
   await c.getByRole('textbox', { name: 'Content now' }).fill('0');
@@ -68,6 +69,26 @@ test('container: refill, change, 2 decimals, empty, no tracking', async ({ page,
   await c.getByRole('button', { name: 'Save' }).click();
   await expect(c.getByText('No container tracking')).toBeVisible();
   await expect(c.getByRole('button', { name: 'Refilled' })).toHaveCount(0);
+  await restore();
+});
+
+// Less than a day left with the alarm threshold off (the answer says low_days 0, as with "Alarm
+// below" at 0 in the engineering area): the warning says it in words
+test('container: less than a day left without an alarm threshold', async ({ page, cleanup }) => {
+  const before = await pumpOf(page, 2);
+  const restore = cleanup(() => page.request.post(
+    `/api/v1/pumps/container?pump=2&capacity_ml=${before.container.capacity_ml}&remaining_ml=${before.container.remaining_ml}`));
+  await page.request.post('/api/v1/pumps/container?pump=2&remaining_ml=10');  // 30 ml a day
+  await page.route('**/api/v1/pumps', async route => {
+    const res = await route.fetch();
+    const j = await res.json();
+    j.pumps.find(p => p.pump === 2).container.low_days = 0;
+    await route.fulfill({ response: res, json: j });
+  });
+  await open(page, '#/pump/2');
+  await expect(page.locator('section.card.hero').getByText('< 1 day', { exact: true })).toBeVisible();
+  await expect(page.locator('section.card.notice.warn')).toContainText('Lasts less than 1 more day');
+  await expect(page.getByText('Container almost empty')).toHaveCount(0);
   await restore();
 });
 

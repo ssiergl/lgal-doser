@@ -12,7 +12,7 @@ add({
     'st.idle': 'Ready', 'st.dosing': 'Dosing', 'st.priming': 'Priming', 'st.calibrating': 'Calibrating', 'st.draining': 'Emptying',
     'st.disabled': 'Off', 'st.manual_only': 'Manual only', 'st.paused': 'Paused',
     'al.low': 'Container almost empty', 'al.empty': 'Container empty',
-    'al.empty.pause': 'Container empty – the pump pauses until it is refilled', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day',
+    'al.empty.pause': 'Container empty – the pump pauses until it is refilled', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day', 'al.lt1': 'Lasts less than 1 more day',
     'al.uncal': 'Not calibrated', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New pump tube – calibrate again', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the pump tube',
     'al.fault': 'Last run stopped: driver fault',
     'al.delayed': 'Dose waiting (lock time)', 'al.skipped': '{n} doses skipped today', 'al.calib': 'Enter the measured amount',
@@ -22,7 +22,7 @@ add({
     'ct.since.continue': 'Empty · {ml} ml dosed since', 'ct.since.pause': 'Empty · {ml} ml skipped since',
     'ct.doses1': '1 dose', 'ct.doses': '{n} doses',
     'ov.today': 'Today', 'ov.range': 'Lasts', 'ov.next': 'Next', 'ov.none': '–',
-    'ov.days': '{d} days', 'ov.day1': '1 day', 'ov.next.boost': 'incl. {ml} ml boost', 'ov.boost.note': 'incl. boost (+{ml} ml per dose)',
+    'ov.days': '{d} days', 'ov.day1': '1 day', 'ov.lt1': '< 1 day', 'ov.next.boost': 'incl. {ml} ml boost', 'ov.boost.note': 'incl. boost (+{ml} ml per dose)',
   },
 });
 
@@ -41,7 +41,6 @@ export function status(p) {
 // Days the container lasts with the schedule (null = unknown)
 export const daysLeft = sp => (sp && sp.remaining_days !== null && sp.remaining_days !== undefined ? sp.remaining_days : null);
 
-// The range as text: whole days, rounded down (less than a day and an empty container are "0 days")
 export const isEmpty = c => c.tracked && c.remaining_ml <= 0;
 // Empty and set to pause then: no dose runs until it is refilled
 export const pausedEmpty = c => isEmpty(c) && c.on_empty === 'pause';
@@ -49,7 +48,12 @@ export const pausedEmpty = c => isEmpty(c) && c.on_empty === 'pause';
 export const sinceEmpty = c => (isEmpty(c) && c.since_empty_ml > 0 ? c.since_empty_ml : 0);
 // The device counts the doses since empty up to 255 and stops there: from then on "255+"
 export const dosesText = n => (n === 1 ? t('ct.doses1') : t('ct.doses', { n: n >= 255 ? '255+' : n }));
-const daysText = d => Math.floor(d) === 1 ? t('ov.day1') : t('ov.days', { d: num(Math.floor(d), 0) });
+// The range as text: whole days, rounded down. Less than a day is "< 1 day" while the container
+// still has some, "0 days" only once it is empty; the warning says the same in words.
+const daysText = (d, empty) => (empty ? t('ov.days', { d: num(0, 0) }) : d < 1 ? t('ov.lt1')
+  : Math.floor(d) === 1 ? t('ov.day1') : t('ov.days', { d: num(Math.floor(d), 0) }));
+const lastsText = d => (d < 1 ? t('al.lt1')
+  : Math.floor(d) === 1 ? t('al.day1') : t('al.days', { d: num(Math.floor(d), 0) }));
 
 // Colour class of a supply in days against the container thresholds in
 // effect (device values, 0 = off; defaults for older firmware)
@@ -75,7 +79,7 @@ export function alerts(p, sp) {
   // an empty container is an alarm even without a schedule (no range then)
   if (isEmpty(c)) out.push({ cls: 'err', text: t(c.on_empty === 'pause' ? 'al.empty.pause' : 'al.empty') });
   else if (dc === 'err') out.push({ cls: 'err', text: t('al.low') });
-  else if (dc === 'warn') out.push({ cls: 'warn', text: Math.floor(d) === 1 ? t('al.day1') : t('al.days', { d: num(Math.floor(d), 0) }) });
+  else if (dc === 'warn') out.push({ cls: 'warn', text: lastsText(d) });
   if (sp && sp.delayed) out.push({ cls: 'warn', text: t('al.delayed') });
   if (p.daily.limit_ml && p.daily.used_ml >= p.daily.limit_ml) out.push({ cls: 'warn', text: t('al.limit') });
   if (sp && sp.skipped) out.push({ cls: 'warn', text: t('al.skipped', { n: sp.skipped }) });
@@ -182,7 +186,7 @@ export function PumpStats({ p, sp, nowLocal, boostNote }) {
       <div class="bar"><i style=${{ width: pct + '%', background: pumpColor(p.pump) }}></i></div>
     </div>
     <div class="kv"><span class="mut">${t('ov.range')}</span><b class="num">${d === null ? none
-      : html`<span class=${isEmpty(p.container) ? 'err' : daysCls(d, p.container)}>${daysText(d)}</span>`}</b></div>
+      : html`<span class=${isEmpty(p.container) ? 'err' : daysCls(d, p.container)}>${daysText(d, isEmpty(p.container))}</span>`}</b></div>
     <div class="kv"><span class="mut">${t('ov.next')}</span>
       <b class="num">${nx ? html`${whenLocal(nx.local, nowLocal)} <span class="mut">·</span> <span class=${nx.boost_ml ? 'acc' : null}
         title=${nx.boost_ml ? t('ov.next.boost', { ml: num(nx.boost_ml, 2) }) : null}>${num(nx.ml, 2)} ml</span>` : none}</b></div>

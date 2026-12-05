@@ -7,6 +7,13 @@ All notable changes to the LGAL Doser firmware. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The current version is in `version.txt`.
 
+## Unreleased – 0.1.2
+
+### Changed
+
+- Range: less than a day while the container still has some shows "< 1 day" again, and the
+  warning says "Lasts less than 1 more day". "0 days" now stands for an empty container only.
+
 ## 0.1.1 – 2026-12-05
 
 ### Breaking

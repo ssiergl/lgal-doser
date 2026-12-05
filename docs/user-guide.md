@@ -144,7 +144,8 @@ A pump card in the overview:
   days than the warning threshold (default 7 days), and **red** below the alarm threshold
   (default 4 days). Dashed = no container tracking.
 - **Today:** already dosed / planned for today. Turquoise during a boost.
-- **Lasts:** how many days the stock still lasts with the current schedule.
+- **Lasts:** how many whole days the stock still lasts with the current schedule. Less than a
+  day shows "< 1 day", an empty container "0 days".
 - **Next:** time and amount of the next scheduled dose.
 - **Icons next to the status:** number of alarms (red) and warnings (yellow), an arrow during a
   boost. The texts are on the pump page.
