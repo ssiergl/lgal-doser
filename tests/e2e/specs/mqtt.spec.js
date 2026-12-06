@@ -133,7 +133,7 @@ test('topics, discovery, remote control, moving to the device name', async ({ pa
   const control = c.getByRole('switch', { name: /^Allow control via MQTT/ });
   await control.check();
   await expect(topics).toHaveCount(10);
-  await expect(c.getByText(/^Home Assistant – and anyone with access to the broker – can then start doses/)).toHaveClass(/warn/);
+  await expect(c.getByText(/^Home Assistant – and anyone with access to the broker – can then start and stop doses/)).toHaveClass(/warn/);
   await control.uncheck();
 
   const discovery = c.getByRole('switch', { name: /^Home Assistant discovery/ });

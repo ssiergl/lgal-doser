@@ -17,11 +17,12 @@
 //   <b>/pump/<n>/dose/set     "PRESS" = stored amount, or an amount in ml ("2.5")
 //   <b>/pump/<n>/amount/set   amount in ml for "PRESS"
 //   <b>/pump/<n>/schedule/set ON | OFF (mode auto / manual only)
-//   <b>/stop/set              any payload: stop all pumps
+//   <b>/pump/<n>/stop/set     any payload: stop the pump (as its stop button)
 //   <b>/update/set            "install": newer release of the update source
 // Discovery: one retained device message <prefix>/device/<id>/config with
 // all entities. Entities that do not apply (control off) are sent with the
-// platform only, which removes them in Home Assistant.
+// platform only, which removes them in Home Assistant. The "stop all" button
+// of firmware up to 0.1.2 is always sent so, to remove it.
 
 #include <cstdint>
 #include <string>

@@ -944,7 +944,7 @@ the broker. Client ID and Home Assistant IDs depend on the MAC and never change:
 | `<base>/pump/<n>/dose/set` | `PRESS` = configured amount, or amount in ml (`2.5`) – only with control |
 | `<base>/pump/<n>/amount/set` | amount for `PRESS` in ml (in RAM, start 1 ml) – only with control |
 | `<base>/pump/<n>/schedule/set` | `ON` / `OFF` – mode automatic / manual only (a pump switched off stays off) – only with control |
-| `<base>/stop/set` | anything – stop all pumps – only with control |
+| `<base>/pump/<n>/stop/set` | anything – stop the pump, as its stop button (also discards a dose waiting for a lock time) – only with control |
 | `<base>/update` | `{"installed_version","latest_version","release_url"?,"in_progress","update_percentage"}` for the update entity; `latest_version` = installed as long as no newer one is known |
 | `<base>/update/set` | `install` – install a newer version of the [update source](#ota-update) (never a free URL) – only with control |
 | `<base>/ota/state` | progress as `GET /api/v1/ota/status` (at start, every 5 s, at the end) |
@@ -960,8 +960,8 @@ each time; the device ignores it and logs a warning (delete it at the broker, e.
 the container was empty, range in days, next dose and tube operating hours (diagnostic); plus alarm and warning of the device, on board v1.1 the
 supply voltage (diagnostic) and – with an update source – the update
 entity "Firmware" (installed and newer version, link to the release, progress). Names follow the
-device language and the pump names. With **control**, a schedule switch, dose amount and "Dose"
-per pump, "Stop all" and "Install" on the update entity are added (the latter also locked while a
+device language and the pump names. With **control**, a schedule switch, dose amount, "Dose" and
+"Stop" per pump and "Install" on the update entity are added (the latter also locked while a
 pump runs); without control the device removes these entities again and ignores commands. When
 Home Assistant restarts (`homeassistant/status` = `online`), the device sends discovery and
 states again. Doses over MQTT run like manual doses (daily limit, lock times, container)

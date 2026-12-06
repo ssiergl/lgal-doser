@@ -36,10 +36,10 @@ struct Names {
 constexpr Names kDe = {"Pumpe %d",       "Status",       "Dosiert gesamt", "Geplant heute", "Vorrat",
                        "Reicht noch",    "Nächste Dosierung", "Pumpenschlauch-Betriebsstunden",
                        "Zeitplan",       "Dosiermenge",  "Dosieren",       "Alarm",         "Warnung",
-                       "Alle stoppen",   "Firmware",     "Versorgungsspannung", "Seit leer"};
+                       "Stoppen",        "Firmware",     "Versorgungsspannung", "Seit leer"};
 constexpr Names kEn = {"Pump %d",   "State",      "Total dosed", "Planned today",   "Container", "Days left",
                        "Next dose", "Pump tube hours", "Schedule", "Dose amount", "Dose",
-                       "Alarm",     "Warning",    "Stop all", "Firmware", "Supply voltage", "Since empty"};
+                       "Alarm",     "Warning",    "Stop",     "Firmware", "Supply voltage", "Since empty"};
 
 double ml(int64_t ul) { return static_cast<double>(ul) / 1000.0; }
 
@@ -149,6 +149,10 @@ void write_pump(Writer& w, const DeviceInfo& d, const Names& n, int p) {
         w.name(label, n.dose);
         j.kv("command_topic", t + "dose/set").kv("payload_press", "PRESS").kv("icon", "mdi:water-plus").end();
     }
+    if (w.open(key + "stop", "button", on && d.control)) {
+        w.name(label, n.stop);
+        j.kv("command_topic", t + "stop/set").kv("payload_press", "PRESS").kv("icon", "mdi:stop-circle").end();
+    }
 }
 
 int match_prefix(const char* s, int len, const char* p) {
@@ -198,10 +202,8 @@ void write_discovery(lgal::Json& j, const DeviceInfo& d) {
         j.kv("unit_of_measurement", "V").kv("device_class", "voltage").kv("state_class", "measurement");
         j.kv("entity_category", "diagnostic").kv("suggested_display_precision", 1).end();
     }
-    if (w.open("stop", "button", d.control)) {
-        w.name("", n.stop);
-        j.kv("command_topic", d.base + "/stop/set").kv("payload_press", "PRESS").kv("icon", "mdi:stop-circle").end();
-    }
+    // "stop all" of firmware up to 0.1.2: removed, one pump stops at a time as in the web UI
+    w.open("stop", "button", false);
     if (w.open("firmware", "update", d.update_source)) {
         w.name("", n.firmware);
         j.kv("device_class", "firmware").kv("entity_category", "config").kv("state_topic", d.base + "/update");
@@ -307,11 +309,6 @@ bool parse_command(const std::string& base, const char* topic, int topic_len, co
     const char* t = topic + bl + 1;
     int tl = topic_len - bl - 1;
     Command c;
-    if (equals(t, tl, "stop/set")) {
-        c.cmd = Cmd::Stop;
-        *out = c;
-        return true;
-    }
     if (equals(t, tl, "update/set")) {
         if (!equals(data, data_len, "install")) return false;
         c.cmd = Cmd::Install;
@@ -334,6 +331,8 @@ bool parse_command(const std::string& base, const char* topic, int topic_len, co
         c.cmd = Cmd::Schedule;
         if (equals(data, data_len, "ON")) c.on = true;
         else if (!equals(data, data_len, "OFF")) return false;
+    } else if (equals(t, tl, "stop/set")) {
+        c.cmd = Cmd::Stop;
     } else {
         return false;
     }

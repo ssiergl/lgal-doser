@@ -69,7 +69,7 @@ static void test_discovery() {
     CHECK(str(root["availability_topic"]) == "lgal-doser-eeff/status");
     const auto c = root["components"];
     CHECK(c.type() == lgal::JsonType::Object);
-    CHECK(c.size() == 5 * 11 + 4);
+    CHECK(c.size() == 5 * 12 + 4);
     // every full component has a unique id equal to its key
     int full = 0;
     for (int i = 0; i < c.size(); ++i) {
@@ -87,7 +87,7 @@ static void test_discovery() {
             CHECK(v.size() == 1 && str(v["platform"]) != "<none>");  // removal stub
         }
     }
-    // control off: schedule/amount/dose per pump and stop are stubs;
+    // control off: schedule/amount/dose/stop per pump are stubs, the old stop all always;
     // no update source: the firmware entity is a stub
     CHECK(full == 5 * 8 + 2);
     const auto total = c["lgal_doser_eeff_p1_total"];
@@ -144,14 +144,17 @@ static void test_discovery() {
     CHECK(str(c2["lgal_doser_eeff_p5_dose"]["payload_press"]) == "PRESS");
     CHECK(str(c2["lgal_doser_eeff_p4_schedule"]["command_topic"]) == "lgal-doser-eeff/pump/4/schedule/set");
     CHECK(str(c2["lgal_doser_eeff_p4_amount"]["command_topic"]) == "lgal-doser-eeff/pump/4/amount/set");
-    CHECK(str(c2["lgal_doser_eeff_stop"]["command_topic"]) == "lgal-doser-eeff/stop/set");
+    CHECK(str(c2["lgal_doser_eeff_p2_stop"]["command_topic"]) == "lgal-doser-eeff/pump/2/stop/set");
+    CHECK(str(c2["lgal_doser_eeff_p2_stop"]["payload_press"]) == "PRESS");
     CHECK(str(c2["lgal_doser_eeff_p1_next"]["name"]) == "Pumpe 1 Nächste Dosierung");
-    CHECK(str(c2["lgal_doser_eeff_stop"]["name"]) == "Alle stoppen");
+    CHECK(str(c2["lgal_doser_eeff_p1_stop"]["name"]) == "Pumpe 1 Stoppen");
+    // the stop all button of firmware up to 0.1.2 is removed in Home Assistant
+    CHECK(c2["lgal_doser_eeff_stop"].size() == 1 && str(c2["lgal_doser_eeff_stop"]["platform"]) == "button");
     CHECK(str(c2["lgal_doser_eeff_firmware"]["command_topic"]) == "lgal-doser-eeff/update/set");
     CHECK(str(c2["lgal_doser_eeff_firmware"]["payload_install"]) == "install");
     int stubs = 0;
     for (int i = 0; i < c2.size(); ++i) stubs += c2.value_at(i).size() == 1;
-    CHECK(stubs == 0);
+    CHECK(stubs == 1);  // the old stop all
 
     // pump 3 not fitted: all its entities become removal stubs
     d.unfitted[2] = true;
@@ -163,13 +166,13 @@ static void test_discovery() {
     }
     CHECK(nf.parse());
     const auto c3 = nf.r.root()["components"];
-    CHECK(c3.size() == 5 * 11 + 4);
+    CHECK(c3.size() == 5 * 12 + 4);
     CHECK(c3["lgal_doser_eeff_p3_total"].size() == 1 && str(c3["lgal_doser_eeff_p3_total"]["platform"]) == "sensor");
     CHECK(c3["lgal_doser_eeff_p3_tube"].size() == 1 && c3["lgal_doser_eeff_p3_dose"].size() == 1);
     CHECK(c3["lgal_doser_eeff_p4_total"].size() > 1);
     stubs = 0;
     for (int i = 0; i < c3.size(); ++i) stubs += c3.value_at(i).size() == 1;
-    CHECK(stubs == 11);  // pump 3: all 11
+    CHECK(stubs == 12 + 1);  // pump 3: all 12, and the old stop all
 
     // board v1.1: 24 V supply as diagnostic sensor (without it no entity at all, see above)
     d.supply = true;
@@ -181,7 +184,7 @@ static void test_discovery() {
     }
     CHECK(sp.parse());
     const auto c4 = sp.r.root()["components"];
-    CHECK(c4.size() == 5 * 11 + 5);
+    CHECK(c4.size() == 5 * 12 + 5);
     const auto sup = c4["lgal_doser_eeff_supply"];
     CHECK(str(sup["platform"]) == "sensor" && str(sup["unique_id"]) == "lgal_doser_eeff_supply");
     CHECK(str(sup["state_topic"]) == "lgal-doser-eeff/state");
@@ -295,13 +298,15 @@ static void test_commands() {
     CHECK(cmd("aq/doser/pump/2/amount/set", "3", &c) && c.cmd == Cmd::Amount && c.pump == 1 && c.ul == 3000);
     CHECK(cmd("aq/doser/pump/3/schedule/set", "ON", &c) && c.cmd == Cmd::Schedule && c.pump == 2 && c.on);
     CHECK(cmd("aq/doser/pump/3/schedule/set", "OFF", &c) && c.cmd == Cmd::Schedule && !c.on);
-    CHECK(cmd("aq/doser/stop/set", "", &c) && c.cmd == Cmd::Stop);
-    CHECK(cmd("aq/doser/stop/set", "PRESS", &c) && c.cmd == Cmd::Stop);
+    CHECK(cmd("aq/doser/pump/2/stop/set", "", &c) && c.cmd == Cmd::Stop && c.pump == 1);
+    CHECK(cmd("aq/doser/pump/5/stop/set", "PRESS", &c) && c.cmd == Cmd::Stop && c.pump == 4);
     CHECK(cmd("aq/doser/update/set", "install", &c) && c.cmd == Cmd::Install);
     CHECK(!cmd("aq/doser/update/set", "https://example.com/x.bin", &c));
     CHECK(!cmd("aq/doser/update/set", "", &c));
     const char* bad_topics[] = {"aq/doser",
                                 "aq/doser/",
+                                "aq/doser/stop/set",  // stop all of firmware up to 0.1.2
+                                "aq/doser/pump/0/stop/set",
                                 "aq/doserx/stop/set",
                                 "aq/dose/stop/set",
                                 "other/stop/set",
@@ -325,7 +330,7 @@ static void test_commands() {
     // kept by the broker (sent again after every connect): no command, whatever it says
     const char* commands[][2] = {{"aq/doser/pump/1/dose/set", "PRESS"}, {"aq/doser/pump/1/dose/set", "2.5"},
                                  {"aq/doser/pump/2/amount/set", "3"},   {"aq/doser/pump/3/schedule/set", "ON"},
-                                 {"aq/doser/stop/set", "PRESS"},        {"aq/doser/update/set", "install"}};
+                                 {"aq/doser/pump/4/stop/set", "PRESS"}, {"aq/doser/update/set", "install"}};
     for (const auto& m : commands) {
         c = Command{};
         CHECK(cmd(m[0], m[1], &c) && c.cmd != Cmd::None);

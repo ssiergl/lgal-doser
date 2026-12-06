@@ -34,7 +34,7 @@ add({
     'mq.discovery': 'Home Assistant discovery', 'mq.discovery.h': 'Creates the device with all pumps in Home Assistant (MQTT integration required).',
     'mq.prefix': 'Discovery prefix',
     'mq.control': 'Allow control via MQTT',
-    'mq.control.h': 'Home Assistant – and anyone with access to the broker – can then start doses, pause schedules and stop all pumps. Daily limits and lock rules still apply.',
+    'mq.control.h': 'Home Assistant – and anyone with access to the broker – can then start and stop doses and pause schedules. Daily limits and lock rules still apply.',
     'mq.topics': 'Topics', 'mq.saved': 'Saved. The connection is being re-established.',
     'mq.field': 'Please check: {f}',
     'err.ca_missing': 'Upload a CA certificate first', 'err.invalid_certificate': 'Not a valid PEM certificate',
@@ -194,7 +194,7 @@ export function MqttCard({ pro }) {
       <ul class="small mono">
         <li>${base}/status</li><li>${base}/state</li><li>${base}/pump/1…5/state</li><li>${base}/event</li><li>${base}/update</li>
         ${d.control && html`<li>${base}/pump/1…5/dose/set</li><li>${base}/pump/1…5/amount/set</li>
-          <li>${base}/pump/1…5/schedule/set</li><li>${base}/stop/set</li><li>${base}/update/set</li>`}
+          <li>${base}/pump/1…5/schedule/set</li><li>${base}/pump/1…5/stop/set</li><li>${base}/update/set</li>`}
       </ul></details>
     <${SaveBar} busy=${busy} dirty=${dirty} onDiscard=${() => { setDraft(draftOf(doc.settings)); setBad(''); msg.clear(); }}/>
     ${msg.node}

@@ -82,7 +82,6 @@ void on_connect(lgal::mqtt::Session& s) {
     if (c.discovery) s.subscribe(s_ha_status);
     if (c.control) {
         s.subscribe(s_base + "/pump/+/+/set");
-        s.subscribe(s_base + "/stop/set");
         s.subscribe(s_base + "/update/set");
     }
     wake(true, false);
@@ -118,8 +117,10 @@ void execute(const ha::Command& c) {
             break;
         }
         case ha::Cmd::Stop:
-            ESP_LOGW(TAG, "Stop all pumps (MQTT)");
-            dosing::stop_all();
+            // as the stop button: also discards a dose waiting for a lock time
+            ESP_LOGI(TAG, "Pump %d: stop (MQTT)", c.pump + 1);
+            scheduler::cancel_queued(c.pump);
+            dosing::stop(c.pump);
             break;
         case ha::Cmd::Install: {
             // only the newer release of the fixed update source; the task reports on "<base>/ota/state"

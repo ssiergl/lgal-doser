@@ -19,6 +19,10 @@ All notable changes to the LGAL Doser firmware. The format follows
 - API: a stop takes one pump, as the web UI stops one pump at a time. `POST /api/v1/pumps/stop`
   and `POST /api/v1/hw/pump/stop` refuse `pump=0` ("all") and a missing pump with 400
   `invalid_param`; stop the pumps one by one instead.
+- MQTT: the Home Assistant button "Stop all" (`<base>/stop/set`) is replaced by a "Stop" button
+  per pump (`<base>/pump/<n>/stop/set`, only with control), which also discards a dose waiting
+  for a lock time, as the stop button in the web UI. The old button is removed in Home Assistant;
+  automations that pressed it have to press the buttons of the pumps.
 
 ### Changed
 
