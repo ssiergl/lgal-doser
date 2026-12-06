@@ -211,7 +211,7 @@ def test_websocket_frames(mock):
         replies = []
         for msg in ({"type": "ping", "id": 1},
                     {"type": "prime", "id": 2, "pump": 9, "action": "start"},
-                    {"type": "prime", "id": 3, "pump": 1, "action": "start", "tier": 7},
+                    {"type": "prime", "id": 3, "pump": 1, "action": "start", "tier": 1},
                     {"type": "prime", "id": 4, "pump": 1, "action": "stop"},
                     {"type": "prime", "id": 5, "pump": 1, "action": "spin"},
                     {"type": "drain", "id": 7, "pump": 1, "action": "stop"},
@@ -275,6 +275,13 @@ def test_rest_draining(mock):
     assert call("prime", "start") == 200
     time.sleep(0.2)
     assert call("prime", "stop") == 200
+
+
+def test_speed_only_for_a_dose(mock):
+    # as in the web UI: filling, emptying and calibrating run at the pump's speed and refuse a tier
+    for path in ("prime", "drain", "calibrate"):
+        assert mock.call("POST", f"/api/v1/pumps/{path}?pump=5&action=start&tier=1", {})[0] == 400
+    assert json.loads(mock.call("GET", "/api/v1/pumps")[2])["pumps"][4]["activity"] == "idle"
 
 
 def test_boost_preview(mock):

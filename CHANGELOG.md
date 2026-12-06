@@ -9,6 +9,14 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ## Unreleased – 0.1.2
 
+### Breaking
+
+- API: filling, emptying and calibrating always run at the speed set for the pump, as in the web UI.
+  `POST /api/v1/pumps/prime`, `/drain` and `/calibrate` and the WebSocket messages `prime` and
+  `drain` refuse a `tier` with 400 `invalid_param` (it used to set their speed; a calibration at
+  another speed than the pump doses at gave a wrong amount per revolution). Only a manual dose
+  (`POST /api/v1/pumps/dose`) still takes `tier`.
+
 ### Changed
 
 - Range: less than a day while the container still has some shows "< 1 day" again, and the

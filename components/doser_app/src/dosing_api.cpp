@@ -81,6 +81,13 @@ int tier_arg(httpd_req_t* req) {
     return static_cast<int>(t);
 }
 
+// Whether the request names a speed tier. Only a manual dose takes one, as in the web UI;
+// filling, emptying and calibrating run at the pump's speed and refuse it.
+bool has_tier(httpd_req_t* req) {
+    char v[257];
+    return http::query_str(req, "tier", v, sizeof(v));
+}
+
 double ml(int64_t ul) { return ul / 1000.0; }
 
 // UTC, 0 without a valid time
@@ -260,8 +267,9 @@ esp_err_t post_hold(httpd_req_t* req, bool drain) {
     char action[8] = "";
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
     http::query_str(req, "action", action, sizeof(action));
+    if (has_tier(req)) return fail(req, "invalid_param", "no tier: runs at the pump's speed");
     const char* e = nullptr;
-    if (!std::strcmp(action, "start")) e = drain ? dosing::drain_start(p, tier_arg(req)) : dosing::prime_start(p, tier_arg(req));
+    if (!std::strcmp(action, "start")) e = drain ? dosing::drain_start(p) : dosing::prime_start(p);
     else if (!std::strcmp(action, "beat")) e = hold_beat(p, drain);
     // Ends priming (or draining on its route) only: when the device has ended it already
     // (heartbeat, maximum duration), a scheduled dose or the other one may have started in its
@@ -281,12 +289,13 @@ esp_err_t post_calibrate(httpd_req_t* req) {
     char action[8] = "";
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
     http::query_str(req, "action", action, sizeof(action));
+    if (has_tier(req)) return fail(req, "invalid_param", "no tier: runs at the pump's speed");
     const char* e = nullptr;
     int64_t ul = 0;
     if (!std::strcmp(action, "start")) {
         if (http::query_decimal(req, "ml", 1000, &ul) && (ul < 1000 || ul > 200000))
             return fail(req, "invalid_param", "ml=1..200");
-        e = dosing::calibrate_start(p, static_cast<uint32_t>(ul), tier_arg(req));
+        e = dosing::calibrate_start(p, static_cast<uint32_t>(ul));
     } else if (!std::strcmp(action, "apply")) {
         if (!http::query_decimal(req, "measured_ml", 1000, &ul) || ul <= 0 || ul > 1000000)
             return fail(req, "invalid_param", "measured_ml required");
@@ -508,20 +517,21 @@ struct Holder {
 };
 Holder s_holder[kMaxPumps] = {};
 
-// {"type":"prime"|"drain","pump":1..5,"action":"start|beat|stop","tier"?:0..2}
-// Hold-to-run: start once, beat every ~150 ms while the button is held. A
-// missing beat (prime_heartbeat_ms) or a closed connection stops the pump.
+// {"type":"prime"|"drain","pump":1..5,"action":"start|beat|stop"}
+// Hold-to-run at the pump's speed (no "tier", as in the web UI): start once,
+// beat every ~150 ms while the button is held. A missing beat
+// (prime_heartbeat_ms) or a closed connection stops the pump.
 const char* ws_hold(int client, const JsonValue& msg, Json& reply, bool drain) {
-    int64_t pump = 0, tier = -1;
+    int64_t pump = 0;
     char action[8] = "";
     if (!msg["pump"].get(&pump) || pump < 1 || pump > kMaxPumps) return "invalid_param";
     msg["action"].get(action, sizeof(action));
-    if (msg["tier"].valid() && (!msg["tier"].get(&tier) || tier < 0 || tier >= dose::kTiers)) return "invalid_param";
+    if (msg["tier"].valid()) return "invalid_param";
     const int p = static_cast<int>(pump - 1);
     reply.kv("pump", pump).kv("action", action);
     const char* e = nullptr;
     if (!std::strcmp(action, "start")) {
-        e = drain ? dosing::drain_start(p, static_cast<int>(tier)) : dosing::prime_start(p, static_cast<int>(tier));
+        e = drain ? dosing::drain_start(p) : dosing::prime_start(p);
         if (!e) s_holder[p] = Holder{client + 1, drain};
     } else if (!std::strcmp(action, "beat")) {
         e = hold_beat(p, drain);

@@ -423,6 +423,9 @@ def pumps_post(h, path, q):
         note("boost", n, "started", total_ml=ml, **({"days": days} if days else {"doses": doses}))
         return h.send(200, {"status": "ok"})
     num = lambda k: float(q[k])
+    # filling, emptying and calibrating run at the pump's speed: a tier is refused, as on the device
+    if path in ("/api/v1/pumps/prime", "/api/v1/pumps/drain", "/api/v1/pumps/calibrate") and "tier" in q:
+        return err(h, "invalid_param", "no tier: runs at the pump's speed")
     # 24 V supply (MOCK_BOARD_REV=1.1, MOCK_SUPPLY): every start is blocked like on the device
     sup = sys_mock.supply_state()
     starts = path == "/api/v1/pumps/dose" or (path in ("/api/v1/pumps/prime", "/api/v1/pumps/drain", "/api/v1/pumps/calibrate") and q.get("action") == "start")
@@ -545,10 +548,10 @@ def recv_exact(s, n):
 
 def prime(cid, m, reply=None, act="priming"):
     # as dosing_api.cpp ws_hold (priming or draining): the reply names pump and action once the pump is valid;
-    # beat and stop act on their own activity only
-    pump, action, tier = m.get("pump"), m.get("action"), m.get("tier", 0)
+    # beat and stop act on their own activity only; no "tier", it runs at the pump's speed
+    pump, action = m.get("pump"), m.get("action")
     if not isinstance(pump, int) or not 1 <= pump <= 5: return "invalid_param"
-    if not isinstance(tier, int) or not 0 <= tier <= 2: return "invalid_param"
+    if "tier" in m: return "invalid_param"
     if reply is not None: reply.update(pump=pump, action=action if isinstance(action, str) else "")
     i = pump - 1; p = P[i]; now = time.time()
     with LOCK:

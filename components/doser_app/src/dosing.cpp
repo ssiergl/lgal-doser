@@ -125,6 +125,9 @@ uint32_t used_in_window(const dose::Ledger& l) {
 // Booked within the limit window, a running dose in full: for the daily limit
 uint32_t used_today(const Pump& p) { return used_in_window(p.st.ledger); }
 
+// Speed tier argument for "the pump's own speed setting"
+constexpr int kPumpTier = -1;
+
 int tier_or_default(const Pump& p, int tier) {
     return (tier >= 0 && tier < dose::kTiers) ? tier : p.set.speed_tier;
 }
@@ -472,8 +475,8 @@ const char* dose(int pump, uint32_t ul, Trigger trigger, int tier, int64_t* retr
 }
 
 namespace {
-// Priming or draining: runs as long as the heartbeat arrives
-const char* hold_start(int pump, int tier, Activity act) {
+// Priming or draining: runs at the pump's speed as long as the heartbeat arrives
+const char* hold_start(int pump, Activity act) {
     if (!valid_pump(pump)) return "invalid_param";
     Guard g;
     Pump& p = s_p[pump];
@@ -483,11 +486,11 @@ const char* hold_start(int pump, int tier, Activity act) {
     }
     if (const char* e = precheck(pump)) return e;
     const auto cfg = motion::config(pump);
-    const uint32_t sps = cfg.rpm_to_sps(s_eng.tier_rpm[tier_or_default(p, tier)]);
+    const uint32_t sps = cfg.rpm_to_sps(s_eng.tier_rpm[tier_or_default(p, kPumpTier)]);
     // Enough steps for the maximum duration; stopped via heartbeat/timeout
     const uint64_t steps = uint64_t(sps) * (s_eng.prime_max_s + 5);
     // The tube gets filled or drained anyway: no retraction compensation needed
-    const char* err = begin(pump, act, steps > 0x7FFFFFFF ? 0x7FFFFFFF : uint32_t(steps), tier, 0);
+    const char* err = begin(pump, act, steps > 0x7FFFFFFF ? 0x7FFFFFFF : uint32_t(steps), kPumpTier, 0);
     if (err) return err;
     p.st.retracted_mrev = 0;
     const int64_t now = esp_timer_get_time();
@@ -520,15 +523,15 @@ const char* hold_stop(int pump, Activity act) {
 }
 }  // namespace
 
-const char* prime_start(int pump, int tier) { return hold_start(pump, tier, Activity::Priming); }
+const char* prime_start(int pump) { return hold_start(pump, Activity::Priming); }
 const char* prime_beat(int pump) { return hold_beat(pump, Activity::Priming); }
 const char* prime_stop(int pump) { return hold_stop(pump, Activity::Priming); }
 
-const char* drain_start(int pump, int tier) { return hold_start(pump, tier, Activity::Draining); }
+const char* drain_start(int pump) { return hold_start(pump, Activity::Draining); }
 const char* drain_beat(int pump) { return hold_beat(pump, Activity::Draining); }
 const char* drain_stop(int pump) { return hold_stop(pump, Activity::Draining); }
 
-const char* calibrate_start(int pump, uint32_t target_ul, int tier) {
+const char* calibrate_start(int pump, uint32_t target_ul) {
     if (!valid_pump(pump)) return "invalid_param";
     Guard g;
     Pump& p = s_p[pump];
@@ -538,7 +541,7 @@ const char* calibrate_start(int pump, uint32_t target_ul, int tier) {
     const uint32_t spr = motion::config(pump).steps_per_rev();
     const uint32_t steps = dose::ul_to_steps(target_ul, dose::ul_per_rev(p.set), spr);
     p.calib_pending = false;
-    const char* err = begin(pump, Activity::Calibrating, steps, tier, p.st.retracted_mrev);
+    const char* err = begin(pump, Activity::Calibrating, steps, kPumpTier, p.st.retracted_mrev);
     if (err) return err;
     p.st.retracted_mrev = 0;
     p.job.target_ul = target_ul;
