@@ -541,7 +541,7 @@
   "mq.discovery.h": "Crée l’appareil avec toutes les pompes dans Home Assistant (intégration MQTT requise).",
   "mq.prefix": "Préfixe de découverte",
   "mq.control": "Autoriser le pilotage via MQTT",
-  "mq.control.h": "Home Assistant – et toute personne ayant accès au broker – peut alors lancer des doses, mettre en pause les programmes et arrêter toutes les pompes. Les limites journalières et règles de blocage restent valables.",
+  "mq.control.h": "Home Assistant – et toute personne ayant accès au broker – peut alors lancer et arrêter des doses et mettre en pause les programmes. Les limites journalières et règles de blocage restent valables.",
   "mq.topics": "Topics",
   "mq.saved": "Enregistré. La connexion est rétablie.",
   "mq.field": "Veuillez vérifier : {f}",

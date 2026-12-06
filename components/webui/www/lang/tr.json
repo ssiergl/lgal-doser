@@ -541,7 +541,7 @@
   "mq.discovery.h": "Home Assistant'ta tüm pompaları içeren bir cihaz oluşturur (MQTT entegrasyonu gerekir).",
   "mq.prefix": "Keşif öneki",
   "mq.control": "MQTT ile kontrole izin ver",
-  "mq.control.h": "Home Assistant – ve broker'a erişimi olan herkes – bu durumda doz başlatabilir, programları duraklatabilir ve tüm pompaları durdurabilir. Günlük sınırlar ve bekleme kuralları geçerli kalır.",
+  "mq.control.h": "Home Assistant – ve broker'a erişimi olan herkes – bu durumda doz başlatıp durdurabilir ve programları duraklatabilir. Günlük sınırlar ve bekleme kuralları geçerli kalır.",
   "mq.topics": "Konular",
   "mq.saved": "Kaydedildi. Bağlantı yeniden kuruluyor.",
   "mq.field": "Lütfen kontrol edin: {f}",

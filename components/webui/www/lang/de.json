@@ -536,7 +536,7 @@
   "mq.discovery.h": "Legt das Gerät mit allen Pumpen in Home Assistant an (MQTT-Integration nötig).",
   "mq.prefix": "Discovery-Präfix",
   "mq.control": "Steuerung über MQTT erlauben",
-  "mq.control.h": "Home Assistant – und jeder mit Zugriff auf den Broker – kann dann Dosierungen starten, Zeitpläne pausieren und alle Pumpen stoppen. Tageslimits und Sperrregeln gelten weiter.",
+  "mq.control.h": "Home Assistant – und jeder mit Zugriff auf den Broker – kann dann Dosierungen starten und stoppen und Zeitpläne pausieren. Tageslimits und Sperrregeln gelten weiter.",
   "mq.topics": "Topics",
   "mq.saved": "Gespeichert. Die Verbindung wird neu aufgebaut.",
   "mq.field": "Bitte prüfen: {f}",

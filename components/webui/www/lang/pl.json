@@ -541,7 +541,7 @@
   "mq.discovery.h": "Tworzy urządzenie ze wszystkimi pompami w Home Assistant (wymagana integracja MQTT).",
   "mq.prefix": "Prefiks wykrywania",
   "mq.control": "Zezwól na sterowanie przez MQTT",
-  "mq.control.h": "Home Assistant – i każdy z dostępem do brokera – może wtedy uruchamiać dawki, wstrzymywać harmonogramy i zatrzymywać wszystkie pompy. Limity dzienne i reguły blokady nadal obowiązują.",
+  "mq.control.h": "Home Assistant – i każdy z dostępem do brokera – może wtedy uruchamiać i zatrzymywać dawki oraz wstrzymywać harmonogramy. Limity dzienne i reguły blokady nadal obowiązują.",
   "mq.topics": "Tematy",
   "mq.saved": "Zapisano. Połączenie zostanie nawiązane ponownie.",
   "mq.field": "Sprawdź: {f}",

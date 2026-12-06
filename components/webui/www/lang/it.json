@@ -541,7 +541,7 @@
   "mq.discovery.h": "Crea il dispositivo con tutte le pompe in Home Assistant (richiede l’integrazione MQTT).",
   "mq.prefix": "Prefisso di rilevamento",
   "mq.control": "Consenti il controllo via MQTT",
-  "mq.control.h": "Home Assistant – e chiunque abbia accesso al broker – può allora avviare dosi, mettere in pausa i programmi e fermare tutte le pompe. Limiti giornalieri e regole di blocco restano validi.",
+  "mq.control.h": "Home Assistant – e chiunque abbia accesso al broker – può allora avviare e fermare dosi e mettere in pausa i programmi. Limiti giornalieri e regole di blocco restano validi.",
   "mq.topics": "Topic",
   "mq.saved": "Salvato. La connessione viene ristabilita.",
   "mq.field": "Controlla: {f}",

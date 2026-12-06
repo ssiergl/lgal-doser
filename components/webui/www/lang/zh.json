@@ -541,7 +541,7 @@
   "mq.discovery.h": "在 Home Assistant 中创建一个包含所有泵的设备（需要 MQTT 集成）。",
   "mq.prefix": "发现前缀",
   "mq.control": "允许通过 MQTT 控制",
-  "mq.control.h": "此时 Home Assistant – 以及任何能访问代理的人 – 都可以开始剂量、暂停计划并停止所有泵。每日上限和间隔规则仍然有效。",
+  "mq.control.h": "此时 Home Assistant – 以及任何能访问代理的人 – 都可以开始和停止剂量并暂停计划。每日上限和间隔规则仍然有效。",
   "mq.topics": "主题",
   "mq.saved": "已保存。连接将重新建立。",
   "mq.field": "请检查：{f}",

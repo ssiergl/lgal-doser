@@ -541,7 +541,7 @@
   "mq.discovery.h": "Crea el dispositivo con todas las bombas en Home Assistant (requiere la integración MQTT).",
   "mq.prefix": "Prefijo de descubrimiento",
   "mq.control": "Permitir el control por MQTT",
-  "mq.control.h": "Home Assistant – y cualquiera con acceso al broker – podrá iniciar dosis, pausar programas y detener todas las bombas. Los límites diarios y las reglas de bloqueo siguen vigentes.",
+  "mq.control.h": "Home Assistant – y cualquiera con acceso al broker – podrá iniciar y detener dosis y pausar programas. Los límites diarios y las reglas de bloqueo siguen vigentes.",
   "mq.topics": "Topics",
   "mq.saved": "Guardado. La conexión se restablece.",
   "mq.field": "Revise, por favor: {f}",

@@ -739,7 +739,7 @@ der Weboberfläche.
 | GET / PUT | `/api/v1/ota/settings` | `{"source","channel","auto_check","allow_http"}`; `auto_check` ab Werk `true`, `allow_http` ab Werk `false`. `channel` `"stable"` (ab Werk) oder `"beta"`, `null`, solange es keine Wahl gibt; dann 409 `no_channel`. `source` und `allow_http` ändern nur mit Engineering (`source` oder `channel` geändert → sofortige Prüfung) |
 | GET | `/api/v1/pumps` | Status, Kalibrierung, Rückzug, Limit, Behälter, Schlauch aller Pumpen; `fitted` = bestückt |
 | POST | `/api/v1/pumps/dose?pump=1&ml=1.5` | Dosieren (optional `tier=0..2`, ein anderer Wert: 400 `invalid_param`). Während einer Sperrzeit: 409 `collision_lock` mit `retry_at`/`retry_local`, `pump` (die sperrende Pumpe) und `ask`, oder 202 `queued` (Sperrzeit-Regel „vormerken“). Bei der Regel „nachfragen“ wiederholt der Aufrufer ihn mit `lock=queue` (warten) oder `lock=override` (trotzdem dosieren); bei jeder anderen Regel wird `lock=` abgelehnt (400) |
-| POST | `/api/v1/pumps/stop?pump=0..5` | sanfter Stopp, Rückzug läuft noch (0 = alle); verwirft eine vorgemerkte Dosis |
+| POST | `/api/v1/pumps/stop?pump=1..5` | sanfter Stopp, Rückzug läuft noch; verwirft eine vorgemerkte Dosis. Eine Pumpe nach der anderen, wie in der Weboberfläche (`pump=0` wird abgelehnt) |
 | POST | `/api/v1/pumps/prime?pump=1&action=start\|beat\|stop` | Entlüften mit der Geschwindigkeit der Pumpe (ein `tier` wird abgelehnt) und Totmann-Heartbeat (besser per WebSocket); `beat` und `stop` wirken nur auf das Entlüften, eine laufende Dosis, Kalibrierung oder ein Leeren läuft weiter (nichts zu stoppen: trotzdem 200, ein `beat` ohne Entlüften: 409 `not_priming`) |
 | POST | `/api/v1/pumps/drain?pump=1&action=start\|beat\|stop` | Schlauch leeren: läuft rückwärts in den Behälter, solange gehalten wird, wie das Entlüften (Geschwindigkeit der Pumpe, kein `tier`, Totmann; `beat` und `stop` wirken nur auf das Leeren, ein `beat` ohne Leeren: 409 `not_draining`) |
 | GET | `/api/v1/ws` | WebSocket: Status-Push, Entlüften und Leeren (siehe [WebSocket](#websocket-m4)) |
@@ -767,11 +767,10 @@ der Weboberfläche.
 | POST | `/api/v1/engineering/reset?what=network` | Super-Admin: Netzwerkeinstellungen zurücksetzen (gilt nach 1 s); den Werksreset gibt es nur in der Wartung mit Admin-Passwort |
 | GET | `/api/v1/hw/status` | Board (`id`, `rev`, `model`, `pumps`), Treiber und Pumpen des Boards, RTC, EEPROM, UART-Statistik; Bestückung `fitted` (jetzt), `fitted_next` (nach dem nächsten Neustart) und `fitted_factory` (Werks-Bestückung, `provision.py --pumps`) |
 | POST | `/api/v1/hw/channels?pumps=1,2,3,4` | Bestückung speichern (mindestens eine Pumpe), wirkt nach einem Neustart |
-| POST | `/api/v1/hw/pump/run?pump=1&steps=±N&sps=N` | Raw-Fahrt (optional `accel`, `vstart`, `force=1`) |
-| POST | `/api/v1/hw/pump/stop?pump=0..5&mode=soft\|hard` | Stopp (0 = alle) |
+| POST | `/api/v1/hw/pump/run?pump=1&steps=±N&sps=N` | Raw-Fahrt mit der Rampe der Treiber-Konfiguration (optional `force=1`; `accel`/`vstart` werden mit 400 `invalid_param` abgelehnt, die Rampe stellt `config` ein) |
+| POST | `/api/v1/hw/pump/stop?pump=1..5&mode=soft\|hard` | Stopp einer Pumpe |
 | POST | `/api/v1/hw/pump/config?pump=1&run_ma=…` | `run_ma`, `hold_ma`, `microsteps`, `full_steps`, `invert`, `accel`, `vstart`; nur solange kein Auftrag der Pumpe läuft (409 `pump_busy`). Auch gespeichert, wenn der Treiber nicht antwortet (502 `driver_config_failed`, er bekommt die Werte, sobald er wieder konfiguriert wird); lassen sie sich nicht speichern, bleiben die alten Werte (500 `storage_error`) |
 | GET | `/api/v1/hw/tmc?pump=1` | TMC2209-Rohregister |
-| POST | `/api/v1/hw/time?utc=…` | Zeit manuell setzen (System + RTC) |
 | POST | `/api/v1/hw/rtc/aging?offset=…` | DS3231 Aging-Offset von Hand (−128…127), nur ohne Zeitserver (sonst 409 `ntp_active`: automatischer Abgleich) |
 | POST | `/api/v1/hw/eeprom/test` | EEPROM-Schreib-/Lesetest |
 
@@ -971,7 +970,7 @@ Nachrichten unter dem alten. Client-ID und Home-Assistant-IDs hängen an der MAC
 | `<basis>/pump/<n>/dose/set` | `PRESS` = eingestellte Menge, oder Menge in ml (`2.5`) – nur mit Steuerung |
 | `<basis>/pump/<n>/amount/set` | Menge für `PRESS` in ml (im RAM, Start 1 ml) – nur mit Steuerung |
 | `<basis>/pump/<n>/schedule/set` | `ON` / `OFF` – Betrieb automatisch / nur manuell (eine ausgeschaltete Pumpe bleibt aus) – nur mit Steuerung |
-| `<basis>/stop/set` | beliebig – alle Pumpen stoppen – nur mit Steuerung |
+| `<basis>/pump/<n>/stop/set` | beliebig – Pumpe stoppen wie ihr Stopp-Knopf (verwirft auch eine Dosis, die auf eine Sperrzeit wartet) – nur mit Steuerung |
 | `<basis>/update` | `{"installed_version","latest_version","release_url"?,"in_progress","update_percentage"}` für die Update-Entität; `latest_version` = installierte, solange keine neuere bekannt ist |
 | `<basis>/update/set` | `install` – neuere Version der [Update-Quelle](#ota-update) installieren (nie eine freie Adresse) – nur mit Steuerung |
 | `<basis>/ota/state` | Fortschritt wie `GET /api/v1/ota/status` (beim Start, alle 5 s, am Ende) |
@@ -988,7 +987,7 @@ ohne Retain.
 leerem Behälter, Reichweite in Tagen, nächste Dosierung und Pumpenschlauch-Betriebsstunden (Diagnose); dazu Alarm und
 Warnung des Geräts, auf Platine v1.1 die Versorgungsspannung (Diagnose) sowie – mit Update-Quelle – die Update-Entität „Firmware“ (installierte und
 neuere Version, Link zum Release, Fortschritt). Namen folgen der Gerätesprache und den Pumpennamen. Mit **Steuerung**
-kommen je Pumpe Zeitplan-Schalter, Dosiermenge und „Dosieren“, „Alle stoppen“ sowie
+kommen je Pumpe Zeitplan-Schalter, Dosiermenge, „Dosieren“ und „Stoppen“ sowie
 „Installieren“ an der Update-Entität hinzu (auch dann gesperrt, solange eine Pumpe läuft); ohne
 Steuerung entfernt das Gerät diese Entitäten wieder und ignoriert Befehle. Startet Home
 Assistant neu (`homeassistant/status` = `online`), sendet das Gerät Discovery und Zustände erneut.

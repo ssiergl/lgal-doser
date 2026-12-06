@@ -541,7 +541,7 @@
   "mq.discovery.h": "Maakt het apparaat met alle pompen aan in Home Assistant (MQTT-integratie vereist).",
   "mq.prefix": "Detectieprefix",
   "mq.control": "Bediening via MQTT toestaan",
-  "mq.control.h": "Home Assistant – en iedereen met toegang tot de broker – kan dan doseringen starten, schema’s pauzeren en alle pompen stoppen. Daglimieten en sperregels blijven gelden.",
+  "mq.control.h": "Home Assistant – en iedereen met toegang tot de broker – kan dan doseringen starten en stoppen en schema’s pauzeren. Daglimieten en sperregels blijven gelden.",
   "mq.topics": "Topics",
   "mq.saved": "Opgeslagen. De verbinding wordt opnieuw opgebouwd.",
   "mq.field": "Controleer: {f}",
