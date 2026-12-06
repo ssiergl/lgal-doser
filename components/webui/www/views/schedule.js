@@ -203,11 +203,11 @@ function DayBar({ slots, nowMin }) {
   const total = slots.reduce((a, x) => a + x.ul, 0);
   return html`<div class="daybar">
     <div class="tl-axis">${[0, 6, 12, 18, 24].map(h => html`<span style=${{ left: (h / 24) * 100 + '%' }}>${hourLabel(h)}</span>`)}</div>
-    <div class="tl-track">
+    <div class="tl-track"><div class="tl-lane">
+      ${slots.map(x => html`<i class=${'tl-dose' + (nowMin !== null && x.min < nowMin ? ' past' : '')}
+        title=${hm(hhmm(x.min)) + ' · ' + num(x.ul / 1000, 2) + ' ml'} style=${{ left: (x.min / 1440) * 100 + '%' }}></i>`)}
       ${nowMin !== null && html`<i class="tl-now" style=${{ left: (nowMin / 1440) * 100 + '%' }}></i>`}
-      ${slots.map(x => html`<i class="tl-dot" title=${hm(hhmm(x.min)) + ' · ' + num(x.ul / 1000, 2) + ' ml'}
-        style=${{ left: (x.min / 1440) * 100 + '%' }}></i>`)}
-    </div>
+    </div></div>
     <span class="small mut">${t('sc.total', { ml: num(total / 1000, 2) })}</span>
   </div>`;
 }
