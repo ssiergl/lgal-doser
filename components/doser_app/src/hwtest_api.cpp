@@ -297,14 +297,6 @@ esp_err_t get_tmc(httpd_req_t* req) {
     return http::send_json(req, j.c_str());
 }
 
-esp_err_t post_time(httpd_req_t* req) {
-    if (!http::authorize_engineering(req)) return ESP_OK;
-    int64_t utc = 0;
-    if (!http::query_int(req, "utc", &utc) || !lgal::timesync::set_manual(utc)) return bad(req, "utc invalid");
-    note_system(req, "time_set");
-    return http::send_json(req, "{\"status\":\"ok\"}");
-}
-
 esp_err_t post_aging(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
     int64_t v = 0;
@@ -335,7 +327,6 @@ esp_err_t register_handlers(httpd_handle_t server) {
     http::route(server, "/api/v1/hw/pump/stop", HTTP_POST, post_stop);
     http::route(server, "/api/v1/hw/pump/config", HTTP_POST, post_pump_config);
     http::route(server, "/api/v1/hw/tmc", HTTP_GET, get_tmc);
-    http::route(server, "/api/v1/hw/time", HTTP_POST, post_time);
     http::route(server, "/api/v1/hw/rtc/aging", HTTP_POST, post_aging);
     http::route(server, "/api/v1/hw/eeprom/test", HTTP_POST, post_eeprom_test);
     return ESP_OK;

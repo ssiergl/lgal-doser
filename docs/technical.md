@@ -751,7 +751,6 @@ the sign-in, setup and `/recovery` pages and in the settings of the web UI.
 | POST | `/api/v1/hw/pump/stop?pump=1..5&mode=soft\|hard` | stop of one pump |
 | POST | `/api/v1/hw/pump/config?pump=1&run_ma=…` | `run_ma`, `hold_ma`, `microsteps`, `full_steps`, `invert`, `accel`, `vstart`; only while no job of the pump runs (409 `pump_busy`). Saved also when the driver does not answer (502 `driver_config_failed`, it gets the values when it is configured again); if they cannot be saved, the old values stay (500 `storage_error`) |
 | GET | `/api/v1/hw/tmc?pump=1` | TMC2209 raw registers |
-| POST | `/api/v1/hw/time?utc=…` | set the time by hand (system + RTC) |
 | POST | `/api/v1/hw/rtc/aging?offset=…` | DS3231 aging offset by hand (−128…127), only without time server (otherwise 409 `ntp_active`: automatic trimming) |
 | POST | `/api/v1/hw/eeprom/test` | EEPROM write/read test |
 

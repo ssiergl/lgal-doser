@@ -23,6 +23,8 @@ All notable changes to the LGAL Doser firmware. The format follows
   per pump (`<base>/pump/<n>/stop/set`, only with control), which also discards a dose waiting
   for a lock time, as the stop button in the web UI. The old button is removed in Home Assistant;
   automations that pressed it have to press the buttons of the pumps.
+- API: `POST /api/v1/hw/time` (engineering) is gone; set the time with `PUT /api/v1/system/time`,
+  as the web UI does.
 
 ### Changed
 
