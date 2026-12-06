@@ -205,20 +205,21 @@ esp_err_t post_run(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
     const int p = pump_arg(req);
     if (p < 0) return bad(req, "pump=1..5 required");
-    int64_t steps = 0, sps = 0, accel = 0, vstart = 0, force = 0;
+    int64_t steps = 0, sps = 0, force = 0;
     if (!http::query_int(req, "steps", &steps) || steps == 0 || steps > 20000000 || steps < -20000000)
         return bad(req, "steps=±1..20000000 required");
     if (!http::query_int(req, "sps", &sps) || sps <= 0) return bad(req, "sps (steps/s) required");
-    http::query_int(req, "accel", &accel);
-    http::query_int(req, "vstart", &vstart);
+    // the ramp is the pump's (driver configuration), as in the web UI
+    char v[257];
+    if (http::query_str(req, "accel", v, sizeof(v)) || http::query_str(req, "vstart", v, sizeof(v)))
+        return bad(req, "no accel/vstart: the run uses the ramp of the driver configuration");
     http::query_int(req, "force", &force);
-    if (accel < 0 || vstart < 0) return bad(req, "accel/vstart must not be negative");
 
     motion::Move m{};
     m.steps = static_cast<int32_t>(steps);
     m.sps = static_cast<uint32_t>(sps);
-    m.accel = static_cast<uint32_t>(accel);
-    m.v_start = static_cast<uint32_t>(vstart);
+    m.accel = 0;    // from the driver configuration
+    m.v_start = 0;
     m.force = force != 0;
     const esp_err_t err = motion::run(p, m);
     switch (err) {

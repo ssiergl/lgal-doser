@@ -148,6 +148,7 @@ def route(h, method, path, q, eng_ok):
         if i < 0: _err(h, "invalid_param", "pump=1..5 required"); return True
         steps, sps = int(_num(q, "steps") or 0), int(_num(q, "sps") or 0)
         if steps == 0 or abs(steps) > 20000000: _err(h, "invalid_param", "steps=±1..20000000 required"); return True
+        if "accel" in q or "vstart" in q: _err(h, "invalid_param", "no accel/vstart: the run uses the ramp of the driver configuration"); return True
         if not 1 <= sps <= _spr(i) * 10: _err(h, "speed_out_of_range", "Speed outside 1..max_sps"); return True
         if i == 3 and q.get("force") != "1": _err(h, "driver_unavailable", "Driver not reachable", 409); return True
         if _raw(i)["running"]: _err(h, "pump_busy", "Pump already running", 409); return True

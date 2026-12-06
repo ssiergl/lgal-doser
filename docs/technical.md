@@ -747,7 +747,7 @@ the sign-in, setup and `/recovery` pages and in the settings of the web UI.
 | POST | `/api/v1/engineering/reset?what=network` | super admin: reset the network settings (applies after 1 s); the factory reset is only on the maintenance page with the admin password |
 | GET | `/api/v1/hw/status` | board (`id`, `rev`, `model`, `pumps`), drivers and pumps of the board, RTC, EEPROM, UART statistics; fitting `fitted` (now), `fitted_next` (after the next restart) and `fitted_factory` (factory population, `provision.py --pumps`) |
 | POST | `/api/v1/hw/channels?pumps=1,2,3,4` | save the fitting (at least one pump), applies after a restart |
-| POST | `/api/v1/hw/pump/run?pump=1&steps=±N&sps=N` | raw run (optional `accel`, `vstart`, `force=1`) |
+| POST | `/api/v1/hw/pump/run?pump=1&steps=±N&sps=N` | raw run with the ramp of the driver configuration (optional `force=1`; `accel`/`vstart` are refused with 400 `invalid_param`, the ramp is set with `config`) |
 | POST | `/api/v1/hw/pump/stop?pump=1..5&mode=soft\|hard` | stop of one pump |
 | POST | `/api/v1/hw/pump/config?pump=1&run_ma=…` | `run_ma`, `hold_ma`, `microsteps`, `full_steps`, `invert`, `accel`, `vstart`; only while no job of the pump runs (409 `pump_busy`). Saved also when the driver does not answer (502 `driver_config_failed`, it gets the values when it is configured again); if they cannot be saved, the old values stay (500 `storage_error`) |
 | GET | `/api/v1/hw/tmc?pump=1` | TMC2209 raw registers |

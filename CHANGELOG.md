@@ -25,6 +25,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   automations that pressed it have to press the buttons of the pumps.
 - API: `POST /api/v1/hw/time` (engineering) is gone; set the time with `PUT /api/v1/system/time`,
   as the web UI does.
+- API: the raw run `POST /api/v1/hw/pump/run` (engineering) always uses the ramp of the driver
+  configuration, as the test run in the web UI; `accel` and `vstart` are refused with 400
+  `invalid_param` (set the ramp with `POST /api/v1/hw/pump/config`).
 
 ### Changed
 

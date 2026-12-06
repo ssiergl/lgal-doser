@@ -260,6 +260,8 @@ test('tubes: set and reset a counter, lifetime', async ({ page, cleanup }) => {
 test('raw stepper test, driver diagnosis, clock module', async ({ page, cleanup }) => {
   await unlock(page, cleanup);
   cleanup(async () => { for (const n of [1, 2, 3, 4, 5]) await page.request.post('/api/v1/hw/pump/stop?mode=hard&pump=' + n); });
+  // the ramp is the driver configuration's, as in the card
+  expect((await page.request.post('/api/v1/hw/pump/run?pump=1&steps=100&sps=100&accel=500')).status()).toBe(400);
   const raw = card(page, 'Raw stepper test');
   await expect(raw.getByText('= 1.00 rev ≈ 0.27 ml (nominal) · 2.0 s')).toBeVisible();  // 3200 steps at 1600/s
   await raw.getByRole('textbox', { name: /^Frequency/ }).fill('0');
