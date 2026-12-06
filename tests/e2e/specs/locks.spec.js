@@ -60,7 +60,7 @@ async function lockByCalcium(page, cleanup) {
   const before = await locksOf(page);
   cleanup(async () => {
     await page.request.put('/api/v1/schedule/locks', { data: before });
-    await page.request.post('/api/v1/pumps/stop?pump=0');  // also discards a queued dose
+    for (const n of [1, 2, 3, 4, 5]) await page.request.post('/api/v1/pumps/stop?pump=' + n);  // also discards a queued dose
     await page.request.post('/mock/locks');
   });
   expect(before.rules).toContainEqual({ pumps: [1, 2], gap_min: 5 });

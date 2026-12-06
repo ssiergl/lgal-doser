@@ -239,9 +239,8 @@ esp_err_t post_stop(httpd_req_t* req) {
     char mode[8] = "soft";
     http::query_str(req, "mode", mode, sizeof(mode));
     const bool hard = std::strcmp(mode, "hard") == 0;
-    if (p == 0) motion::stop_all(hard);
-    else if (p >= 1 && p <= kN) motion::stop(static_cast<int>(p - 1), hard);
-    else return bad(req, "pump=0..N of the board");
+    if (p < 1 || p > kN) return bad(req, "pump=1..N of the board");
+    motion::stop(static_cast<int>(p - 1), hard);
     return http::send_json(req, hard ? "{\"status\":\"stopped\"}" : "{\"status\":\"stopping\"}");
 }
 

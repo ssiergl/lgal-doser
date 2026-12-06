@@ -247,16 +247,9 @@ esp_err_t post_dose(httpd_req_t* req) {
 esp_err_t post_stop(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     int64_t p = 0;
-    http::query_int(req, "pump", &p);
-    if (p == 0) {
-        for (int i = 0; i < kMaxPumps; ++i) scheduler::cancel_queued(i);
-        dosing::stop_all();
-    } else if (p >= 1 && p <= kMaxPumps) {
-        scheduler::cancel_queued(static_cast<int>(p - 1));
-        dosing::stop(static_cast<int>(p - 1));
-    } else {
-        return fail(req, "invalid_param", "pump=0..5");
-    }
+    if (!http::query_int(req, "pump", &p) || p < 1 || p > kMaxPumps) return fail(req, "invalid_param", "pump=1..5");
+    scheduler::cancel_queued(static_cast<int>(p - 1));
+    dosing::stop(static_cast<int>(p - 1));
     return http::send_json(req, "{\"status\":\"stopping\"}");
 }
 

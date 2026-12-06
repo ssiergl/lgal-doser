@@ -254,6 +254,8 @@ def test_rest_priming(mock):
     assert mock.call("POST", "/api/v1/pumps/prime?pump=3&action=stop", {})[0] == 200
     assert json.loads(mock.call("GET", "/api/v1/pumps")[2])["pumps"][2]["activity"] == "dosing"
     assert mock.call("POST", "/api/v1/pumps/stop?pump=3", {})[0] == 200
+    # one pump at a time, as in the web UI: no "all"
+    assert mock.call("POST", "/api/v1/pumps/stop?pump=0", {})[0] == 400
 
 
 def test_rest_draining(mock):

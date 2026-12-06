@@ -390,7 +390,7 @@ def err(h, code, msg="x", status=400, **extra):
     return h.send(status, {"error": dict(code=code, message=msg, **extra)})
 
 def stop_pumps(n):
-    """Stop button of pump n (1..5, 0 = all); all of them before a restart (sys_mock.restart)"""
+    """Stop button of pump n (1..5); 0 = all of them, before a restart (sys_mock.restart)"""
     with LOCK:
         for i, p in enumerate(P):
             if n == 0 or n == i + 1: QUEUED[i] = None
@@ -402,10 +402,10 @@ def stop_pumps(n):
 def pumps_post(h, path, q):
     try: n = int(q.get("pump", "x"))
     except ValueError: return err(h, "invalid_param", "pump")
+    if not 1 <= n <= 5: return err(h, "invalid_param", "pump")
     if path == "/api/v1/pumps/stop":
         stop_pumps(n)
         return h.send(200, {"status": "stopped"})
-    if not 1 <= n <= 5: return err(h, "invalid_param", "pump")
     i = n - 1; p = P[i]
     if path == "/api/v1/pumps/boost":
         if q.get("action") == "stop":

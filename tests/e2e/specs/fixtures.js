@@ -54,7 +54,7 @@ export const test = base.extend({
     if (signedIn) {
       expect((await request.post('/api/v1/auth/login', { data: { password: adminPassword } })).ok()).toBeTruthy();
       await request.post('/api/v1/system/language?lang=en');
-      await request.post('/api/v1/pumps/stop?pump=0');
+      for (const n of [1, 2, 3, 4, 5]) await request.post('/api/v1/pumps/stop?pump=' + n);
     }
     await use(page);
     for (const c of cut) if (!navs.some(t => Math.abs(t - c.at) < 2000)) errors.push(c.text);

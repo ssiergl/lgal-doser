@@ -7,7 +7,7 @@
 //
 //   GET  /api/v1/hw/status             drivers, pumps, RTC, EEPROM, UART
 //   POST /api/v1/hw/pump/run           ?pump=1..5&steps=±N&sps=N[&accel=&vstart=&force=1]
-//   POST /api/v1/hw/pump/stop          ?pump=1..5|0 (all)[&mode=soft|hard]
+//   POST /api/v1/hw/pump/stop          ?pump=1..5[&mode=soft|hard]
 //   POST /api/v1/hw/pump/config        ?pump=&run_ma=&hold_ma=&microsteps=&full_steps=&invert=&accel=&vstart=
 //   GET  /api/v1/hw/tmc                ?pump=1..5  raw registers
 //   POST /api/v1/hw/time               ?utc=<unix seconds>  (manual time -> system + RTC)

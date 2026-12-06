@@ -16,6 +16,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   `drain` refuse a `tier` with 400 `invalid_param` (it used to set their speed; a calibration at
   another speed than the pump doses at gave a wrong amount per revolution). Only a manual dose
   (`POST /api/v1/pumps/dose`) still takes `tier`.
+- API: a stop takes one pump, as the web UI stops one pump at a time. `POST /api/v1/pumps/stop`
+  and `POST /api/v1/hw/pump/stop` refuse `pump=0` ("all") and a missing pump with 400
+  `invalid_param`; stop the pumps one by one instead.
 
 ### Changed
 

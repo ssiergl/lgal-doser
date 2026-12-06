@@ -719,7 +719,7 @@ the sign-in, setup and `/recovery` pages and in the settings of the web UI.
 | GET / PUT | `/api/v1/ota/settings` | `{"source","channel","auto_check","allow_http"}`; `auto_check` `true` by default, `allow_http` `false` by default. `channel` `"stable"` (factory setting) or `"beta"`, `null` while there is no choice; 409 `no_channel` then. `source` and `allow_http` only change with engineering (`source` or `channel` changed → immediate check) |
 | GET | `/api/v1/pumps` | status, calibration, retract, limit, container, tube of all pumps; `fitted` = fitted |
 | POST | `/api/v1/pumps/dose?pump=1&ml=1.5` | dose (optional `tier=0..2`, another value: 400 `invalid_param`). During a lock time: 409 `collision_lock` with `retry_at`/`retry_local`, `pump` (holding the lock) and `ask`, or 202 `queued` (lock rule "queue"). With the rule "ask" the caller repeats it with `lock=queue` (wait) or `lock=override` (dose anyway); `lock=` is refused (400) with any other rule |
-| POST | `/api/v1/pumps/stop?pump=0..5` | soft stop, the retract still runs (0 = all); discards a queued dose |
+| POST | `/api/v1/pumps/stop?pump=1..5` | soft stop, the retract still runs; discards a queued dose. One pump at a time, as in the web UI (`pump=0` is refused) |
 | POST | `/api/v1/pumps/prime?pump=1&action=start\|beat\|stop` | priming at the pump's speed (a `tier` is refused) with dead-man heartbeat (better over WebSocket); `beat` and `stop` act on priming only, a dose, calibration or draining that runs keeps running (nothing to stop: 200 all the same, a `beat` without priming: 409 `not_priming`) |
 | POST | `/api/v1/pumps/drain?pump=1&action=start\|beat\|stop` | empty the tube: runs backwards into the container while held, like priming (pump's speed, no `tier`, dead-man; `beat` and `stop` act on draining only, a `beat` without draining: 409 `not_draining`) |
 | GET | `/api/v1/ws` | WebSocket: status push, priming and draining (see [WebSocket](#websocket-m4)) |
@@ -748,7 +748,7 @@ the sign-in, setup and `/recovery` pages and in the settings of the web UI.
 | GET | `/api/v1/hw/status` | board (`id`, `rev`, `model`, `pumps`), drivers and pumps of the board, RTC, EEPROM, UART statistics; fitting `fitted` (now), `fitted_next` (after the next restart) and `fitted_factory` (factory population, `provision.py --pumps`) |
 | POST | `/api/v1/hw/channels?pumps=1,2,3,4` | save the fitting (at least one pump), applies after a restart |
 | POST | `/api/v1/hw/pump/run?pump=1&steps=±N&sps=N` | raw run (optional `accel`, `vstart`, `force=1`) |
-| POST | `/api/v1/hw/pump/stop?pump=0..5&mode=soft\|hard` | stop (0 = all) |
+| POST | `/api/v1/hw/pump/stop?pump=1..5&mode=soft\|hard` | stop of one pump |
 | POST | `/api/v1/hw/pump/config?pump=1&run_ma=…` | `run_ma`, `hold_ma`, `microsteps`, `full_steps`, `invert`, `accel`, `vstart`; only while no job of the pump runs (409 `pump_busy`). Saved also when the driver does not answer (502 `driver_config_failed`, it gets the values when it is configured again); if they cannot be saved, the old values stay (500 `storage_error`) |
 | GET | `/api/v1/hw/tmc?pump=1` | TMC2209 raw registers |
 | POST | `/api/v1/hw/time?utc=…` | set the time by hand (system + RTC) |

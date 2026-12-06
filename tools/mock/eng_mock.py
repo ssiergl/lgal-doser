@@ -155,10 +155,10 @@ def route(h, method, path, q, eng_ok):
         UART[0 if i < 4 else 1]["transfers"] += 40
         h.send(200, {"status": "running"}); return True
     if path == "/api/v1/hw/pump/stop" and method == "POST":
-        p = int(_num(q, "pump") or 0)
-        for i in (range(5) if p == 0 else [p - 1]):
-            r = _raw(i)
-            if r["running"]: r.update(running=False, steps=r["pos"] if r["steps"] > 0 else -r["pos"])
+        p = _num(q, "pump")
+        if p not in (1, 2, 3, 4, 5): _err(h, "invalid_param", "pump=1..N of the board"); return True
+        r = _raw(int(p) - 1)
+        if r["running"]: r.update(running=False, steps=r["pos"] if r["steps"] > 0 else -r["pos"])
         h.send(200, {"status": "stopped" if q.get("mode") == "hard" else "stopping"}); return True
     if path == "/api/v1/hw/time" and method == "POST":  # set the clock by hand (timesync::set_manual)
         v = _num(q, "utc")
