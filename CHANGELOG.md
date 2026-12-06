@@ -22,6 +22,11 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Range: less than a day while the container still has some shows "< 1 day" again, and the
   warning says "Lasts less than 1 more day". "0 days" now stands for an empty container only.
 
+### Fixed
+
+- API: a manual dose with an invalid `tier` (e.g. `tier=3`) ran at the pump's speed without a word;
+  now it is refused with 400 `invalid_param`.
+
 ## 0.1.1 – 2026-12-05
 
 ### Breaking

@@ -437,6 +437,7 @@ def pumps_post(h, path, q):
     with LOCK:
         if path == "/api/v1/pumps/dose":
             ml = num("ml")
+            if "tier" in q and q["tier"] not in ("0", "1", "2"): return err(h, "invalid_param", "tier=0..2")
             # lock=queue|override: the choice of the policy "ask" (refused with any other policy,
             # checked first like on the device)
             choice = q.get("lock")

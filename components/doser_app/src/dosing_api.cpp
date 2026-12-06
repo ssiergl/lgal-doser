@@ -75,17 +75,19 @@ int pump_arg(httpd_req_t* req) {
     return static_cast<int>(p - 1);
 }
 
-int tier_arg(httpd_req_t* req) {
-    int64_t t = -1;
-    if (!http::query_int(req, "tier", &t) || t < 0 || t >= dose::kTiers) return -1;
-    return static_cast<int>(t);
-}
-
 // Whether the request names a speed tier. Only a manual dose takes one, as in the web UI;
 // filling, emptying and calibrating run at the pump's speed and refuse it.
 bool has_tier(httpd_req_t* req) {
     char v[257];
     return http::query_str(req, "tier", v, sizeof(v));
+}
+
+// Speed tier of a manual dose: -1 = none given (the pump's speed), -2 = invalid
+int tier_arg(httpd_req_t* req) {
+    if (!has_tier(req)) return -1;
+    int64_t t = -1;
+    if (!http::query_int(req, "tier", &t) || t < 0 || t >= dose::kTiers) return -2;
+    return static_cast<int>(t);
 }
 
 double ml(int64_t ul) { return ul / 1000.0; }
@@ -202,6 +204,8 @@ esp_err_t post_dose(httpd_req_t* req) {
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
     if (!http::query_decimal(req, "ml", 1000, &ul) || ul <= 0 || ul > dose::kMaxDoseUl)
         return fail(req, "invalid_param", "ml required");
+    const int tier = tier_arg(req);
+    if (tier == -2) return fail(req, "invalid_param", "tier=0..2");
     // Through the scheduler: lock-time policy (reject, queue or ask) applies. With the policy
     // "ask" the caller chooses: lock=queue (wait for the end) or lock=override (dose anyway).
     auto choice = scheduler::LockChoice::Policy;
@@ -216,7 +220,7 @@ esp_err_t post_dose(httpd_req_t* req) {
     int64_t retry_at = 0;
     bool queued = false;
     int lock_pump = -1;
-    const char* e = scheduler::manual_dose(p, static_cast<uint32_t>(ul), trigger_of(req), tier_arg(req), &retry_at,
+    const char* e = scheduler::manual_dose(p, static_cast<uint32_t>(ul), trigger_of(req), tier, &retry_at,
                                            &queued, choice, &lock_pump);
     if (e && !std::strcmp(e, "collision_lock")) {
         Json j;

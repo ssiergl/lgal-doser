@@ -281,6 +281,9 @@ def test_speed_only_for_a_dose(mock):
     # as in the web UI: filling, emptying and calibrating run at the pump's speed and refuse a tier
     for path in ("prime", "drain", "calibrate"):
         assert mock.call("POST", f"/api/v1/pumps/{path}?pump=5&action=start&tier=1", {})[0] == 400
+    # a manual dose takes one, but no invalid one (it used to run at the pump's speed then)
+    for tier in ("3", "-1", "x"):
+        assert mock.call("POST", f"/api/v1/pumps/dose?pump=5&ml=1&tier={tier}", {})[0] == 400
     assert json.loads(mock.call("GET", "/api/v1/pumps")[2])["pumps"][4]["activity"] == "idle"
 
 
