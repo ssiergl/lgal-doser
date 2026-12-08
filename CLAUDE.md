@@ -137,3 +137,15 @@ Please check how many independent hardware clocks (RMT/MCPWM/LEDC) the ESP32-S3 
   GPIO HIGH = colour on. PWM for mixed colours and brightness.
 - **Button (GPIO 0):** hold 3 s = setup mode (access point), hold 10 s = factory reset. Pressed at
   power-on = ESP download mode (hardware, not firmware).
+
+---
+
+## 5. Repository
+
+- Two Git submodules: `brand/` ([lgal-brand](https://github.com/ssiergl/lgal-brand), logo and
+  shared web design) and `components/lgal_core/` ([lgal-core](https://github.com/ssiergl/lgal-core),
+  the firmware base shared with the other LG Aquatic Life devices). Clone with
+  `git clone --recursive`, or run `git submodule update --init` in an existing checkout.
+- `components/lgal_core/` is a checkout of its own repository: commit a core change there (and push
+  it first), then commit the new submodule pointer in this repository. Nothing doser-specific goes
+  into the core; the doser hands it in through Kconfig values and hooks.

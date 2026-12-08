@@ -103,7 +103,8 @@ Then open `http://localhost:8767/`, password `test-admin-pw`. More in the
 ## Repository
 
 ```
-components/   firmware (ESP-IDF components) and web UI
+components/   firmware (ESP-IDF components) and web UI; lgal_core/ is the shared core (submodule lgal-core)
+brand/        logo and shared web design (submodule lgal-brand)
 main/         firmware start-up
 tools/        provisioning, update upload, release build, device mock
 tests/        host tests and fuzzers

@@ -15,7 +15,7 @@ Framework: **ESP-IDF v6.1.1**, C++ (gnu++2b), FreeRTOS.
 ## Structure
 
 ```
-components/lgal_core/   LG Aquatic Life core: network, HTTP, OTA, LED, button, settings, log
+components/lgal_core/   LG Aquatic Life core as Git submodule (lgal-core, shared by all devices): network, HTTP, OTA, LED, button, settings, log
 components/doser_hal/   pin assignment, safe start, TMC2209 UART, step clocks, pumps, RTC/EEPROM
 components/doser_app/   device logic: hardware diagnostics, dosing engine, scheduler, engineering and their REST APIs
 components/webui/       web UI (M5): www/ (Preact + htm, no build), pack.py embeds it gzip-compressed
@@ -41,14 +41,18 @@ hardware/               enclosure and circuit board files per version, e.g. d5v1
 git clone -b v6.1.1 --recursive https://github.com/espressif/esp-idf.git ~/esp/esp-idf-v6.1.1
 ```
 
-This repository with the brand submodule (`brand/`, the logo and the shared web design):
+This repository with its two submodules: `brand/` (the logo and the shared web design) and
+`components/lgal_core/` ([lgal-core](https://github.com/ssiergl/lgal-core), the firmware base
+shared by all LG Aquatic Life devices):
 
 ```bash
 git clone --recursive https://github.com/ssiergl/lgal-doser.git
 ```
 
-In an existing checkout: `git submodule update --init`; a newer logo or design with
-`git submodule update --remote brand` and a commit.
+In an existing checkout: `git submodule update --init`. A newer logo or design:
+`git submodule update --remote brand` and a commit; a newer core the same way with
+`components/lgal_core`. Changes to the core are committed and pushed in the core repository
+first, then the new submodule pointer here.
 
 ```bash
 ~/esp/esp-idf-v6.1.1/install.sh esp32s3 && brew install cmake ninja
