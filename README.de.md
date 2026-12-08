@@ -102,7 +102,8 @@ Danach `http://localhost:8767/` öffnen, Passwort `test-admin-pw`. Mehr dazu in 
 ## Repository
 
 ```
-components/   Firmware (ESP-IDF-Komponenten) und Weboberfläche
+components/   Firmware (ESP-IDF-Komponenten) und Weboberfläche; lgal_core/ ist der gemeinsame Core (Submodul lgal-core)
+brand/        Logo und gemeinsames Web-Design (Submodul lgal-brand)
 main/         Start der Firmware
 tools/        Provisionieren, Update-Upload, Release-Build, Geräte-Mock
 tests/        Host-Tests und Fuzzer

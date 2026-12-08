@@ -14,7 +14,7 @@ Framework: **ESP-IDF v6.1.1**, C++ (gnu++2b), FreeRTOS.
 ## Struktur
 
 ```
-components/lgal_core/   LG Aquatic Life Core: Netz, HTTP, OTA, LED, Taster, Einstellungen, Log
+components/lgal_core/   LG Aquatic Life Core als Git-Submodul (lgal-core, gemeinsam für alle Geräte): Netz, HTTP, OTA, LED, Taster, Einstellungen, Log
 components/doser_hal/   Pinbelegung, sicherer Start, TMC2209-UART, Schritt-Takte, Pumpen, RTC/EEPROM
 components/doser_app/   Geräte-Logik: Hardware-Diagnose, Dosier-Engine, Zeitplan (Scheduler), Engineering und ihre REST-APIs
 components/webui/       Weboberfläche (M5): www/ (Preact + htm, ohne Build), pack.py bettet sie gzip-komprimiert ein
@@ -40,14 +40,18 @@ hardware/               Gehäuse- und Platinendaten pro Ausführung, z. B. d5v1/
 git clone -b v6.1.1 --recursive https://github.com/espressif/esp-idf.git ~/esp/esp-idf-v6.1.1
 ```
 
-Dieses Repository mit dem Marken-Submodul (`brand/`, das Logo und das gemeinsame Web-Design):
+Dieses Repository mit seinen zwei Submodulen: `brand/` (das Logo und das gemeinsame Web-Design)
+und `components/lgal_core/` ([lgal-core](https://github.com/ssiergl/lgal-core), die
+Firmware-Basis aller Geräte von LG Aquatic Life):
 
 ```bash
 git clone --recursive https://github.com/ssiergl/lgal-doser.git
 ```
 
-In einem vorhandenen Checkout: `git submodule update --init`; ein neueres Logo oder Design mit
-`git submodule update --remote brand` und einem Commit.
+In einem vorhandenen Checkout: `git submodule update --init`. Ein neueres Logo oder Design:
+`git submodule update --remote brand` und ein Commit; einen neueren Core genauso mit
+`components/lgal_core`. Änderungen am Core werden zuerst im Core-Repository committet und
+gepusht, danach hier der neue Submodul-Stand.
 
 ```bash
 ~/esp/esp-idf-v6.1.1/install.sh esp32s3 && brew install cmake ninja
