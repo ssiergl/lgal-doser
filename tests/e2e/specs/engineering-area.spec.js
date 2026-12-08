@@ -34,7 +34,7 @@ test('dosing physics: values are checked, speeds must rise, saved values stay', 
   const retract = c.getByRole('textbox', { name: /^Anti-drip retraction/ });
   await retract.fill('3');
   await save_.click();
-  await expect(c.getByRole('status')).toHaveText(/^Please check: Anti-drip retraction \("default"\) \(0\.000 … 2\.000\)$/);
+  await expect(c.getByRole('status')).toHaveText(/^Please check: Anti-drip retraction \("default"\) \(0 … 2\)$/);
   await retract.fill('0.5');
   await expect(c.getByText('≈ 0.14 ml')).toBeVisible();  // 0.5 revolutions × 0.27 ml
 
@@ -183,7 +183,7 @@ test('limits, container thresholds and history: checked and saved', async ({ pag
   const lim = card(page, 'Timeouts, minimum dose and grid');
   await lim.getByRole('textbox', { name: /^Smallest single dose/ }).fill('0');
   await lim.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(lim.getByRole('status')).toHaveText('Please check: Smallest single dose (0.01 … 10.00)');
+  await expect(lim.getByRole('status')).toHaveText('Please check: Smallest single dose (0.01 … 10)');
   await lim.getByRole('textbox', { name: /^Smallest single dose/ }).fill(String(before.min_dose_ml));
   await lim.getByRole('textbox', { name: /^Priming: max\. duration/ }).fill('120');
   await lim.getByRole('textbox', { name: /^Max\. delay of a scheduled dose/ }).fill('90');
@@ -243,10 +243,10 @@ test('tubes: set and reset a counter, lifetime', async ({ page, cleanup }) => {
   await row.getByRole('textbox', { name: 'Set counter' }).fill('100');
   await set.click();
   await expect(c.getByRole('status')).toHaveText('Pump 1: counter set to 100 h.');
-  await expect(row.getByRole('cell', { name: '100.0 h' })).toBeVisible();
+  await expect(row.getByRole('cell', { name: '100 h' })).toBeVisible();
   await row.getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(c.getByRole('status')).toHaveText('Pump 1: counter set to 0 h.');
-  await expect(row.getByRole('cell', { name: '0.0 h' })).toBeVisible();
+  await expect(row.getByRole('cell', { name: '0 h' })).toBeVisible();
 
   const lt = c.getByRole('textbox', { name: /^Pump tube lifetime/ });
   await lt.fill('5');
@@ -263,7 +263,7 @@ test('raw stepper test, driver diagnosis, clock module', async ({ page, cleanup 
   // the ramp is the driver configuration's, as in the card
   expect((await page.request.post('/api/v1/hw/pump/run?pump=1&steps=100&sps=100&accel=500')).status()).toBe(400);
   const raw = card(page, 'Raw stepper test');
-  await expect(raw.getByText('= 1.00 rev ≈ 0.27 ml (nominal) · 2.0 s')).toBeVisible();  // 3200 steps at 1600/s
+  await expect(raw.getByText('= 1 rev ≈ 0.27 ml (nominal) · 2 s')).toBeVisible();  // 3200 steps at 1600/s
   await raw.getByRole('textbox', { name: /^Frequency/ }).fill('0');
   await raw.getByRole('button', { name: 'Start' }).click();
   await expect(raw.getByRole('status')).toHaveText(/^Please check: Frequency \(1 … 32,000\)$/);

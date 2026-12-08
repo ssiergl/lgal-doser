@@ -40,7 +40,7 @@ test('boost over days: preview, start, overview, end', async ({ page, cleanup })
   cleanup(() => page.request.post('/api/v1/pumps/boost?pump=1&action=stop'));  // safety net when the test stops before the end
   await start.click();
   await expect(c.getByRole('status')).toHaveText('Boost started');
-  await expect(c.getByText('6.00 of 6.00 ml still to dose')).toBeVisible();
+  await expect(c.getByText('6 of 6 ml still to dose')).toBeVisible();
   await expect(c.getByRole('button', { name: 'End boost' })).toBeVisible();
 
   await page.getByRole('banner').getByRole('link', { name: 'Overview' }).click();
@@ -61,7 +61,7 @@ test('boost over doses (pro view)', async ({ page, cleanup }) => {
   await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('3');
   const doses = c.getByRole('textbox', { name: /Spread over/ });
   await doses.fill('6');
-  await expect(c.getByText(/0\.50 ml extra per dose/)).toBeVisible();
+  await expect(c.getByText(/0\.5 ml extra per dose/)).toBeVisible();
   cleanup(() => page.request.post('/api/v1/pumps/boost?pump=2&action=stop'));  // safety net when the test stops before the end
   await c.getByRole('button', { name: 'Start boost' }).click();
   await expect(c.getByRole('status')).toHaveText('Boost started');
@@ -85,7 +85,7 @@ test('boost for a plan that does not run every day', async ({ page, cleanup }) =
   await expect(c.getByRole('radio')).toHaveCount(0);
   await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('3');
   await c.getByRole('textbox', { name: 'Spread over doses' }).fill('2');
-  await expect(c.getByText(/^≈ 1\.50 ml extra per dose · until \d+\.\d+\. 10:00$/)).toBeVisible();
+  await expect(c.getByText(/^≈ 1\.5 ml extra per dose · until \d+\.\d+\. 10:00$/)).toBeVisible();
 
   await proMode(page);
   await expect(c.getByRole('radio', { name: 'Doses' })).toHaveAttribute('aria-checked', 'true');
@@ -96,11 +96,11 @@ test('boost for a plan that does not run every day', async ({ page, cleanup }) =
   await expect(c.getByText('No scheduled doses in this period')).toBeVisible();
   await expect(c.getByRole('button', { name: 'Start boost' })).toBeDisabled();
   await days.fill('4');
-  await expect(c.getByText(/^Only one dose until .+ – it gets all 3\.00 ml extra\.$/)).toBeVisible();
+  await expect(c.getByText(/^Only one dose until .+ – it gets all 3 ml extra\.$/)).toBeVisible();
   await expect(c.getByRole('button', { name: 'Start boost' })).toBeEnabled();
   // the daily limit of 20 ml: the whole boost lands on the one dose day, 5 + 18 ml
   await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('18');
-  await expect(c.getByText('With the boost up to about 23.00 ml on one day – more than the daily limit of 20.00 ml. Doses above the limit are skipped.')).toBeVisible();
+  await expect(c.getByText('With the boost up to about 23 ml on one day – more than the daily limit of 20 ml. Doses above the limit are skipped.')).toBeVisible();
   await restore();
 });
 

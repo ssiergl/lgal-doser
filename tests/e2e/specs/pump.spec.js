@@ -20,7 +20,7 @@ test('change the daily amount, save, reload', async ({ page, cleanup }) => {
   const restore = cleanup(() => save(before));
   await save('24');
   expect(await mlOf()).toBe(24);
-  await expect(page.getByText(/4\.00 ml/).first()).toBeVisible();  // 6 doses × 4.00 ml
+  await expect(page.getByText(/\b4 ml/).first()).toBeVisible();  // 6 doses × 4 ml
   await page.reload();
   await expect(amount).toHaveValue('24');
   await restore();
@@ -45,7 +45,7 @@ test('dose now runs and shows on the overview', async ({ page }) => {
   await open(page, '#/pump/1');
   await page.getByRole('textbox', { name: 'Amount ml', exact: true }).fill('3');
   await page.getByRole('button', { name: 'Dose', exact: true }).click();
-  await expect(page.getByText('3.00 ml started')).toBeVisible();
+  await expect(page.getByText('3 ml started')).toBeVisible();
   await page.getByRole('banner').getByRole('link', { name: 'Overview' }).click();
   await expect(page.locator('a.pump-card').first().locator('.running')).toBeVisible();
 });
@@ -78,7 +78,7 @@ test('a running dose can be stopped', async ({ page }) => {
   const c = card(page, 'Dose now');
   await c.getByRole('textbox', { name: 'Amount ml', exact: true }).fill('40');
   await c.getByRole('button', { name: 'Dose', exact: true }).click();
-  await expect(c.getByText(/^[\d.]+ of 40\.00 ml$/)).toBeVisible();
+  await expect(c.getByText(/^[\d.]+ of 40 ml$/)).toBeVisible();
   await expect(c.getByRole('button', { name: 'Dose', exact: true })).toBeDisabled();
   await c.getByRole('button', { name: /Stop$/ }).click();
   await expect(c.getByRole('button', { name: 'Dose', exact: true })).toBeEnabled();
@@ -93,7 +93,7 @@ test('tube replaced (pro view): asks first, then resets the counter', async ({ p
   await open(page, '#/pump/2');
   await proMode(page);
   const c = card(page, 'Consumption');
-  await expect(c.getByText(/^120\.0 of \d+ h$/)).toBeVisible();
+  await expect(c.getByText(/^120 of \d+ h$/)).toBeVisible();
   const ask = page.getByRole('alertdialog');
   await c.getByRole('button', { name: 'Pump tube replaced' }).click();
   await expect(ask).toContainText('Reset the pump tube counter of pump 2?');
@@ -103,7 +103,7 @@ test('tube replaced (pro view): asks first, then resets the counter', async ({ p
   await c.getByRole('button', { name: 'Pump tube replaced' }).click();
   await ask.getByRole('button', { name: 'Pump tube replaced' }).click();
   await expect(c.getByRole('status')).toHaveText('Pump tube counter reset – please fill and calibrate again');
-  await expect(c.getByText(/^0\.0 of \d+ h$/)).toBeVisible();
+  await expect(c.getByText(/^0 of \d+ h$/)).toBeVisible();
   expect((await pumpOf(page, 2)).tube.hours).toBe(0);
   // a new tube: calibrate again
   await expect(page.locator('section.notice.warn')).toContainText('New pump tube – calibrate again');
@@ -143,13 +143,13 @@ test('a boost above the daily limit warns before it starts', async ({ page, clea
   cleanup(() => page.request.post(`/api/v1/pumps/settings?pump=1&daily_limit_ml=${limit}`));
   const planned = (await (await page.request.get('/api/v1/schedule/status')).json()).pumps[0].planned_today_ml;
   expect(planned).toBeGreaterThan(0);
-  await page.request.post(`/api/v1/pumps/settings?pump=1&daily_limit_ml=${planned + 5}`);
+  await page.request.post(`/api/v1/pumps/settings?pump=1&daily_limit_ml=${+(planned + 5).toFixed(2)}`);
   await open(page, '#/pump/1');
   const c = card(page, 'Boost');
   await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('30');
   await c.getByRole('textbox', { name: 'Spread over days' }).fill('3');
   // 10 ml a day on top of the plan, 5 ml are allowed
-  await expect(c.getByText(`With the boost up to about ${(planned + 10).toFixed(2)} ml on one day – more than the daily limit of ${(planned + 5).toFixed(2)} ml. Doses above the limit are skipped.`)).toBeVisible();
+  await expect(c.getByText(`With the boost up to about ${+(planned + 10).toFixed(2)} ml on one day – more than the daily limit of ${+(planned + 5).toFixed(2)} ml. Doses above the limit are skipped.`)).toBeVisible();
   await c.getByRole('textbox', { name: 'Spread over days' }).fill('30');  // 1 ml a day fits
   await expect(c.getByText(/more than the daily limit/)).toHaveCount(0);
 });

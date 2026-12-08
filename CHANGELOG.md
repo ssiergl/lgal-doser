@@ -35,6 +35,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   warning says "Lasts less than 1 more day". "0 days" now stands for an empty container only.
 - Schedule: the 24 h bar shows each dose as a line instead of a dot, inside the ends of the bar,
   so doses around 0:00 and 24:00 no longer stick out; doses already past today are dimmed.
+- Web UI: numbers show at most two decimals and no zeros at the end ("68 ml" instead of
+  "68.00 ml", "2.5 ml" instead of "2.50 ml"), also in input fields. The calibration value shows
+  up to four decimals as the device sends it, the anti-drip retraction up to three (0.125 rev).
 
 ### Fixed
 

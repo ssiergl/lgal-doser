@@ -7,9 +7,9 @@ import { expect, open, test } from './fixtures.js';
 // supply that is too low. Every pump start is refused like on the device.
 const cases = [
   { name: 'no 24 V supply', url: 'http://127.0.0.1:8773', banner: /^No 24 V supply – pumps, LAN and clock module are off/, err: 'No 24 V supply',
-    volts: '8.0 V · missing', cls: /\berr\b/ },
-  { name: '24 V supply too low', url: 'http://127.0.0.1:8774', banner: /^The 24 V supply is too low \(18\.0 V\)/, err: '24 V supply too low',
-    volts: '18.0 V · too low', cls: /\bwarn\b/ },
+    volts: '8 V · missing', cls: /\berr\b/ },
+  { name: '24 V supply too low', url: 'http://127.0.0.1:8774', banner: /^The 24 V supply is too low \(18 V\)/, err: '24 V supply too low',
+    volts: '18 V · too low', cls: /\bwarn\b/ },
 ];
 
 for (const c of cases) {

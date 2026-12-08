@@ -258,7 +258,7 @@ function detail(e, nameOf) {
       const ct = t('hd.ct', { r: num(e.remaining_ml, 2), c: num(e.capacity_ml, 2) });
       return e.since_empty_ml ? ct + ' · ' + t('hd.ct.since', { ml: num(e.since_empty_ml, 2) }) : ct;
     }
-    case 'calibration': return t('hd.cal', { v: num(e.ul_per_rev / 1000, 3), m: num(e.measured_ml, 2), t: num(e.target_ml, 2) });
+    case 'calibration': return t('hd.cal', { v: num(e.ul_per_rev / 1000, 4), m: num(e.measured_ml, 2), t: num(e.target_ml, 2) });
     case 'tube': return t('hd.tube', { h: e.hours });
     case 'boost': {
       if (e.code !== 'started') return t('hd.part', { d: num(e.done_ml, 2), t: num(e.total_ml, 2) });

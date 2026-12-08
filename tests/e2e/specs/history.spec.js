@@ -97,7 +97,7 @@ test('events (pro view): paging, filters, empty period', async ({ page }) => {
   await expect(c.getByText('No events in this period.')).toBeVisible();
   await c.getByRole('radio', { name: '30 days' }).click();
   await expect(rows).toHaveCount(1);
-  await expect(rows.locator('.hi-d')).toHaveText(/^2,?000\.00 of 2,?000\.00 ml$/);
+  await expect(rows.locator('.hi-d')).toHaveText(/^2,?000 of 2,?000 ml$/);
   await expect(rows.locator('.hi-c')).toHaveText('refilled');
 
   // device events: restart, update with versions
@@ -162,25 +162,25 @@ test('events: a late answer does not overwrite a newer filter', async ({ page })
 test('events: the text of every kind', async ({ page }) => {
   const ev = (kind, pump, source, code, extra = {}) => ({ utc: 1794000000, local: '2026-11-07 08:30:00', kind, pump, source, code, ...extra });
   const rows = [
-    [ev('dose', 1, 'schedule', 'success', { target_ml: 2.5, done_ml: 2.5 }), 'Dose · schedule', '2.50 ml', 'done', 'mut'],
-    [ev('dose', 2, 'manual', 'aborted', { target_ml: 5, done_ml: 1.25 }), 'Dose · manual', '1.25 of 5.00 ml', 'stopped', 'err'],
-    [ev('dose', 5, 'schedule', 'success', { target_ml: 2, done_ml: 2, from_empty: true }), 'Dose · schedule', '2.00 ml', 'done · container empty', 'err'],
-    [ev('dose', 1, 'api', 'heartbeat_lost', { target_ml: 4, done_ml: 1 }), 'Dose · API', '1.00 of 4.00 ml', 'stopped (connection)', 'err'],
-    [ev('prime', 3, 'manual', 'aborted', { target_ml: 10, done_ml: 3 }), 'Filling · manual', '3.00 ml', 'stopped', 'err'],
-    [ev('drain', 4, 'manual', 'success', { target_ml: 0, done_ml: 6.2 }), 'Emptying · manual', '6.20 ml', 'done', 'mut'],
-    [ev('calib_run', 1, 'manual', 'success', { target_ml: 10, done_ml: 10 }), 'Calibration run · manual', '10.00 ml', 'done', 'mut'],
+    [ev('dose', 1, 'schedule', 'success', { target_ml: 2.5, done_ml: 2.5 }), 'Dose · schedule', '2.5 ml', 'done', 'mut'],
+    [ev('dose', 2, 'manual', 'aborted', { target_ml: 5, done_ml: 1.25 }), 'Dose · manual', '1.25 of 5 ml', 'stopped', 'err'],
+    [ev('dose', 5, 'schedule', 'success', { target_ml: 2, done_ml: 2, from_empty: true }), 'Dose · schedule', '2 ml', 'done · container empty', 'err'],
+    [ev('dose', 1, 'api', 'heartbeat_lost', { target_ml: 4, done_ml: 1 }), 'Dose · API', '1 of 4 ml', 'stopped (connection)', 'err'],
+    [ev('prime', 3, 'manual', 'aborted', { target_ml: 10, done_ml: 3 }), 'Filling · manual', '3 ml', 'stopped', 'err'],
+    [ev('drain', 4, 'manual', 'success', { target_ml: 0, done_ml: 6.2 }), 'Emptying · manual', '6.2 ml', 'done', 'mut'],
+    [ev('calib_run', 1, 'manual', 'success', { target_ml: 10, done_ml: 10 }), 'Calibration run · manual', '10 ml', 'done', 'mut'],
     [ev('skip', 1, 'schedule', 'missed', { count: 3 }), 'Skipped', '3 doses', 'missed (device off)', 'warn'],
-    [ev('skip', 2, 'schedule', 'daily_limit', { target_ml: 2, count: 1 }), 'Skipped', '2.00 ml', 'daily limit reached', 'warn'],
-    [ev('skip', 5, 'schedule', 'container_empty', { target_ml: 2, count: 1 }), 'Skipped', '2.00 ml', 'container empty', 'warn'],
-    [ev('container', 2, 'manual', 'set', { remaining_ml: 1500, capacity_ml: 2000 }), 'Container · manual', /^1,?500\.00 of 2,?000\.00 ml$/, 'changed', 'mut'],
-    [ev('container', 5, 'manual', 'set', { remaining_ml: 500, capacity_ml: 500, since_empty_ml: 4.5 }), 'Container · manual', '500.00 of 500.00 ml · 4.50 ml since empty', 'changed', 'mut'],
-    [ev('calibration', 1, 'manual', 'set', { ul_per_rev: 245, measured_ml: 9.87, target_ml: 10 }), 'Calibration · manual', '0.245 ml/rev. · measured 9.87 of 10.00 ml', 'changed', 'mut'],
+    [ev('skip', 2, 'schedule', 'daily_limit', { target_ml: 2, count: 1 }), 'Skipped', '2 ml', 'daily limit reached', 'warn'],
+    [ev('skip', 5, 'schedule', 'container_empty', { target_ml: 2, count: 1 }), 'Skipped', '2 ml', 'container empty', 'warn'],
+    [ev('container', 2, 'manual', 'set', { remaining_ml: 1500, capacity_ml: 2000 }), 'Container · manual', /^1,?500 of 2,?000 ml$/, 'changed', 'mut'],
+    [ev('container', 5, 'manual', 'set', { remaining_ml: 500, capacity_ml: 500, since_empty_ml: 4.5 }), 'Container · manual', '500 of 500 ml · 4.5 ml since empty', 'changed', 'mut'],
+    [ev('calibration', 1, 'manual', 'set', { ul_per_rev: 255.73, measured_ml: 9.87, target_ml: 10 }), 'Calibration · manual', '0.2557 ml/rev. · measured 9.87 of 10 ml', 'changed', 'mut'],
     [ev('tube', 3, 'manual', 'set', { hours: 12 }), 'Pump tube · manual', '12 h', 'changed', 'mut'],
-    [ev('boost', 1, 'manual', 'started', { total_ml: 6, days: 3 }), 'Boost · manual', '6.00 ml over 3 days', 'started', 'mut'],
-    [ev('boost', 2, 'mqtt', 'started', { total_ml: 4, doses: 4 }), 'Boost · MQTT', '4.00 ml over 4 doses', 'started', 'mut'],
-    [ev('boost', 1, 'manual', 'cancelled', { total_ml: 6, done_ml: 1 }), 'Boost · manual', '1.00 of 6.00 ml', 'cancelled', 'mut'],
+    [ev('boost', 1, 'manual', 'started', { total_ml: 6, days: 3 }), 'Boost · manual', '6 ml over 3 days', 'started', 'mut'],
+    [ev('boost', 2, 'mqtt', 'started', { total_ml: 4, doses: 4 }), 'Boost · MQTT', '4 ml over 4 doses', 'started', 'mut'],
+    [ev('boost', 1, 'manual', 'cancelled', { total_ml: 6, done_ml: 1 }), 'Boost · manual', '1 of 6 ml', 'cancelled', 'mut'],
     [ev('mode', 3, 'api', 'set', { mode: 'manual_only' }), 'Mode · API', 'Manual only', 'changed', 'mut'],
-    [ev('schedule', 2, 'manual', 'set', { daily_ml: 12, doses: 6 }), 'Schedule · manual', '12.00 ml/day · 6 doses', 'changed', 'mut'],
+    [ev('schedule', 2, 'manual', 'set', { daily_ml: 12, doses: 6 }), 'Schedule · manual', '12 ml/day · 6 doses', 'changed', 'mut'],
     [ev('schedule', 2, 'manual', 'cleared'), 'Schedule · manual', '', 'deleted', 'mut'],
     [ev('locks', 0, 'manual', 'set', { rules: 2 }), 'Lock rules · manual', '2 rules', 'changed', 'mut'],
     [ev('settings', 0, 'api', 'key_added'), 'Settings · API', '', 'API key added', 'mut'],
@@ -234,12 +234,12 @@ test('history: the values of a day under the pointer', async ({ page }) => {
   const slot = (box.width - 34 - 8) / 7;   // margins of the plot: 34 left, 8 right
   const before = await read.boundingBox();
   await svg.hover({ position: { x: 34 + slot * 6.5, y: 60 } });
-  await expect(read).toHaveText('today: 7.50 ml · 6 doses');
-  await expect(svg).toHaveAttribute('aria-label', 'KH: today: 7.50 ml · 6 doses');
+  await expect(read).toHaveText('today: 7.5 ml · 6 doses');
+  await expect(svg).toHaveAttribute('aria-label', 'KH: today: 7.5 ml · 6 doses');
   await expect(hc.locator('.hc-hl')).toHaveCount(1);
   expect(await read.boundingBox()).toEqual(before);
   await svg.hover({ position: { x: 34 + slot * 2.5, y: 60 } });
-  await expect(read).toHaveText(/: 0\.00 ml · 0 doses · 2 skipped$/);
+  await expect(read).toHaveText(/: 0 ml · 0 doses · 2 skipped$/);
   await page.mouse.move(0, 0);
   await expect(read).toHaveText('');
   await expect(hc.locator('.hc-hl')).toHaveCount(0);
@@ -247,14 +247,14 @@ test('history: the values of a day under the pointer', async ({ page }) => {
   // the line runs from axis to axis: the first day sits on the y axis
   await page.getByRole('radio', { name: 'Line' }).click();
   await svg.hover({ position: { x: 34 + 2, y: 60 } });
-  await expect(read).toHaveText(/: 2\.00 ml · 2 doses$/);
+  await expect(read).toHaveText(/: 2 ml · 2 doses$/);
   await expect(hc.locator('.hc-cross')).toHaveCount(1);
 
   await page.getByText('Show as table').click();
   const table = page.locator('details.hc-table table');
   await expect(table.locator('tbody tr')).toHaveCount(7);
-  await expect(table.locator('tbody tr').first().locator('td').nth(1)).toHaveText('7.50');
-  await expect(table.locator('tbody tr').nth(4).locator('td').nth(1)).toHaveText('0.00 (2×)');
+  await expect(table.locator('tbody tr').first().locator('td').nth(1)).toHaveText('7.5');
+  await expect(table.locator('tbody tr').nth(4).locator('td').nth(1)).toHaveText('0 (2×)');
 
   // no valid time on the device: no chart, a note instead
   daily = { keep_days: 400, today: '', days: [] };

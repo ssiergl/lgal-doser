@@ -53,7 +53,7 @@ test('single times: add, change, remove, weekdays, catch-up', async ({ page, cle
   await expect(f.getByRole('textbox', { name: 'Time 2' })).toHaveValue('13:00');  // one hour after the last
   await f.getByRole('textbox', { name: 'Amount 2 in ml' }).fill('1.5');
   await f.getByRole('textbox', { name: 'Time 2' }).fill('07:30');
-  await expect(f.getByText('2 times · 3.50 ml per day')).toBeVisible();
+  await expect(f.getByText('2 times · 3.5 ml per day')).toBeVisible();
 
   await f.getByRole('radio', { name: 'Weekdays' }).click();
   for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
@@ -75,7 +75,7 @@ test('single times: add, change, remove, weekdays, catch-up', async ({ page, cle
   await page.reload();
   await expect(form(page).getByRole('textbox', { name: 'Time 1' })).toHaveValue('07:30');
   await form(page).getByRole('button', { name: 'Remove time' }).first().click();
-  await expect(form(page).getByText('1 times · 2.00 ml per day')).toBeVisible();
+  await expect(form(page).getByText('1 times · 2 ml per day')).toBeVisible();
   await save(page);
   expect((await scheduleOf(page, 5)).times).toHaveLength(1);
   await restore();
@@ -151,7 +151,7 @@ test('spread to single times: the doses of the plan become the times', async ({ 
     await expect(f.getByRole('textbox', { name: `Time ${k + 1}`, exact: true })).toHaveValue(x.time);
     await expect(f.getByRole('textbox', { name: `Amount ${k + 1} in ml`, exact: true })).toHaveValue(String(x.ml));
   }
-  await expect(f.getByText(`${slots.length} times · ${s.today.ml.toFixed(2)} ml per day`)).toBeVisible();
+  await expect(f.getByText(`${slots.length} times · ${+s.today.ml.toFixed(2)} ml per day`)).toBeVisible();
   // nothing saved until Save
   await f.getByRole('button', { name: 'Discard' }).click();
   await expect(f.getByRole('radio', { name: 'Spread' })).toHaveAttribute('aria-checked', 'true');
@@ -170,7 +170,7 @@ test.describe('daily limit', () => {
     await page.request.post(`/api/v1/pumps/settings?pump=2&daily_limit_ml=${limit}`);
     await open(page, '#/pump/2');
     const f = page.locator('section, .card').filter({ has: page.getByRole('heading', { name: 'Schedule', level: 2 }) }).last();  // simple view
-    await expect(f.getByText(`Daily limit ${limit.toFixed(2)} ml – planned ${s.ml.toFixed(2)} ml`)).toBeVisible();
+    await expect(f.getByText(`Daily limit ${+limit.toFixed(2)} ml – planned ${+s.ml.toFixed(2)} ml`)).toBeVisible();
     await f.getByRole('textbox', { name: 'Daily amount ml' }).fill(String(s.ml + 1));
     await f.getByRole('button', { name: 'Save' }).click();
     await expect(f.getByText('The planned amount exceeds the daily limit')).toBeVisible();

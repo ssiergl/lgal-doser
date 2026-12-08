@@ -27,15 +27,15 @@ test('container: refill, change, 2 decimals, empty, no tracking', async ({ page,
   const c = page.locator('section.card.hero');
   const before = await pumpOf(page, 2);
   const restore = cleanup(() => page.request.post(`/api/v1/pumps/container?pump=2&capacity_ml=${before.container.capacity_ml}&remaining_ml=${before.container.remaining_ml}`));
-  await expect(c.getByText('186.00 ml', { exact: true })).toBeVisible();
+  await expect(c.getByText('186 ml', { exact: true })).toBeVisible();
   await c.getByRole('button', { name: 'Refilled' }).click();
   await expect(c.getByRole('status')).toHaveText('Container set to full');
-  await expect(c.getByText('2,000.00 ml', { exact: true })).toBeVisible();
+  await expect(c.getByText('2,000 ml', { exact: true })).toBeVisible();
 
   await c.getByRole('button', { name: 'Change' }).click();
   // the form shows the amounts with 2 decimals, not rounded to whole ml
-  await expect(c.getByRole('textbox', { name: 'Container size' })).toHaveValue('2000.00');
-  await expect(c.getByRole('textbox', { name: 'Content now' })).toHaveValue('2000.00');
+  await expect(c.getByRole('textbox', { name: 'Container size' })).toHaveValue('2000');
+  await expect(c.getByRole('textbox', { name: 'Content now' })).toHaveValue('2000');
   await c.getByRole('textbox', { name: 'Container size' }).fill('1000');
   await c.getByRole('textbox', { name: 'Content now' }).fill('1200');
   await c.getByRole('button', { name: 'Save' }).click();
@@ -43,21 +43,21 @@ test('container: refill, change, 2 decimals, empty, no tracking', async ({ page,
   await c.getByRole('textbox', { name: 'Content now' }).fill('750');
   await c.getByRole('button', { name: 'Save' }).click();
   await expect(c.getByRole('status')).toHaveText('Container saved');
-  await expect(c.getByText('of 1,000.00 ml')).toBeVisible();
+  await expect(c.getByText('of 1,000 ml')).toBeVisible();
   expect((await pumpOf(page, 2)).container).toMatchObject({ tracked: true, capacity_ml: 1000, remaining_ml: 750 });
 
-  // half a ml left: shown as 0.50 ml (not rounded up to 1 ml); less than a day with some left is
+  // half a ml left: shown as 0.5 ml (not rounded up to 1 ml); less than a day with some left is
   // "< 1 day" (the device sends 0.0 days), "0 days" is for an empty container only
   await c.getByRole('button', { name: 'Change' }).click();
   await c.getByRole('textbox', { name: 'Content now' }).fill('0.5');
   await c.getByRole('button', { name: 'Save' }).click();
-  await expect(c.getByText('0.50 ml', { exact: true })).toBeVisible();
+  await expect(c.getByText('0.5 ml', { exact: true })).toBeVisible();
   await expect(c.getByText('< 1 day', { exact: true })).toBeVisible();
   await c.getByRole('button', { name: 'Change' }).click();
-  await expect(c.getByRole('textbox', { name: 'Content now' })).toHaveValue('0.50');
+  await expect(c.getByRole('textbox', { name: 'Content now' })).toHaveValue('0.5');
   await c.getByRole('textbox', { name: 'Content now' }).fill('0');
   await c.getByRole('button', { name: 'Save' }).click();
-  await expect(c.getByText('0.00 ml', { exact: true })).toBeVisible();
+  await expect(c.getByText('0 ml', { exact: true })).toBeVisible();
   await expect(c.getByText('0 days', { exact: true })).toBeVisible();  // empty: the range is 0 days
   await expect(page.getByText('Container empty', { exact: true })).toBeVisible();  // not "almost empty"
   await expect(page.getByText('Container almost empty')).toHaveCount(0);
@@ -111,7 +111,7 @@ test('empty container: amount since empty, make up after refilling', async ({ pa
   // overview: "Empty" with the amount since then below the stats, the range is 0 days
   await open(page, '#/');
   const pc = page.locator('a.pump-card[href="#/pump/5"]');
-  await expect(pc.getByText('Empty · 0.50 ml dosed since', { exact: true })).toBeVisible();
+  await expect(pc.getByText('Empty · 0.5 ml dosed since', { exact: true })).toBeVisible();
   await expect(pc.getByText('0 days', { exact: true })).toBeVisible();
   // the history marks the dose
   const ev = (await (await page.request.get('/api/v1/history?pump=5&kind=dose&limit=1')).json()).events[0];
@@ -119,15 +119,15 @@ test('empty container: amount since empty, make up after refilling', async ({ pa
 
   await open(page, '#/pump/5');
   const c = page.locator('section.card.hero');
-  await expect(c.getByText('Empty · 0.50 ml dosed since (1 dose)', { exact: true })).toBeVisible();
+  await expect(c.getByText('Empty · 0.5 ml dosed since (1 dose)', { exact: true })).toBeVisible();
   await c.getByRole('button', { name: 'Refilled' }).click();
   const ask = page.getByRole('alertdialog', { name: 'Make up the missing amount?' });
-  await expect(ask).toContainText('the pump has dosed 0.50 ml (1 dose)');
-  await expect(ask.getByRole('listitem')).toHaveText('As a boost: 0.50 ml within the next 24 hours, on top of the scheduled doses.');
+  await expect(ask).toContainText('the pump has dosed 0.5 ml (1 dose)');
+  await expect(ask.getByRole('listitem')).toHaveText('As a boost: 0.5 ml within the next 24 hours, on top of the scheduled doses.');
   // "Adjust…" fills the boost card instead
   await ask.getByRole('button', { name: 'Adjust…' }).click();
   const bc = page.locator('section.card.boost');
-  await expect(bc.getByRole('textbox', { name: 'Extra amount' })).toHaveValue('0.50');
+  await expect(bc.getByRole('textbox', { name: 'Extra amount' })).toHaveValue('0.5');
   await expect(bc.getByRole('textbox', { name: 'Spread over' })).toHaveValue('1');
   await expect(bc.getByRole('textbox', { name: 'Extra amount' })).toBeFocused();
   await expect(c.getByText(/ml dosed since/)).toHaveCount(0);  // refilled: the count starts again
@@ -164,7 +164,7 @@ test('empty container: "Adjust…" keeps the focus when the page reloads at once
     await new Promise(r => setTimeout(r, 500));
   });
   const amount = page.locator('section.card.boost').getByRole('textbox', { name: 'Extra amount' });
-  await expect(amount).toHaveValue('0.50');
+  await expect(amount).toHaveValue('0.5');
   await expect(amount).toBeFocused();
   await restore();
 });
@@ -186,10 +186,10 @@ test('empty container: from 255 doses since empty the page shows 255+', async ({
   });
   await open(page, '#/pump/5');
   const c = page.locator('section.card.hero');
-  await expect(c.getByText('Empty · 0.50 ml dosed since (254 doses)', { exact: true })).toBeVisible();
+  await expect(c.getByText('Empty · 0.5 ml dosed since (254 doses)', { exact: true })).toBeVisible();
   doses = 255;
   await page.reload();
-  await expect(c.getByText('Empty · 0.50 ml dosed since (255+ doses)', { exact: true })).toBeVisible();
+  await expect(c.getByText('Empty · 0.5 ml dosed since (255+ doses)', { exact: true })).toBeVisible();
   await restore();
 });
 
@@ -213,7 +213,7 @@ test('empty container: a plan that does not run every day makes up over doses', 
   const c = page.locator('section.card.hero');
   await c.getByRole('button', { name: 'Refilled' }).click();
   const ask = page.getByRole('alertdialog', { name: 'Make up the missing amount?' });
-  await expect(ask.getByRole('listitem')).toHaveText('As a boost: 0.40 ml over the next 2 scheduled doses, ≈ 0.20 ml on top of each.');
+  await expect(ask.getByRole('listitem')).toHaveText('As a boost: 0.4 ml over the next 2 scheduled doses, ≈ 0.2 ml on top of each.');
   await ask.getByRole('button', { name: 'Make up', exact: true }).click();
   await expect(c.getByRole('status')).toHaveText('Container set to full · the missing amount is made up as a boost');
   await expect.poll(boost).toMatchObject({ total_ml: 0.4, days: 0, doses: 2 });
@@ -224,10 +224,10 @@ test('empty container: a plan that does not run every day makes up over doses', 
   await doseApi(page, 3, 0.3);
   await page.reload();
   await c.getByRole('button', { name: 'Refilled' }).click();
-  await expect(ask.getByRole('listitem')).toHaveText('As a boost: 0.30 ml on top of the next scheduled dose.');
+  await expect(ask.getByRole('listitem')).toHaveText('As a boost: 0.3 ml on top of the next scheduled dose.');
   await ask.getByRole('button', { name: 'Adjust…' }).click();
   const bc = page.locator('section.card.boost');
-  await expect(bc.getByRole('textbox', { name: 'Extra amount' })).toHaveValue('0.30');
+  await expect(bc.getByRole('textbox', { name: 'Extra amount' })).toHaveValue('0.3');
   await expect(bc.getByRole('textbox', { name: 'Spread over doses' })).toHaveValue('1');
   expect(await boost()).toBeNull();
   await restore();
@@ -296,7 +296,7 @@ test('manual only: the schedule and boosts pause, manual doses still run', async
   await expect(dose.getByRole('button', { name: 'Dose', exact: true })).toBeEnabled();
   await dose.getByRole('textbox').first().fill('0.5');
   await dose.getByRole('button', { name: 'Dose', exact: true }).click();
-  await expect(dose.getByRole('status')).toHaveText('0.50 ml started');
+  await expect(dose.getByRole('status')).toHaveText('0.5 ml started');
 
   await page.getByRole('banner').getByRole('link', { name: 'Overview' }).click();
   const first = page.locator('a.pump-card').first();
@@ -316,7 +316,7 @@ test('fine-tuning (pro view) and the hint in the simple view', async ({ page, cl
   await s.getByRole('textbox', { name: 'Anti-drip retraction' }).fill('3');  // more than 2 revolutions
   await s.getByRole('button', { name: 'Save' }).click();
   await expect(s.locator('.msg.err')).toBeVisible();
-  await s.getByRole('textbox', { name: 'Anti-drip retraction' }).fill('0.5');
+  await s.getByRole('textbox', { name: 'Anti-drip retraction' }).fill('0.125');
   await s.getByRole('textbox', { name: /^Daily limit/ }).fill('15');
   await s.getByRole('textbox', { name: 'Warning days' }).fill('10');
   await s.getByRole('textbox', { name: 'Alarm days' }).fill('5');
@@ -324,7 +324,7 @@ test('fine-tuning (pro view) and the hint in the simple view', async ({ page, cl
   await saveSettings(page);
   const p = await pumpOf(page, 3);
   expect(p.speed.tier).toBe(2);
-  expect(p.retract).toMatchObject({ setting: 'own', rev: 0.5 });
+  expect(p.retract).toMatchObject({ setting: 'own', rev: 0.125 });
   expect(p.daily.limit_ml).toBe(15);
   expect(p.container).toMatchObject({ own_warn_days: 10, own_low_days: 5 });
   expect(p.direction).toBe('ccw');
@@ -334,8 +334,8 @@ test('fine-tuning (pro view) and the hint in the simple view', async ({ page, cl
   await expect(s.getByRole('group', { name: 'Fine-tuning' })).toHaveCount(0);
   const hint = s.locator('.prohint');
   await expect(hint).toContainText('Speed: Fast');
-  await expect(hint).toContainText('Anti-drip retraction: 0.50 revolutions');
-  await expect(hint).toContainText('Daily limit: 15.00 ml');
+  await expect(hint).toContainText('Anti-drip retraction: 0.125 revolutions');
+  await expect(hint).toContainText('Daily limit: 15 ml');
   await expect(hint).toContainText('Container lasts fewer than: 10 / 5 days');
   await expect(hint).toContainText('Direction of rotation: Counter-clockwise (CCW)');
   await restore();

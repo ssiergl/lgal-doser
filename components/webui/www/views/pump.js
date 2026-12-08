@@ -103,8 +103,8 @@ add({
 
 const refresh = () => { reloadPumps(); reloadSched(); };
 const dec = v => String(v).replace(',', '.');
-// Container amount for an input field: always 2 decimals, no thousands separator
-const mlText = v => Number(v).toFixed(2).replace('.', decimalSep());
+// Amount for an input field: at most 2 decimals, no zeros at the end, no thousands separator
+const mlText = v => String(Number(Number(v).toFixed(2))).replace('.', decimalSep());
 
 // ---------------------------------------------------------------------------
 
@@ -415,7 +415,7 @@ function CalibCard({ p, pro }) {
   // containing block of the fixed overlay and let later cards paint over it
   return html`<section class=${'card' + (p.mode === 'disabled' ? ' off' : '')}><h2>${t('cal.title')}</h2>
     <p class=${cal.calibrated ? 'small' : 'small warn'}>${cal.calibrated
-      ? t('cal.ok', { v: num(cal.ml_per_rev, 3) }) + (when ? ' ' + t('cal.when', { d: when }) : '') : t('cal.none')}</p>
+      ? t('cal.ok', { v: num(cal.ml_per_rev, 4) }) + (when ? ' ' + t('cal.when', { d: when }) : '') : t('cal.none')}</p>
     ${body}
     ${msg.node}
   </section>
@@ -556,7 +556,7 @@ function BoostCard({ p, sp, nowLocal, pro }) {
 function proActive(p) {
   const out = [];
   if (p.speed.tier !== 1) out.push(t('pset.tier') + ': ' + t('tier.' + p.speed.tier));
-  if (p.retract.setting !== 'off') out.push(t('pset.retract') + ': ' + num(p.retract.rev, 2) + ' ' + t('pset.rev'));
+  if (p.retract.setting !== 'off') out.push(t('pset.retract') + ': ' + num(p.retract.rev, 3) + ' ' + t('pset.rev'));
   if (p.daily.limit_ml) out.push(t('pset.limit') + ': ' + num(p.daily.limit_ml, 2) + ' ml');
   const c = p.container;
   if (c.own_warn_days || c.own_low_days) out.push(t('pset.thr') + ': ' + c.warn_days + ' / ' + c.low_days + ' ' + t('pset.days'));
@@ -623,7 +623,7 @@ function SettingsCard({ p, pro }) {
             options=${p.speed.tiers.map((x, i) => [i, `${t('tier.' + i)} · ${num(x.ml_min, 0)} ml/min`])}/></div>
         <div class="field"><span class="lbl">${t('pset.retract')}</span>
           <${Seg} value=${f.retract} onChange=${v => set({ retract: v })} options=${[['off', t('pset.retract.off')],
-            ['global', t('pset.retract.def', { r: num(p.retract.global_rev, 2) })], ['own', t('pset.retract.own')]]}/>
+            ['global', t('pset.retract.def', { r: num(p.retract.global_rev, 3) })], ['own', t('pset.retract.own')]]}/>
           ${f.retract === 'own' && html`<${Amount} value=${f.retractRev} onInput=${v => set({ retractRev: v })} unit=${t('pset.rev')} label=${t('pset.retract')}/>`}
           <span class="mut small">${t('pset.retract.hint')}</span></div>
         <label class="field">${t('pset.limit')}<${Amount} value=${f.limit} onInput=${v => set({ limit: v })}/>

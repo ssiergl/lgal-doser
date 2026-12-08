@@ -131,12 +131,12 @@ test.describe('manual dose during a lock time', () => {
     // dose anyway: started, and the history names the lock time passed over
     await dose.click();
     await dialog.getByRole('button', { name: 'Dose anyway' }).click();
-    await expect(c.getByRole('status')).toHaveText('1.00 ml started');
+    await expect(c.getByRole('status')).toHaveText('1 ml started');
     expect(doses).toEqual([null, null, 'queue', null, 'override']);
     await proMode(page);
     await open(page, '#/history/1');
     const ev = page.locator('.hi-list > li').first();
-    await expect(ev.locator('.hi-d')).toHaveText('1.00 ml · lock time to Calcium passed over');
+    await expect(ev.locator('.hi-d')).toHaveText('1 ml · lock time to Calcium passed over');
 
     // a choice is refused with any other policy
     await page.request.put('/api/v1/schedule/locks', { data: before });

@@ -14,11 +14,11 @@ async function run(page, target) {
   await c.getByRole('textbox', { name: 'Target amount ml' }).fill(target);
   await c.getByRole('button', { name: 'Start calibration' }).click();
   const dlg = page.getByRole('dialog', { name: 'Calibrate pump 5' });
-  await expect(dlg).toContainText(`about ${target}`);
+  await expect(dlg).toContainText(`about ${Number(target)} ml`);
   await dlg.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(dlg).toBeHidden();
   await expect(c.getByText(/Calibration running/)).toBeVisible();
-  await expect(c.getByText(`The pump should have delivered ${target} ml.`)).toBeVisible({ timeout: 15_000 });
+  await expect(c.getByText(`The pump should have delivered ${Number(target)} ml.`)).toBeVisible({ timeout: 15_000 });
   return c;
 }
 

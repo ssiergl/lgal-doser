@@ -78,10 +78,11 @@ export function errText(e) {
 // Decimal separator of the UI language ("," or ".")
 export const decimalSep = () => (1.5).toLocaleString(lang).charAt(1);
 
-// Numbers in the UI language
+// Numbers in the UI language: rounded to at most `digits` decimals, without zeros at the end
+// (2.50 -> "2,5", 68.00 -> "68")
 export function num(v, digits = 0) {
   if (v === null || v === undefined || Number.isNaN(+v)) return '–';
-  return Number(v).toLocaleString(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return Number(v).toLocaleString(lang, { minimumFractionDigits: 0, maximumFractionDigits: digits });
 }
 
 add({
