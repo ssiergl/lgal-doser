@@ -48,7 +48,7 @@ constexpr Rgb kWhite{1, 0.58f, 0.58f};
 
 Rgb scale(Rgb c, float f) { return {c.r * f, c.g * f, c.b * f}; }
 
-// 1..0..1 pulse with period in ms: starts bright, so that even a dose of 2 s shows
+// 1..0..1 pulse with period in ms: starts bright, so that even a state of 2 s shows
 float pulse(int64_t t_ms, uint32_t period_ms) {
     float phase = static_cast<float>(t_ms % period_ms) / static_cast<float>(period_ms);
     return 0.5f + 0.5f * cosf(phase * 2.0f * static_cast<float>(M_PI));

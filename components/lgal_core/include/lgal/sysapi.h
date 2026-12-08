@@ -48,7 +48,7 @@ void add_i18n(const char* js);
 // Page for "/" (called after the setup check and login)
 void set_home_page(esp_err_t (*send)(httpd_req_t* req));
 // Called before a requested restart (POST /api/v1/system/reboot) in a task of
-// its own, e.g. to stop the pumps: the device restarts when it returns, at the
+// its own, e.g. to stop the actuators: the device restarts when it returns, at the
 // earliest 1 s after the answer.
 void set_restart_hook(void (*prepare)());
 

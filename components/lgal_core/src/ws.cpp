@@ -91,7 +91,7 @@ esp_err_t pre_handshake(httpd_req_t* req) {
         http::send_error(req, "401 Unauthorized", "unauthorized", "Login required");
         return ESP_FAIL;
     }
-    if (!settings::setup_completed()) {  // live values and priming only after the first setup
+    if (!settings::setup_completed()) {  // live values and commands only after the first setup
         http::send_error(req, "409 Conflict", "setup_required", "Complete the first setup first");
         return ESP_FAIL;
     }

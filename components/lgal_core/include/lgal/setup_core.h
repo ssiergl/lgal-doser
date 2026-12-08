@@ -6,7 +6,7 @@
 // (spec 2). Until then the device only lets the setup itself through: the
 // wizard and what its steps need (sign-in, network, time, language, system
 // information), the maintenance page and firmware updates.
-// Everything else - pumps, schedules, history, backup, MQTT, engineering,
+// Everything else - the device's own API, backup, MQTT, engineering,
 // the web UI and its WebSocket - answers 409 "setup_required" (pages: a
 // redirect to /setup). Pure logic, tested on the host.
 

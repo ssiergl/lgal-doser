@@ -6,7 +6,7 @@
 // bundle or an uploaded CA certificate). Last will "<base>/status" =
 // "offline" (retained), "online" after each connect. Reconnects on its own.
 // The application publishes its data and handles commands through the
-// callbacks (doser: doser_app/mqtt_ha).
+// callbacks.
 //
 // REST (admin):
 //   GET    /api/v1/mqtt      settings (without password), status, CA info
@@ -86,7 +86,7 @@ struct Status {
 Status status();
 bool connected();
 
-// Topic below the base topic: "pump/1/state" -> "<base>/pump/1/state"
+// Topic below the base topic: "sensor/1/state" -> "<base>/sensor/1/state"
 std::string topic(const char* suffix);
 // From application tasks (blocks while sending); false when not connected
 bool publish(const std::string& topic, const char* payload, int len, bool retain, int qos = 0);

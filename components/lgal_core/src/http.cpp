@@ -90,7 +90,7 @@ bool deny(httpd_req_t* req, auth::Result r) {
     return false;
 }
 // Every closed connection (also LRU purge): WebSocket clients are forgotten
-// (priming of that client stops). The hook has to close the socket itself.
+// (what the device runs for that client stops). The hook has to close the socket itself.
 void on_close(httpd_handle_t, int fd) {
     ws::socket_closed(fd);
     close(fd);
@@ -105,7 +105,7 @@ esp_err_t start() {
     cfg.max_open_sockets = kMaxOpenSockets;
     cfg.lru_purge_enable = true;
     cfg.uri_match_fn = httpd_uri_match_wildcard;
-    cfg.core_id = 0;          // network core; core 1 later belongs to the dosing engine
+    cfg.core_id = 0;          // network core; core 1 is left to the device
     cfg.recv_wait_timeout = 15;
     cfg.send_wait_timeout = 15;
     cfg.close_fn = on_close;

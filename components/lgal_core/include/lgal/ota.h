@@ -41,7 +41,7 @@
 // http_status, too_many_redirects, invalid_size, sha256_mismatch, those of
 // the manifest (manifest_invalid, no_build, …) and those of the upload.
 //
-// Flow: ask guard (e.g. "no dosing active") -> lock pumps ->
+// Flow: ask guard (e.g. "no actuator running") -> lock the device ->
 // check header (chip, flash size, project name, board) -> write to inactive slot ->
 // verify image -> switch boot partition -> reboot.
 // The new image starts as PENDING_VERIFY and is marked valid after
@@ -61,10 +61,10 @@
 
 namespace lgal::ota {
 
-// Returns false (+ error code, e.g. "pump_running") if no update is allowed right now.
+// Returns false (+ the device's error code) if no update is allowed right now.
 using Guard = std::function<bool(std::string& reason)>;
 // Called with true before flashing and with false after an abort
-// (lock/unlock pumps).
+// (lock/unlock the device's actuators).
 using LockHook = std::function<void(bool locked)>;
 
 void set_guard(Guard guard);
@@ -115,7 +115,7 @@ Status status();
 // Starts an update from url in the background (source e.g. "api").
 // nullptr = started; otherwise "invalid_url", "http_not_allowed",
 // "ota_in_progress", "no_ota_partition", "no_memory" or "guard" (then
-// *reason holds the guard's code, e.g. "pump_running").
+// *reason holds the guard's code).
 const char* start_url(const char* url, const char* source, std::string* reason = nullptr);
 
 esp_err_t register_handlers(httpd_handle_t server);

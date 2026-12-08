@@ -16,7 +16,7 @@
 // Client -> server: {"type":"...","id"?:n, ...}; the reply has the same
 // type and id plus "ok" and on failure "error" (code):
 //   {"type":"ping"}  -> {"type":"ping","ok":true}
-//   other types: registered with on_message (e.g. "prime", dosing_api.h)
+//   other types: registered by the device with on_message
 //   unknown type     -> {"type":"error","error":"unknown_type"}
 //
 // A connection ends when its session is logged out (password change,

@@ -7,7 +7,7 @@
 //
 // JSON form (GET/PUT /api/v1/mqtt, see mqtt.h):
 //   {"enabled":true,"host":"broker.local","port":1883,"tls":"off|bundle|custom",
-//    "username":"doser","password":"...","base_topic":"lg-aquatic-life/doser/lgal-doser-eeff",
+//    "username":"user","password":"...","base_topic":"lg-aquatic-life/<type>/lgal-<type>-eeff",
 //    "discovery":true,"discovery_prefix":"homeassistant","control":false}
 // PUT accepts partial documents: missing members keep their value. The
 // password is never sent back ("password_set" instead); an omitted password
@@ -45,7 +45,7 @@ struct Config {
     char base_topic[kTopicMax + 1] = "";
     bool discovery = true;  // Home Assistant MQTT discovery
     char discovery_prefix[kPrefixMax + 1] = "homeassistant";
-    bool control = false;   // accept commands (dosing, schedule, stop)
+    bool control = false;   // accept the device's commands
 };
 
 uint16_t port(const Config& c);  // with default

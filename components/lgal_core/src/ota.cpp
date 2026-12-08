@@ -151,7 +151,7 @@ bool check_header(const uint8_t* data, std::string& err, const char*& code) {
         err = std::string("Wrong project: ") + std::string(desc->project_name, strnlen(desc->project_name, 32));
         return false;
     }
-    // other circuit board: other pins, other pump count
+    // other circuit board: other pins, other hardware
     if (const std::string b = image_board(data + kBoardDescOffset, sizeof(BoardDesc)); b != LGAL_BOARD_ID) {
         code = "wrong_board";
         err = b.empty() ? std::string("Firmware has no board ID")
@@ -288,7 +288,7 @@ esp_err_t post_firmware(httpd_req_t* req) {
 
     ESP_LOGI(TAG, "OTA successful, rebooting in 1 s");
     http::send_json(req, "{\"status\":\"ok\",\"reboot\":true}");
-    // pumps stay locked, LED stays on OTA until reboot
+    // the device stays locked, LED stays on OTA until reboot
     led::set(led::State::Ota, true);
     schedule_restart(1000);
     return ESP_OK;
@@ -496,7 +496,7 @@ void download(const UrlJob& job) {
     } else {
         ESP_LOGI(TAG, "Update successful, rebooting in 2 s");
         set_progress(State::Rebooting);
-        led::set(led::State::Ota, true);  // pumps stay locked until the reboot
+        led::set(led::State::Ota, true);  // the device stays locked until the reboot
         schedule_restart(2000);
     }
 }

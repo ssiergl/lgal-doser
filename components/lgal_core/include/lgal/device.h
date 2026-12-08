@@ -17,7 +17,7 @@ void init();
 
 const std::string& mac_str();       // "AA:BB:CC:DD:EE:FF" (base MAC)
 const std::string& short_id();      // "eeff" (last 2 bytes, lower case)
-// Factory host name "lgal-doser-eeff": never changes, so it serves as MQTT
+// Factory host name "lgal-<type>-eeff" (CONFIG_LGAL_DEVICE_TYPE): never changes, so it serves as MQTT
 // client id and in the default MQTT base topic
 const std::string& default_hostname();
 std::string hostname();             // in use (DHCP, mDNS): own, from the name or default
