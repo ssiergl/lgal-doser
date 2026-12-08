@@ -1,3 +1,6 @@
 [submodule "brand"]
 	path = brand
 	url = https://github.com/ssiergl/lgal-brand.git
+[submodule "components/lgal_core"]
+	path = components/lgal_core
+	url = https://github.com/ssiergl/lgal-core.git

@@ -1,8 +1,0 @@
-# SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
-# SPDX-License-Identifier: GPL-3.0-or-later
-
-dependencies:
-  idf: ">=6.0"
-  espressif/w5500: "^2.0.1"
-  espressif/mdns: "*"
-  espressif/mqtt: "1.1.0"
