@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true  # brand/: the logo and the shared web design
+          submodules: true  # brand/: the logo and the shared web design; components/lgal_core: the shared core
       - name: Tag matches version.txt
         run: |
           v="$(tr -d ' \n' < version.txt)"

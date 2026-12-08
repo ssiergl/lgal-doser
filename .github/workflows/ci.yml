@@ -22,8 +22,11 @@ jobs:
       - name: Install clang
         run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends clang libclang-rt-dev
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            ca-certificates git clang libclang-rt-dev
       - uses: actions/checkout@v7
+        with:
+          submodules: true  # components/lgal_core: the host tests and fuzzers build its sources (needs git)
       - name: Host tests (AddressSanitizer, UndefinedBehaviorSanitizer)
         run: SAN=1 HOST_CXX=clang++ sh tests/host/run.sh
       - name: Fuzz parsers (short run)
@@ -40,7 +43,7 @@ jobs:
             ca-certificates git python3 python3-pytest nodejs npm cppcheck
       - uses: actions/checkout@v7
         with:
-          submodules: true  # brand/: the contract test (tests/tools) runs the mock, which serves files from it
+          submodules: true  # brand/, components/lgal_core: the mock serves files from both, cppcheck reads the core
       - name: Translations
         run: python3 tests/i18n/check_translations.py
       - name: Python tools (pytest)
@@ -67,7 +70,7 @@ jobs:
             ca-certificates git python3 nodejs npm
       - uses: actions/checkout@v7
         with:
-          submodules: true  # brand/: the mock serves the logo and the shared web design from it
+          submodules: true  # brand/, components/lgal_core: the mock serves the logo, the shared web design and the core's pages
       - name: Install Playwright, Chromium, WebKit and Firefox
         run: |
           npm ci --prefix tests/e2e --ignore-scripts --no-audit --no-fund
@@ -93,7 +96,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true  # brand/: the logo and the shared web design
+          submodules: true  # brand/: the logo and the shared web design; components/lgal_core: the shared core
       - name: Build ${{ matrix.board }} ${{ matrix.variant }}
         shell: bash
         run: |
