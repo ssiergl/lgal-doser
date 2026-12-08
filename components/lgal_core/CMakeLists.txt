@@ -2,11 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # The flags of the language picker are part of the shared web design in the brand
-# repository (Git submodule brand/, web/ is GPL-3.0-or-later)
-idf_build_get_property(project_dir PROJECT_DIR)
-set(flags_js "${project_dir}/brand/web/flags.js")
-if(NOT EXISTS "${flags_js}")
-    message(FATAL_ERROR "brand/ is empty: run 'git submodule update --init' (or clone with --recursive)")
+# repository (web/ is GPL-3.0-or-later). The device repository has it as Git
+# submodule brand/; another place: set LGAL_BRAND_DIR before project() or with
+# idf.py -DLGAL_BRAND_DIR=<path>.
+if(NOT DEFINED LGAL_BRAND_DIR)
+    idf_build_get_property(project_dir PROJECT_DIR)
+    set(LGAL_BRAND_DIR "${project_dir}/brand")
+endif()
+set(flags_js "${LGAL_BRAND_DIR}/web/flags.js")
+# the early requirements pass does not see the device's variables: check only in the build
+if(NOT CMAKE_BUILD_EARLY_EXPANSION AND NOT EXISTS "${flags_js}")
+    message(FATAL_ERROR "${LGAL_BRAND_DIR} is empty: run 'git submodule update --init' (or clone with --recursive)")
 endif()
 
 idf_component_register(
