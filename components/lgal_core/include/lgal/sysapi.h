@@ -19,7 +19,8 @@
 //                                   string, NTP host ("" = off), manual time (tertiary
 //                                   source) as UTC seconds or as device wall time
 //                                   "YYYY-MM-DDTHH:MM[:SS]"
-//   GET    /i18n.js                 shared translation base of the pages
+//   GET    /i18n.js                 shared translation base of the pages, followed by
+//                                   the device's texts (add_i18n)
 //   GET    /flags.js                flag icons of the languages (pages and web UI)
 
 #include "esp_err.h"
@@ -40,6 +41,10 @@ void add_link(const char* id, const char* name, const char* path);
 // Device-specific keys of /api/v1/system/info: write() adds them to the
 // top-level object (an open lgal::Json object), on every request.
 void add_info(void (*write)(Json& j));
+// Device-specific texts of the pages above, e.g. the error codes of its OTA
+// guard: JavaScript appended to /i18n.js, typically "i18n.add({en:{…},de:{…}});".
+// js must stay valid (embedded file or literal).
+void add_i18n(const char* js);
 // Page for "/" (called after the setup check and login)
 void set_home_page(esp_err_t (*send)(httpd_req_t* req));
 // Called before a requested restart (POST /api/v1/system/reboot) in a task of

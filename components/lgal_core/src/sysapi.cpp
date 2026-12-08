@@ -53,6 +53,7 @@ struct Link {
 };
 std::vector<Link> s_links;
 std::vector<void (*)(Json&)> s_info;
+std::vector<const char*> s_i18n;
 void (*s_restart_hook)() = nullptr;
 
 }  // namespace
@@ -135,7 +136,14 @@ esp_err_t get_root(httpd_req_t* req) {
 esp_err_t get_i18n(httpd_req_t* req) {
     httpd_resp_set_type(req, "text/javascript; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
-    return httpd_resp_send(req, i18n_js_start, i18n_js_end - i18n_js_start - 1);
+    if (s_i18n.empty()) return httpd_resp_send(req, i18n_js_start, i18n_js_end - i18n_js_start - 1);
+    // the device's texts (add_i18n) after the base, which defines window.i18n
+    esp_err_t err = httpd_resp_send_chunk(req, i18n_js_start, i18n_js_end - i18n_js_start - 1);
+    for (const char* js : s_i18n) {
+        if (err == ESP_OK) err = httpd_resp_send_chunk(req, "\n", 1);
+        if (err == ESP_OK) err = httpd_resp_send_chunk(req, js, HTTPD_RESP_USE_STRLEN);
+    }
+    return err == ESP_OK ? httpd_resp_send_chunk(req, nullptr, 0) : err;
 }
 
 // Flag icons of the languages (device pages and web UI) -> no login
@@ -502,6 +510,7 @@ void reg(httpd_handle_t s, const char* uri, httpd_method_t m, esp_err_t (*h)(htt
 
 void add_link(const char* id, const char* name, const char* path) { s_links.push_back({id, name, path}); }
 void add_info(void (*write)(Json& j)) { s_info.push_back(write); }
+void add_i18n(const char* js) { s_i18n.push_back(js); }
 
 void set_home_page(esp_err_t (*send)(httpd_req_t* req)) { s_home = send; }
 void set_restart_hook(void (*prepare)()) { s_restart_hook = prepare; }
