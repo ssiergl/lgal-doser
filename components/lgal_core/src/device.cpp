@@ -95,6 +95,8 @@ std::string load_secret(bool* created) {
 }
 }  // namespace
 
+static_assert(sizeof(CONFIG_LGAL_DEVICE_TYPE) > 1, "set CONFIG_LGAL_DEVICE_TYPE in the device's sdkconfig.defaults");
+
 void init() {
     uint8_t mac[6] = {};
     esp_efuse_mac_get_default(mac);

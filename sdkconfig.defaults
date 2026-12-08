@@ -30,6 +30,11 @@ CONFIG_SPIRAM_SPEED_80M=y
 # to SPI DMA. Docs: "Memory" in docs/technical.md.
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 
+# Device identity in lgal_core: host name lgal-doser-xxxx, MQTT namespace
+# lg-aquatic-life/doser/…, mDNS service name until the device has a name
+CONFIG_LGAL_DEVICE_TYPE="doser"
+CONFIG_LGAL_PRODUCT_NAME="LG Aquatic Life Doser"
+
 # OTA: rollback on failed boot (bootloader feature!)
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 

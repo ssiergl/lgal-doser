@@ -5,10 +5,18 @@ menu "LG Aquatic Life Core"
 
     config LGAL_DEVICE_TYPE
         string "Device type (hostname/topic prefix)"
-        default "doser"
+        default ""
         help
-            Used for the hostname (lgal-<type>-xxxx) and later the MQTT namespace
-            lg-aquatic-life/<type>/<id>/.
+            Set by the device in its sdkconfig.defaults (e.g. "doser"). Used for the
+            hostname (lgal-<type>-xxxx), the MQTT namespace lg-aquatic-life/<type>/<id>/
+            and the mDNS service. Must not be empty.
+
+    config LGAL_PRODUCT_NAME
+        string "Product name (mDNS service name without a device name)"
+        default "LG Aquatic Life"
+        help
+            Set by the device in its sdkconfig.defaults (e.g. "LG Aquatic Life Doser").
+            The mDNS service shows it as long as the admin has not named the device.
 
     config LGAL_SETUP_AP_TIMEOUT_MIN
         int "Runtime of the setup AP opened via the button (minutes)"
