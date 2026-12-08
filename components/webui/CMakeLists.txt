@@ -5,6 +5,8 @@ idf_component_register(
     SRCS "src/webui.cpp"
     INCLUDE_DIRS "include"
     REQUIRES lgal_core esp_http_server
+    # the doser's texts on the pages of lgal_core (lgal::sysapi::add_i18n)
+    EMBED_TXTFILES "core_i18n.js"
 )
 
 # Pack www/ into one gzip blob at build time (pack.py) and embed it, together

@@ -666,7 +666,9 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/v1/system/info":
             return self.send(200, {"device": {"hostname": "lgal-doser-e4f5", "setup_completed": True},
                                    "firmware": {"version": "0.5.0-dev", "partition": "ota_0"}, "time": {"valid": True}})
-        if p == "/i18n.js": return self.send(200, open(ROOT + "/components/lgal_core/www/i18n.js", "rb").read(), "text/javascript")
+        if p == "/i18n.js":  # as on the device: the base of lgal_core, then the doser's texts (sysapi::add_i18n)
+            return self.send(200, open(ROOT + "/components/lgal_core/www/i18n.js", "rb").read() + b"\n"
+                             + open(ROOT + "/components/webui/core_i18n.js", "rb").read(), "text/javascript")
         if p == "/flags.js": return self.send(200, open(ROOT + "/brand/web/flags.js", "rb").read(), "text/javascript")
         if p == "/api/v1/system/language": return self.send(200, {"language": LANG["v"], "languages": sys_mock.LANGUAGES})
         if p == "/api/v1/engineering/dosing": return self.send(200, ENG)
