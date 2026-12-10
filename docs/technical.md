@@ -25,7 +25,7 @@ tools/                  provision.py, ap_password.py, ota_upload.py, acceptance.
 tests/host/             host tests (TMC protocol, current, ramp, calendar, time zones, dosing and schedule logic and their JSON, LED alarms, history, backup, MQTT/Home Assistant),
                         the pump lock while a move starts and the EEPROM erased during a write (real threads), simulation of dosing engine and scheduler (`tests/host/run.sh`);
                         the core has its own tests in components/lgal_core/tests
-tests/fuzz/             fuzzers for all parsers of external input (`tests/fuzz/run.sh`)
+tests/fuzz/             fuzzer for the doser's parsers of external input, on the engine of the core (`tests/fuzz/run.sh`)
 tests/i18n/, tools/, size/, lint/  translations, Python tools, image size, ESLint and cppcheck (see Checks)
 tests/e2e/              end-to-end tests of the web UI in Chromium against the mock (Playwright, see Checks)
 partitions*.csv         final partition tables per flash size (can only be changed over USB!)
@@ -88,11 +88,13 @@ The core tests its own parts (JSON, sign-in, network and MQTT settings, DNS answ
 WebSocket, update manifest) in its repository, with host tests, a fuzzer, cppcheck and a build
 check of a minimal device (`components/lgal_core/tests`, see its README); its CI runs them.
 
-Fuzzers for everything that reads external input: API bodies (JSON, backup, network, MQTT,
-schedule, locks), query values, cookie/Authorization headers, WebSocket origin, update manifest
-and DNS packets in the setup Wi-Fi. They mutate valid sample documents at random (byte and JSON
-value level) and always run under both sanitizers. Arguments: rounds per target (default
-200000) and seed; a crash can be reproduced with the same seed.
+A fuzzer for the doser's parsers of external input: API bodies (backup, schedule, locks) and
+query values (times, dates, history kinds, backup parts, time zones). The core fuzzes its own
+(JSON, network, MQTT, cookie/Authorization headers, WebSocket origin, update manifest, DNS
+packets in the setup Wi-Fi) with the same engine, `components/lgal_core/tests/fuzz/fuzz.h`.
+They mutate valid sample documents at random (byte and JSON value level) and always run under
+both sanitizers. Arguments: rounds per target (default 200000) and seed; a crash can be
+reproduced with the same seed.
 
 ```bash
 tests/fuzz/run.sh 1000000 2
