@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Must give the same values as the firmware (tests/host/test_auth.cpp, test_derive): the label
-# printed at provisioning and the passwords the device accepts come from the same formula.
+# Must give the same values as the firmware (components/lgal_core/tests/host/test_auth.cpp,
+# test_derive): the label printed at provisioning and the passwords the device accepts come from
+# the same formula.
 import pytest
 
 import ap_password

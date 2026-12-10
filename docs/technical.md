@@ -22,8 +22,9 @@ components/webui/       web UI (M5): www/ (Preact + htm, no build), pack.py embe
 brand/                  brand repository as Git submodule: the logo (not GPL, see TRADEMARKS.md) and web/, the shared design of the pages (GPL)
 main/                   wiring of the components (app_main)
 tools/                  provision.py, ap_password.py, ota_upload.py, acceptance.py, endurance.py, release.sh, make_manifest.py, channel_manifest.py, release_notes.py, third_party_notices.py, sbom.py, mock/ (device mock for the web UI)
-tests/host/             host tests (TMC protocol, current, ramp, calendar, time zones, JSON, dosing and schedule logic, LED alarms, history, backup, MQTT/Home Assistant, update manifest),
-                        the pump lock while a move starts and the EEPROM erased during a write (real threads), simulation of dosing engine and scheduler (`tests/host/run.sh`)
+tests/host/             host tests (TMC protocol, current, ramp, calendar, time zones, dosing and schedule logic and their JSON, LED alarms, history, backup, MQTT/Home Assistant),
+                        the pump lock while a move starts and the EEPROM erased during a write (real threads), simulation of dosing engine and scheduler (`tests/host/run.sh`);
+                        the core has its own tests in components/lgal_core/tests
 tests/fuzz/             fuzzers for all parsers of external input (`tests/fuzz/run.sh`)
 tests/i18n/, tools/, size/, lint/  translations, Python tools, image size, ESLint and cppcheck (see Checks)
 tests/e2e/              end-to-end tests of the web UI in Chromium against the mock (Playwright, see Checks)
@@ -82,6 +83,10 @@ overflows and undefined behaviour):
 ```bash
 SAN=1 tests/host/run.sh
 ```
+
+The core tests its own parts (JSON, sign-in, network and MQTT settings, DNS answers, names,
+WebSocket, update manifest) in its repository, with host tests, a fuzzer, cppcheck and a build
+check of a minimal device (`components/lgal_core/tests`, see its README); its CI runs them.
 
 Fuzzers for everything that reads external input: API bodies (JSON, backup, network, MQTT,
 schedule, locks), query values, cookie/Authorization headers, WebSocket origin, update manifest

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # The beta channel must pick versions the way the device compares them
-# (tests/host/test_ota_manifest.cpp): otherwise the channel and the device disagree on "newer".
+# (components/lgal_core/tests/host/test_ota_manifest.cpp): otherwise the channel and the device
+# disagree on "newer".
 import json
 import subprocess
 import sys

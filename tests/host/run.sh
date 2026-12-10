@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Builds and runs the host tests (no ESP-IDF needed).
+# Builds and runs the host tests of the doser (no ESP-IDF needed); those of the core are in
+# components/lgal_core/tests/host.
 #   tests/host/run.sh        Tests
 #   tests/host/run.sh -v     simulations with engine log
 #   SAN=1 tests/host/run.sh  under AddressSanitizer and UndefinedBehaviorSanitizer
@@ -27,81 +28,6 @@ $CXX \
     components/doser_app/src/dosing_core.cpp \
     -o "$OUT/core"
 "$OUT/core"
-
-echo
-$CXX \
-    -I components/lgal_core/include \
-    tests/host/test_json.cpp \
-    components/lgal_core/src/json.cpp \
-    components/lgal_core/src/json_reader.cpp \
-    -o "$OUT/json"
-"$OUT/json"
-
-echo
-$CXX \
-    -I components/lgal_core/include \
-    tests/host/test_auth.cpp \
-    components/lgal_core/src/sha256.cpp \
-    components/lgal_core/src/auth_core.cpp \
-    -o "$OUT/auth"
-"$OUT/auth"
-
-echo
-$CXX \
-    -I components/lgal_core/include \
-    tests/host/test_net_config.cpp \
-    components/lgal_core/src/net_config.cpp \
-    components/lgal_core/src/json.cpp \
-    components/lgal_core/src/json_reader.cpp \
-    -o "$OUT/net_config"
-"$OUT/net_config"
-
-echo
-$CXX \
-    -I components/lgal_core/include \
-    tests/host/test_mqtt_config.cpp \
-    components/lgal_core/src/mqtt_config.cpp \
-    components/lgal_core/src/net_config.cpp \
-    components/lgal_core/src/json.cpp \
-    components/lgal_core/src/json_reader.cpp \
-    -o "$OUT/mqtt_config"
-"$OUT/mqtt_config"
-
-echo
-$CXX \
-    -I components/lgal_core/include \
-    tests/host/test_dns.cpp \
-    components/lgal_core/src/dns_reply.cpp \
-    -o "$OUT/dns"
-"$OUT/dns"
-
-echo
-$CXX \
-    -I components/lgal_core/include \
-    tests/host/test_device_name.cpp \
-    components/lgal_core/src/device_name.cpp \
-    -o "$OUT/device_name"
-"$OUT/device_name"
-
-echo
-$CXX \
-    -I components/lgal_core/include \
-    tests/host/test_ws.cpp \
-    components/lgal_core/src/ws_core.cpp \
-    components/lgal_core/src/json.cpp \
-    components/lgal_core/src/json_reader.cpp \
-    -o "$OUT/ws"
-"$OUT/ws"
-
-echo
-$CXX \
-    -I components/lgal_core/include \
-    tests/host/test_ota_manifest.cpp \
-    components/lgal_core/src/ota_manifest.cpp \
-    components/lgal_core/src/ota_image.cpp \
-    components/lgal_core/src/json_reader.cpp \
-    -o "$OUT/ota_manifest"
-"$OUT/ota_manifest"
 
 echo
 # Motion layer unchanged with real threads against fake drivers and step clocks (lock races)
