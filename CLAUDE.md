@@ -149,3 +149,10 @@ Please check how many independent hardware clocks (RMT/MCPWM/LEDC) the ESP32-S3 
 - `components/lgal_core/` is a checkout of its own repository: commit a core change there (and push
   it first), then commit the new submodule pointer in this repository. Nothing doser-specific goes
   into the core; the doser hands it in through Kconfig values and hooks.
+
+---
+
+## 6. Working rules
+
+Commits, translations, pushing, CI and content follow the rules of all LG Aquatic Life
+repositories, which hold for every session: @CONTRIBUTING.md
