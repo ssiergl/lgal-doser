@@ -282,8 +282,10 @@ neuere Vorabversion draußen ist, lässt es unverändert. Geräte im Beta-Kanal 
 
 `.github/workflows/ci.yml` führt bei jedem Push auf `main`, jedem Pull Request und jedem
 Release die Host-Tests unter beiden Sanitizern, einen kurzen Fuzz-Lauf, die Prüfungen, die
-End-to-End-Tests der Weboberfläche und den Build aller drei Varianten aus (im Container
-`espressif/idf:v6.1.1`).
+End-to-End-Tests der Weboberfläche und den Build aller drei Varianten aus. Jeder Job läuft in
+einem Debian-Container (GitHub bietet nur Ubuntu-Runner an); die Builds bekommen ESP-IDF 6.1.1
+von der Action des Core (`components/lgal_core/.github/actions/esp-idf`), auch im
+Release-Workflow.
 
 ## Erstinbetriebnahme (einmalig per USB, vor dem Einbau)
 
