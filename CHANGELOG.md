@@ -20,6 +20,7 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Firmware: the shared base (network, sign-in, updates, MQTT, maintenance and setup pages) now
   lives in its own repository [lgal-core](https://github.com/ssiergl/lgal-core), included as Git
   submodule `components/lgal_core`, so the coming LG Aquatic Life devices use the same core.
+  0.1.3 contains [LGAL Core 1.1.0](https://github.com/ssiergl/lgal-core/blob/v1.1.0/CHANGELOG.md).
   The doser behaves as before. Clone with `git clone --recursive` (or run
   `git submodule update --init` in an existing checkout).
 
