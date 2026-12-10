@@ -21,8 +21,9 @@ components/webui/       Weboberfläche (M5): www/ (Preact + htm, ohne Build), pa
 brand/                  Marken-Repository als Git-Submodul: das Logo (nicht GPL, siehe TRADEMARKS.md) und web/, das gemeinsame Design der Seiten (GPL)
 main/                   Verdrahtung der Komponenten (app_main)
 tools/                  provision.py, ap_password.py, ota_upload.py, acceptance.py, endurance.py, release.sh, make_manifest.py, channel_manifest.py, release_notes.py, third_party_notices.py, sbom.py, mock/ (Geräte-Mock für die Weboberfläche)
-tests/host/             Host-Tests (TMC-Protokoll, Strom, Rampe, Kalender, Zeitzonen, JSON, Dosier- und Zeitplan-Logik, LED-Alarme, Historie, Datensicherung, MQTT/Home Assistant, Update-Manifest),
-                        die Pumpensperre beim Anlaufen einer Bewegung und das Löschen des EEPROMs während eines Schreibvorgangs (echte Threads), Simulation von Dosier-Engine und Scheduler (`tests/host/run.sh`)
+tests/host/             Host-Tests (TMC-Protokoll, Strom, Rampe, Kalender, Zeitzonen, Dosier- und Zeitplan-Logik und ihr JSON, LED-Alarme, Historie, Datensicherung, MQTT/Home Assistant),
+                        die Pumpensperre beim Anlaufen einer Bewegung und das Löschen des EEPROMs während eines Schreibvorgangs (echte Threads), Simulation von Dosier-Engine und Scheduler (`tests/host/run.sh`);
+                        der Core hat eigene Tests in components/lgal_core/tests
 tests/fuzz/             Fuzzer für alle Parser mit Eingaben von außen (`tests/fuzz/run.sh`)
 tests/i18n/, tools/, size/, lint/  Übersetzungen, Python-Werkzeuge, Image-Größe, ESLint und cppcheck (siehe Prüfungen)
 tests/e2e/              End-to-End-Tests der Weboberfläche in Chromium gegen den Mock (Playwright, siehe Prüfungen)
@@ -81,6 +82,11 @@ Speicherfehler, Überläufe und undefiniertes Verhalten):
 ```bash
 SAN=1 tests/host/run.sh
 ```
+
+Der Core testet seine eigenen Teile (JSON, Anmeldung, Netzwerk- und MQTT-Einstellungen,
+DNS-Antworten, Namen, WebSocket, Update-Manifest) in seinem Repository, mit Host-Tests, einem
+Fuzzer, cppcheck und einer Build-Prüfung eines minimalen Geräts (`components/lgal_core/tests`,
+siehe seine README); sein CI führt sie aus.
 
 Fuzzer für alles, was Eingaben von außen liest: API-Bodies (JSON, Datensicherung, Netz,
 MQTT, Zeitplan, Sperren), Query-Werte, Cookie-/Authorization-Header, WebSocket-Origin,
