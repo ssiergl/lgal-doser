@@ -102,7 +102,7 @@ esp_err_t get_asset(httpd_req_t* req) {
 // a network change), although every page names /ui/icon.svg
 esp_err_t get_favicon(httpd_req_t* req) {
     httpd_resp_set_status(req, "301 Moved Permanently");
-    httpd_resp_set_hdr(req, "Location", "/ui/icon.svg");
+    httpd_resp_set_hdr(req, "Location", "ui/icon.svg");  // relative: also behind a proxy path
     return httpd_resp_send(req, nullptr, 0);
 }
 

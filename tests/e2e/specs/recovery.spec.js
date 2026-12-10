@@ -22,11 +22,11 @@ test('device information, pages, log and crash report', async ({ page, cleanup }
   await expect(info(page, 'Hostname')).toHaveText('lgal-doser-e4f5.local');
   await expect(info(page, 'Ethernet')).toHaveText('192.168.1.50');
   await expect(info(page, 'Coredump')).toHaveText('present');
-  await expect(page.getByRole('link', { name: 'Download coredump' })).toHaveAttribute('href', '/api/v1/system/coredump');
+  await expect(page.getByRole('link', { name: 'Download coredump' })).toHaveAttribute('href', 'api/v1/system/coredump');
 
   const pages = page.locator('#links a');
   await expect(pages).toHaveText(['Web interface', 'Setup wizard']);
-  await expect(pages.first()).toHaveAttribute('href', '/');
+  await expect(pages.first()).toHaveAttribute('href', './');  // relative: also behind a proxy path
 
   await page.getByRole('button', { name: 'Show log' }).click();
   await expect(page.locator('#log')).toContainText('net: LAN up 192.168.1.50');

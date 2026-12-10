@@ -13,7 +13,7 @@ export class ApiError extends Error {
 }
 
 function toLogin() {
-  location.href = '/login?next=' + encodeURIComponent('/' + location.hash);
+  location.href = 'login?next=' + encodeURIComponent(location.hash);
 }
 
 // method, path, optional JSON body -> parsed JSON; throws ApiError.
@@ -73,7 +73,8 @@ export function onLive(kind, f) {
 function setState() { listeners.state.forEach(f => f(liveOpen())); }
 
 export function connectLive() {
-  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/v1/ws';
+  const url = new URL('api/v1/ws', location.href);  // relative: also behind a proxy path (Home Assistant)
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   ws = new WebSocket(url);
   ws.onopen = () => {
     retry = 1000;

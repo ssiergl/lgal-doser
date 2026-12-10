@@ -177,7 +177,7 @@ function offerCatchUp(p, sp, since, doses, paused, ok, msg, nowLocal) {
       // after the dialog has closed and given the focus back
       if (a === 'alt') { boostPrefill = { pump: p.pump, ml: total, by, n }; setTimeout(prefillHub.emit, 0); return null; }
       if (a !== true) return null;
-      return api('POST', '/api/v1/pumps/boost?' + qs({ pump: p.pump, ml: dec(total), [by]: n }))
+      return api('POST', 'api/v1/pumps/boost?' + qs({ pump: p.pump, ml: dec(total), [by]: n }))
         .then(() => { msg.ok(t('cu.started')); refresh(); });
     }).catch(msg.err);
 }
@@ -203,14 +203,14 @@ function ContainerCard({ p, sp, nowLocal }) {
     msg.ok(ok);
     return null;
   };
-  const refill = () => api('POST', '/api/v1/pumps/container?' + qs({ pump: p.pump, remaining_ml: c.capacity_ml }))
+  const refill = () => api('POST', 'api/v1/pumps/container?' + qs({ pump: p.pump, remaining_ml: c.capacity_ml }))
     .then(() => done(t('ct.refilled'), c.capacity_ml)).catch(msg.err);
   const save = e => {
     e.preventDefault();
     const capV = cap.trim() === '' ? 0 : parseNum(cap);
     const remV = rem.trim() === '' ? capV : parseNum(rem);
     if (Number.isNaN(capV) || Number.isNaN(remV) || remV > capV) { msg.err({ code: 'invalid_param' }); return; }
-    api('POST', '/api/v1/pumps/container?' + qs({ pump: p.pump, capacity_ml: dec(capV), remaining_ml: dec(remV) }))
+    api('POST', 'api/v1/pumps/container?' + qs({ pump: p.pump, capacity_ml: dec(capV), remaining_ml: dec(remV) }))
       .then(() => { setEdit(false); return done(t('ct.ok'), capV > 0 ? remV : 0); }).catch(msg.err);
   };
   return html`<section class="card hero" style=${{ '--pc': pumpColor(p.pump) }}>
@@ -279,7 +279,7 @@ function DoseCard({ p, pro, nowLocal }) {
     e.preventDefault();
     const v = parseNum(ml);
     if (!(v > 0)) { msg.err({ code: 'invalid_param' }); return; }
-    const send = lock => api('POST', '/api/v1/pumps/dose?' + qs({ pump: p.pump, ml: dec(v), tier: pro ? tier : undefined, lock }))
+    const send = lock => api('POST', 'api/v1/pumps/dose?' + qs({ pump: p.pump, ml: dec(v), tier: pro ? tier : undefined, lock }))
       .then(j => { (j && j.status === 'queued') ? msg.ok(t('dose.queued')) : msg.ok(t('dose.ok', { ml: num(v, 2) })); refresh(); });
     send().catch(err => {
       const info = (err.body && err.body.error) || {};
@@ -290,7 +290,7 @@ function DoseCard({ p, pro, nowLocal }) {
       } else msg.err(err);
     });
   };
-  const stop = () => api('POST', '/api/v1/pumps/stop?pump=' + p.pump).then(refresh).catch(msg.err);
+  const stop = () => api('POST', 'api/v1/pumps/stop?pump=' + p.pump).then(refresh).catch(msg.err);
   return html`<section class=${'card' + (p.mode === 'disabled' ? ' off' : '')}><h2>${t('dose.title')}</h2>
     <form onSubmit=${dose}>
       <div class="form-row">
@@ -316,7 +316,7 @@ function PrimeHold({ p, msg, drain, bare }) {
   const type = drain ? 'drain' : 'prime';
   const act = drain ? 'draining' : 'priming';
   // both calls written out, so that the contract test checks them against the firmware routes
-  const rest = q => (drain ? api('POST', '/api/v1/pumps/drain?' + q) : api('POST', '/api/v1/pumps/prime?' + q));
+  const rest = q => (drain ? api('POST', 'api/v1/pumps/drain?' + q) : api('POST', 'api/v1/pumps/prime?' + q));
   const call = action => (ws
     ? liveCall({ type, pump: p.pump, action })
     : rest(qs({ pump: p.pump, action })));
@@ -378,17 +378,17 @@ function CalibCard({ p, pro }) {
   const start = () => {
     const { v } = dlg;
     setDlg(null);
-    api('POST', '/api/v1/pumps/calibrate?' + qs({ pump: p.pump, action: 'start', ml: v === undefined ? undefined : dec(v) }))
+    api('POST', 'api/v1/pumps/calibrate?' + qs({ pump: p.pump, action: 'start', ml: v === undefined ? undefined : dec(v) }))
       .then(refresh).catch(msg.err);
   };
   const apply = e => {
     e.preventDefault();
     const v = parseNum(measured);
     if (!(v > 0)) { msg.err({ code: 'invalid_param' }); return; }
-    api('POST', '/api/v1/pumps/calibrate?' + qs({ pump: p.pump, action: 'apply', measured_ml: dec(v) }))
+    api('POST', 'api/v1/pumps/calibrate?' + qs({ pump: p.pump, action: 'apply', measured_ml: dec(v) }))
       .then(() => { setMeasured(''); msg.ok(t('cal.done')); refresh(); }).catch(msg.err);
   };
-  const discard = () => api('POST', '/api/v1/pumps/calibrate?' + qs({ pump: p.pump, action: 'cancel' }))
+  const discard = () => api('POST', 'api/v1/pumps/calibrate?' + qs({ pump: p.pump, action: 'cancel' }))
     .then(() => { msg.clear(); refresh(); }).catch(msg.err);
   const when = cal.calibrated_at > 0 ? new Date(cal.calibrated_at * 1000).toLocaleDateString(getLang()) : '';
   let body;
@@ -427,7 +427,7 @@ function UsageCard({ p, pro }) {
   const d = p.daily, tb = p.tube, last = p.last || {};
   const resetTube = async () => {
     if (!(await ask(t('use.tube.ask', { n: p.pump }), { ok: t('use.tube.reset') }))) return;
-    api('POST', '/api/v1/pumps/tube?' + qs({ pump: p.pump, hours: 0 })).then(() => { msg.ok(t('use.tube.ok')); refresh(); }).catch(msg.err);
+    api('POST', 'api/v1/pumps/tube?' + qs({ pump: p.pump, hours: 0 })).then(() => { msg.ok(t('use.tube.ok')); refresh(); }).catch(msg.err);
   };
   const none = html`<span class="mut">${t('use.none')}</span>`;
   const lastText = last.result
@@ -491,14 +491,14 @@ function BoostCard({ p, sp, nowLocal, pro }) {
   useEffect(() => {
     if (!key) return undefined;
     let live = true;
-    const wait = setTimeout(() => api('GET', '/api/v1/pumps/boost?' + qs({ pump: p.pump, [byDoses ? 'doses' : 'days']: n }))
+    const wait = setTimeout(() => api('GET', 'api/v1/pumps/boost?' + qs({ pump: p.pump, [byDoses ? 'doses' : 'days']: n }))
       .then(r => live && setPreview({ ...r, key }), () => live && setPreview(null)), 250);
     return () => { live = false; clearTimeout(wait); };
   }, [key, sp]);
   const pv = preview && preview.key === key ? preview : null;
   const run = (q, note) => {
     setBusy(true);
-    return api('POST', '/api/v1/pumps/boost?' + qs({ pump: p.pump, ...q }))
+    return api('POST', 'api/v1/pumps/boost?' + qs({ pump: p.pump, ...q }))
       .then(() => { msg.ok(note); refresh(); }).catch(msg.err).finally(() => setBusy(false));
   };
   let body;
@@ -601,7 +601,7 @@ function SettingsCard({ p, pro }) {
       Object.assign(q, { tier: f.tier, daily_limit_ml: dec(lim), retract_rev: f.retract === 'own' ? dec(rr) : f.retract, direction: f.dir,
         warn_days: w, low_days: l });
     }
-    api('POST', '/api/v1/pumps/settings?' + qs(q)).then(() => { msg.ok(t('pset.ok')); refresh(); }).catch(msg.err);
+    api('POST', 'api/v1/pumps/settings?' + qs(q)).then(() => { msg.ok(t('pset.ok')); refresh(); }).catch(msg.err);
   };
   const hint = !pro && proActive(p);
   return html`<section class="card"><h2>${t('pset.title')}</h2>

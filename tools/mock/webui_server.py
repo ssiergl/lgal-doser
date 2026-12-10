@@ -585,9 +585,21 @@ OPEN = {("GET", "/login"), ("GET", "/setup"), ("GET", "/i18n.js"), ("GET", "/fla
         ("GET", "/api/v1/auth/status"), ("GET", "/api/v1/system/language"),
         ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/claim"), ("POST", "/api/v1/auth/recover")}
 
+# MOCK_PREFIX=/proxy/d1/: the pages only under this path, as behind a proxy (Home Assistant shows them
+# under /api/lg_aquatic_life/ui/<id>/); every other address answers 404, so a page that names an
+# address from the root fails (tests/e2e/specs/proxy.spec.js)
+PREFIX = os.environ.get("MOCK_PREFIX", "")
+
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
+    def parse_request(self):
+        if not super().parse_request(): return False
+        if PREFIX:
+            if not self.path.startswith(PREFIX):
+                self.send_error(404, "Outside the proxy path"); return False
+            self.path = "/" + self.path[len(PREFIX):]
+        return True
     def locked(self, method):
         """True when the request was answered: a change from a foreign page gets 403 (like
         http::same_origin), pages redirect to the sign-in, API calls get 401"""
@@ -604,7 +616,9 @@ class H(BaseHTTPRequestHandler):
         if n: self.rfile.read(n)
         if "text/html" in (self.headers.get("Accept") or ""):
             from urllib.parse import quote
-            self.send_response(302); self.send_header("Location", "/login?next=" + quote(self.path, safe="/-_.~"))
+            # relative, as the firmware (auth::login_location): also behind a proxy path
+            up = "../" * self.path.split("?")[0].split("#")[0][1:].count("/")
+            self.send_response(302); self.send_header("Location", up + "login?next=" + quote(self.path[1:], safe="/-_.~"))
             self.send_header("Content-Length", "0"); self.send_header("Cache-Control", "no-store"); self.end_headers()
         else:
             self.send(401, {"error": {"code": "unauthorized", "message": "Login required"}})
@@ -624,10 +638,10 @@ class H(BaseHTTPRequestHandler):
         if sysr(self, "GET"): return
         if p in ("/login", "/setup", "/recovery"): return self.send(200, open(ROOT + "/components/lgal_core/www" + p + ".html", "rb").read(), "text/html; charset=utf-8")
         if p == "/" and not sys_mock.SETUP["completed"]:  # factory state: the start page is the setup
-            self.send_response(302); self.send_header("Location", "/setup"); self.send_header("Content-Length", "0"); self.end_headers(); return
+            self.send_response(302); self.send_header("Location", "setup"); self.send_header("Content-Length", "0"); self.end_headers(); return
         if p == "/": return self.send(200, open(ROOT + "/components/webui/www/index.html", "rb").read(), "text/html; charset=utf-8")
         if p == "/favicon.ico":  # as webui.cpp: browsers ask for it on their own
-            self.send_response(301); self.send_header("Location", "/ui/icon.svg"); self.send_header("Content-Length", "0"); self.end_headers(); return
+            self.send_response(301); self.send_header("Location", "ui/icon.svg"); self.send_header("Content-Length", "0"); self.end_headers(); return
         if p in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):  # as webui.cpp: Safari asks for them on its own
             return self.send(200, open(ROOT + "/components/webui/www/apple-touch-icon.png", "rb").read(), "image/png")
         if p in ("/ui/licenses/gpl-3.0.txt", "/ui/licenses/third-party.txt"):

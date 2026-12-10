@@ -96,7 +96,7 @@ export function NetworkCard({ pro }) {
   const msg = useMsg();
   const scanMsg = useMsg();
   const alive = useRef(true);
-  const status = () => api('GET', '/api/v1/net/status').then(j => alive.current && setS(j)).catch(e => alive.current && setS(prev => prev || { error: e }));
+  const status = () => api('GET', 'api/v1/net/status').then(j => alive.current && setS(j)).catch(e => alive.current && setS(prev => prev || { error: e }));
   useEffect(() => {
     alive.current = true;
     status();
@@ -104,7 +104,7 @@ export function NetworkCard({ pro }) {
     return () => { alive.current = false; clearInterval(id); };
   }, []);
   useEffect(() => {
-    if (pro && !cfg) api('GET', '/api/v1/net/settings').then(c => { setCfg(c); setDraft(draftOf(c)); }).catch(e => msg.err(e));
+    if (pro && !cfg) api('GET', 'api/v1/net/settings').then(c => { setCfg(c); setDraft(draftOf(c)); }).catch(e => msg.err(e));
   }, [pro]);
 
   const head = html`<h2>${t('nw.title')}</h2>`;
@@ -131,7 +131,7 @@ export function NetworkCard({ pro }) {
     const b = bodyOf(d, cfg);
     setBusy('save');
     setBad('');
-    api('PUT', '/api/v1/net/settings', b)
+    api('PUT', 'api/v1/net/settings', b)
       .then(c => {
         // static LAN address changed while we talk over the LAN: show where to go
         const h = location.hostname;
@@ -150,11 +150,11 @@ export function NetworkCard({ pro }) {
     setNets(null);
     scanMsg.ok(t('nw.scan.run'));
     try {
-      await api('POST', '/api/v1/net/scan').catch(e => { if (e.code !== 'busy') throw e; });
+      await api('POST', 'api/v1/net/scan').catch(e => { if (e.code !== 'busy') throw e; });
       let r;
       for (let i = 0; i < 40 && alive.current; ++i) {
         await sleep(750);
-        r = await api('GET', '/api/v1/net/scan');
+        r = await api('GET', 'api/v1/net/scan');
         if (r.state !== 'running') break;
       }
       if (!r || r.state !== 'done') { scanMsg.err(t('nw.scan.fail')); return; }
@@ -173,11 +173,11 @@ export function NetworkCard({ pro }) {
     setBad('');
     msg.ok(t('nw.test.run', { s: w.ssid }));
     try {
-      await api('POST', '/api/v1/net/wlan/test', w);
+      await api('POST', 'api/v1/net/wlan/test', w);
       let r;
       for (let i = 0; i < 60 && alive.current; ++i) {
         await sleep(1000);
-        r = await api('GET', '/api/v1/net/wlan/test');
+        r = await api('GET', 'api/v1/net/wlan/test');
         if (r.state !== 'running') break;
       }
       if (r && r.state === 'ok') msg.ok(t('nw.test.ok', { ip: r.ip }));

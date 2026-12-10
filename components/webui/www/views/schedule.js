@@ -235,7 +235,7 @@ function useSave(pump, onSaved) {
   const [busy, setBusy] = useState(false);
   const save = (body, okText, grid) => {
     setBusy(true);
-    return api('PUT', '/api/v1/pumps/schedule?pump=' + pump, body)
+    return api('PUT', 'api/v1/pumps/schedule?pump=' + pump, body)
       .then(j => { msg.ok(okText); onSaved(j); reloadSched(); })
       .catch(e => msg.err(errorText(e, grid, body)))
       .finally(() => setBusy(false));
@@ -460,7 +460,7 @@ export function ScheduleCard({ p, pro, nowLocal }) {
   const pump = p.pump;
   useEffect(() => {
     setS(null);
-    api('GET', '/api/v1/pumps/schedule?pump=' + pump).then(setS).catch(e => setS({ error: e }));
+    api('GET', 'api/v1/pumps/schedule?pump=' + pump).then(setS).catch(e => setS({ error: e }));
   }, [pump]);
   // Fresh draft when the saved schedule changes
   useChange(() => { setDraft(s && !s.error ? draftOf(s) : null); }, [s]);

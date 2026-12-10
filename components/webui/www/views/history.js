@@ -215,7 +215,7 @@ function DailyCard({ keep }) {
   const [D, setD] = useState(null);
   useEffect(() => {
     let live = true;
-    const get = () => api('GET', '/api/v1/history/daily?' + query(periodQuery(range))).then(j => live && setD(j)).catch(e => live && setD({ error: e }));
+    const get = () => api('GET', 'api/v1/history/daily?' + query(periodQuery(range))).then(j => live && setD(j)).catch(e => live && setD({ error: e }));
     get();
     const id = setInterval(get, 60000);
     return () => { live = false; clearInterval(id); };
@@ -304,7 +304,7 @@ function EventsCard({ pump, keep }) {
   const load = (offset, prev) => {
     const n = ++last.current;
     setBusy(true);
-    api('GET', '/api/v1/history?' + query({ ...q, limit: kPage, offset }))
+    api('GET', 'api/v1/history?' + query({ ...q, limit: kPage, offset }))
       .then(j => { if (n === last.current) { setList(prev.concat(j.events)); setMore(j.more); setErr(null); } })
       .catch(e => { if (n === last.current) setErr(e); })
       .finally(() => { if (n === last.current) setBusy(false); });
@@ -316,7 +316,7 @@ function EventsCard({ pump, keep }) {
 
   return html`<section class="card">
     <div class="row between"><h2>${t('hi.events')}</h2>
-      <a class="btn sec" href=${'/api/v1/history.csv?' + query(q)} download>${t('hi.csv')}</a></div>
+      <a class="btn sec" href=${'api/v1/history.csv?' + query(q)} download>${t('hi.csv')}</a></div>
     <div class="row hi-filter">
       <select class="small" value=${f.pump} onChange=${e => set({ pump: +e.target.value })} aria-label=${t('hi.allpumps')}>
         <option value="0">${t('hi.allpumps')}</option>
@@ -345,7 +345,7 @@ export function HistoryView({ pump }) {
   const prefs = usePrefs();
   // retention (engineering area): how far back a period can start
   const [keep, setKeep] = useState(0);
-  useEffect(() => { api('GET', '/api/v1/history/settings').then(j => setKeep(j.keep_days)).catch(() => {}); }, []);
+  useEffect(() => { api('GET', 'api/v1/history/settings').then(j => setKeep(j.keep_days)).catch(() => {}); }, []);
   return html`<div class="page-head"><h1>${t('hi.title')}</h1></div>
     <div class="grid">
       <${DailyCard} keep=${keep}/>

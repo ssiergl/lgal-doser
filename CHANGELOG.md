@@ -11,6 +11,12 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ### Changed
 
+- Web UI: every page names its addresses relative to the start page, and the device's redirects
+  are relative too. The web UI now also works behind a proxy path: the Home Assistant integration
+  (from 0.7.0) can show it in the sidebar, at home and through Nabu Casa. The sign-in's way back
+  (`login?next=…`) is now relative to the start page (`next=setup`, `next=#/pump/3`) and still
+  leads only to pages of this device. Nothing changes when the device is opened directly.
+
 - Firmware: the shared base (network, sign-in, updates, MQTT, maintenance and setup pages) now
   lives in its own repository [lgal-core](https://github.com/ssiergl/lgal-core), included as Git
   submodule `components/lgal_core`, so the coming LG Aquatic Life devices use the same core.

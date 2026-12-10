@@ -67,7 +67,7 @@ function PasswordForm({ set, onDone }) {
     setBusy(true);
     const body = { new: v.pw };
     if (set) body.current = v.cur;
-    api('POST', '/api/v1/auth/password', body)
+    api('POST', 'api/v1/auth/password', body)
       .then(() => { setV({ cur: '', pw: '', pw2: '' }); msg.ok(t('ac.pw.ok')); onDone(); })
       .catch(e => msg.err(authErr(e)))
       .finally(() => setBusy(false));
@@ -90,7 +90,7 @@ function KeysCard() {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const msg = useMsg();
-  const load = () => api('GET', '/api/v1/auth/keys').then(setK).catch(e => setK({ error: e }));
+  const load = () => api('GET', 'api/v1/auth/keys').then(setK).catch(e => setK({ error: e }));
   useEffect(() => { load(); }, []);
 
   const head = html`<h2>${t('ac.keys')}</h2><p class="small mut">${t('ac.keys.hint')}</p>`;
@@ -102,14 +102,14 @@ function KeysCard() {
     e.preventDefault();
     setBusy(true);
     msg.clear();
-    api('POST', '/api/v1/auth/keys', { name: name.trim() })
+    api('POST', 'api/v1/auth/keys', { name: name.trim() })
       .then(j => { setFresh({ name: j.name, key: j.key }); setCopied(false); setName(''); load(); })
       .catch(e => msg.err(e))
       .finally(() => setBusy(false));
   };
   const del = async key => {
     if (!(await ask(t('ac.keys.del', { n: key.name }), { ok: t('ac.keys.delete'), danger: true }))) return;
-    api('DELETE', '/api/v1/auth/keys?slot=' + key.slot)
+    api('DELETE', 'api/v1/auth/keys?slot=' + key.slot)
       .then(() => { msg.ok(t('ac.keys.deleted', { n: key.name })); load(); })
       .catch(e => msg.err(e));
   };
@@ -139,7 +139,7 @@ function KeysCard() {
 // Login status shared by the login card and the API key card
 const authHub = hub();
 let auth = null;
-const loadAuth = () => api('GET', '/api/v1/auth/status').then(j => { auth = j; }, e => { auth = { error: e }; })
+const loadAuth = () => api('GET', 'api/v1/auth/status').then(j => { auth = j; }, e => { auth = { error: e }; })
   .then(() => authHub.emit());
 function useAuth() {
   authHub.use();
@@ -152,10 +152,10 @@ export function AccountCard() {
   const head = html`<h2>${t('ac.title')}</h2>`;
   if (!S) return html`<section class="card">${head}<p class="mut">…</p></section>`;
   if (S.error) return html`<section class="card">${head}<p class="msg err">${errText(S.error)}</p></section>`;
-  const logout = () => api('POST', '/api/v1/auth/logout').catch(() => {}).then(() => { location.href = '/login'; });
+  const logout = () => api('POST', 'api/v1/auth/logout').catch(() => {}).then(() => { location.href = 'login'; });
   const logoutAll = async () => {
     if (!(await ask(t('ac.all.ask'), { ok: t('ac.all.ok'), danger: true }))) return;
-    api('POST', '/api/v1/auth/logout_all').catch(() => {}).then(() => { location.href = '/login'; });
+    api('POST', 'api/v1/auth/logout_all').catch(() => {}).then(() => { location.href = 'login'; });
   };
   return html`<section class="card">
     ${head}

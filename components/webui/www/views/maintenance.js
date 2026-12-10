@@ -97,7 +97,7 @@ export async function waitForDevice(msg) {
   while (Date.now() - t0 < 120000) {
     msg.ok(t('mt.wait', { s: Math.round((Date.now() - t0) / 1000) }));
     try {
-      const r = await fetch('/api/v1/system/language', { cache: 'no-store' });
+      const r = await fetch('api/v1/system/language', { cache: 'no-store' });
       if (r.ok) {
         msg.ok(t('mt.back'));
         await sleep(1500);
@@ -114,13 +114,13 @@ export async function waitForDevice(msg) {
 function upload(file, onProgress) {
   return new Promise((ok, fail) => {
     const x = new XMLHttpRequest();
-    x.open('POST', '/api/v1/ota/firmware');
+    x.open('POST', 'api/v1/ota/firmware');
     x.setRequestHeader('Content-Type', 'application/octet-stream');
     x.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
     x.onload = () => {
       let j = null;
       try { j = JSON.parse(x.responseText); } catch (e) { /* no JSON */ }
-      if (x.status === 401) { location.href = '/login?next=' + encodeURIComponent('/' + location.hash); return; }
+      if (x.status === 401) { location.href = 'login?next=' + encodeURIComponent(location.hash); return; }
       if (x.status >= 200 && x.status < 300) { ok(j); return; }
       const e = (j && j.error) || {};
       fail(new ApiError(e.code || 'http_' + x.status, e.message, x.status, j));
@@ -151,8 +151,8 @@ function InfoCard({ info, pro }) {
       ${pro && html`<dt>${t('mt.reset')}</dt><dd>${s.reset_reason}</dd>
         <dt>${t('mt.mem')}</dt><dd>${num(s.heap_free / 1024)} / ${num(s.heap_min_free / 1024)} KiB</dd>
         <dt>${t('mt.psram')}</dt><dd>${num(s.psram_free / 1048576, 1)} MiB</dd>`}
-      <dt>${t('mt.license')}</dt><dd><a href="/ui/licenses/gpl-3.0.txt" target="_blank" rel="noopener">${t('mt.license.v')}</a><br/>
-        <a href="/ui/licenses/third-party.txt" target="_blank" rel="noopener">${t('mt.third')}</a></dd>
+      <dt>${t('mt.license')}</dt><dd><a href="ui/licenses/gpl-3.0.txt" target="_blank" rel="noopener">${t('mt.license.v')}</a><br/>
+        <a href="ui/licenses/third-party.txt" target="_blank" rel="noopener">${t('mt.third')}</a></dd>
     </dl>
   </section>`;
 }
@@ -196,7 +196,7 @@ const fmtSize = b => (b >= 1048576 ? num(b / 1048576, 1) + ' MB' : num(b / 1024,
 function useDownload(msg) {
   const [st, setSt] = useState(null);  // status while running
   const [busy, setBusy] = useState(false);
-  const poll = () => api('GET', '/api/v1/ota/status').then(j => {
+  const poll = () => api('GET', 'api/v1/ota/status').then(j => {
     setSt(j);
     if (j.state === 'running') { setTimeout(poll, 1000); return; }
     if (j.state === 'rebooting') { msg.ok(t('mt.done')); waitForDevice(msg); return; }
@@ -222,25 +222,25 @@ function useDownload(msg) {
 function ReleaseCard({ rel, setRel, busyPumps, pro }) {
   const msg = useMsg();
   const dl = useDownload(msg);
-  const watch = () => api('GET', '/api/v1/ota/release').then(j => { setRel(j); if (j.checking) setTimeout(watch, 1000); })
+  const watch = () => api('GET', 'api/v1/ota/release').then(j => { setRel(j); if (j.checking) setTimeout(watch, 1000); })
     .catch(() => setTimeout(watch, 2000));
   useEffect(() => { if (rel.checking) watch(); }, []);
   const check = () => {
     msg.clear();
-    api('POST', '/api/v1/ota/release/check').then(() => { setRel({ ...rel, checking: true }); setTimeout(watch, 700); }).catch(e => msg.err(e));
+    api('POST', 'api/v1/ota/release/check').then(() => { setRel({ ...rel, checking: true }); setTimeout(watch, 700); }).catch(e => msg.err(e));
   };
   const install = async () => {
     if (!(await ask(t('mt.rel.ask', { v: rel.latest }), { ok: t('mt.rel.install', { v: rel.latest }) }))) return;
-    dl.run(api('POST', '/api/v1/ota/release/install'));
+    dl.run(api('POST', 'api/v1/ota/release/install'));
   };
-  const auto = on => api('PUT', '/api/v1/ota/settings', { auto_check: on })
+  const auto = on => api('PUT', 'api/v1/ota/settings', { auto_check: on })
     .then(j => setRel({ ...rel, auto_check: j.auto_check })).catch(e => msg.err(e));
   const channel = async c => {
     if (c === 'beta' && !(await ask(t('mt.ch.ask'), {
       title: t('mt.ch.ask.t'), warn: true, points: [1, 2, 3, 4].map(i => t('mt.ch.ask.' + i)), ok: t('mt.ch.ok'), danger: true,
     }))) return;
     msg.clear();
-    api('PUT', '/api/v1/ota/settings', { channel: c })
+    api('PUT', 'api/v1/ota/settings', { channel: c })
       .then(j => { setRel({ ...rel, channel: j.channel, latest: null, available: false, notes: null, error: null, checking: true }); setTimeout(watch, 700); })
       .catch(e => msg.err(e));
   };
@@ -291,7 +291,7 @@ export function UrlUpdateCard({ busyPumps, opts, call }) {
     msg.clear();
     if (blocked) { msg.err(t('mt.url.http.off')); return; }
     if (http && !(await ask(t('mt.url.http.ask'), { ok: t('mt.url.start'), danger: true }))) return;
-    dl.run(call('POST', '/api/v1/ota/url', { url: url.trim() }));
+    dl.run(call('POST', 'api/v1/ota/url', { url: url.trim() }));
   };
   const busy = dl.busy;
   return html`<form class="card" novalidate onSubmit=${start}><h2>${t('mt.url')}</h2>
@@ -312,10 +312,10 @@ export function UrlUpdateCard({ busyPumps, opts, call }) {
 export function UpdateSourceCard({ opts, setOpts, call }) {
   const [src, setSrc] = useState(opts.source);
   const [variant, setVariant] = useState(null);
-  useEffect(() => { api('GET', '/api/v1/ota/release').then(j => setVariant(j.variant)).catch(() => {}); }, []);
+  useEffect(() => { api('GET', 'api/v1/ota/release').then(j => setVariant(j.variant)).catch(() => {}); }, []);
   const [busy, setBusy] = useState(false);
   const msg = useMsg();
-  const put = body => call('PUT', '/api/v1/ota/settings', body).then(j => { setOpts(j); return j; });
+  const put = body => call('PUT', 'api/v1/ota/settings', body).then(j => { setOpts(j); return j; });
   const save = e => {
     e.preventDefault();
     msg.clear();
@@ -345,7 +345,7 @@ function RestartCard() {
   const restart = async () => {
     if (!(await ask(t('mt.restart.confirm'), { ok: t('mt.restart') }))) return;
     setBusy(true);
-    api('POST', '/api/v1/system/reboot')
+    api('POST', 'api/v1/system/reboot')
       .then(() => { msg.ok(t('mt.restarting')); return waitForDevice(msg); })
       .catch(e => { setBusy(false); msg.err(e); });
   };
@@ -368,7 +368,7 @@ function FactoryCard() {
     e.preventDefault();
     if (!pw || !(await ask(t('mt.fac.ask'), { ok: t('mt.fac.go'), danger: true }))) return;
     setBusy(true);
-    api('POST', '/api/v1/system/factory_reset', { password: pw })
+    api('POST', 'api/v1/system/factory_reset', { password: pw })
       .then(() => { setPw(''); setDone(true); msg.ok(t('mt.fac.done')); })
       .catch(err => { setBusy(false); msg.err(err); });
   };
@@ -391,17 +391,17 @@ function DiagCard({ info }) {
   const [log, setLog] = useState(null);
   const msg = useMsg();
   const pre = useRef(null);
-  const loadLog = () => fetch('/api/v1/system/log', { cache: 'no-store' })
+  const loadLog = () => fetch('api/v1/system/log', { cache: 'no-store' })
     .then(r => (r.ok ? r.text() : Promise.reject(new ApiError('http_' + r.status, 'HTTP ' + r.status, r.status))))
     .then(txt => { setLog(txt); setTimeout(() => { if (pre.current) pre.current.scrollTop = pre.current.scrollHeight; }, 0); })
     .catch(e => msg.err(e));
-  const delCore = () => api('DELETE', '/api/v1/system/coredump').then(() => { msg.ok(t('mt.core.deleted')); reloadInfo(); }).catch(e => msg.err(e));
+  const delCore = () => api('DELETE', 'api/v1/system/coredump').then(() => { msg.ok(t('mt.core.deleted')); reloadInfo(); }).catch(e => msg.err(e));
   const core = info.system.coredump;
   // two equal blocks: title and buttons in one row, the state below
   return html`<section class="card"><h2>${t('mt.diag')}</h2>
     <div class="diag-item">
       <div class="row between"><b>${t('mt.core.t')}</b>
-        ${core && html`<div class="row"><a class="btn sec" href="/api/v1/system/coredump" download="coredump.elf">${t('mt.core.dl')}</a>
+        ${core && html`<div class="row"><a class="btn sec" href="api/v1/system/coredump" download="coredump.elf">${t('mt.core.dl')}</a>
           <button type="button" class="sec" onClick=${delCore}>${t('mt.core.del')}</button></div>`}</div>
       <p class=${'small ' + (core ? 'warn' : 'mut')}>${t(core ? 'mt.core' : 'mt.core.none')}</p>
     </div>
@@ -431,8 +431,8 @@ export function MaintenanceView() {
   const [rel, setRel] = useState(null);  // GET /api/v1/ota/release (incl. the http warning)
   const [http, setHttp] = useState(false);
   useEffect(() => {
-    api('GET', '/api/v1/ota/release').then(setRel).catch(() => {});
-    api('GET', '/api/v1/ota/settings').then(j => setHttp(j.allow_http)).catch(() => {});
+    api('GET', 'api/v1/ota/release').then(setRel).catch(() => {});
+    api('GET', 'api/v1/ota/settings').then(j => setHttp(j.allow_http)).catch(() => {});
   }, []);
   return html`<div class="page-head"><h1>${t('mt.title')}</h1></div>
     ${pro && http && html`<p class="banner warn">${t('mt.opt.http.on')}</p>`}

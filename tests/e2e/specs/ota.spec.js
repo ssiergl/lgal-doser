@@ -197,7 +197,7 @@ test('diagnostics (pro view): crash report and log', async ({ page, cleanup }) =
   await proMode(page);
   const c = card(page, 'Diagnostics');
   await expect(c.getByText('A crash report (coredump) is stored.')).toBeVisible();
-  await expect(c.getByRole('link', { name: 'Download' })).toHaveAttribute('href', '/api/v1/system/coredump');
+  await expect(c.getByRole('link', { name: 'Download' })).toHaveAttribute('href', 'api/v1/system/coredump');
   await c.getByRole('button', { name: 'Delete' }).click();
   await expect(c.getByRole('status')).toHaveText('Crash report deleted.');
   await expect(c.getByText('No crash report stored.')).toBeVisible();

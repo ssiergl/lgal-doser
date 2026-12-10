@@ -47,10 +47,10 @@ export function DeviceCard({ pro }) {
   const [busy, setBusy] = useState(false);
   const msg = useMsg();
   const take = j => { setDoc(j); setD({ name: j.name, own: j.own_hostname }); };
-  useEffect(() => { api('GET', '/api/v1/system/device').then(take).catch(e => msg.err(e)); }, []);
+  useEffect(() => { api('GET', 'api/v1/system/device').then(take).catch(e => msg.err(e)); }, []);
 
   const links = html`<ul class="links">
-    <li><a href="/setup">${t('set.setup')}</a></li>
+    <li><a href="setup">${t('set.setup')}</a></li>
     <li><a href="#/maintenance">${t('set.maint')}</a></li>
   </ul>`;
   if (!doc) return html`<section class="card"><h2>${t('set.device')}</h2>${msg.node}${links}</section>`;
@@ -63,7 +63,7 @@ export function DeviceCard({ pro }) {
     if (bytes(name) > kMax) return msg.err(t('dev.long'));
     if (own && !validHost(own)) return msg.err(t('dev.bad.host'));
     setBusy(true);
-    api('PUT', '/api/v1/system/device', { name, own_hostname: own })
+    api('PUT', 'api/v1/system/device', { name, own_hostname: own })
       .then(j => { take(j); msg.ok(t('dev.saved')); reloadInfo(); })
       .catch(x => msg.err(x)).finally(() => setBusy(false));
   };

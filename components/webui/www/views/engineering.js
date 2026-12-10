@@ -29,13 +29,13 @@ const kTabKey = 'lgal.eng';
 const markTab = on => { try { on ? sessionStorage.setItem(kTabKey, '1') : sessionStorage.removeItem(kTabKey); } catch (e) { /* no storage */ } };
 const tabMarked = () => { try { return sessionStorage.getItem(kTabKey) === '1'; } catch (e) { return true; } };
 
-export const lockEngineering = () => { markTab(false); return api('DELETE', '/api/v1/auth/engineering'); };
+export const lockEngineering = () => { markTab(false); return api('DELETE', 'api/v1/auth/engineering'); };
 
 // At start: an unlock this tab did not make (tab closed and opened again,
 // other tab) is locked.
 export function lockForeignUnlock() {
   if (tabMarked()) return;
-  api('GET', '/api/v1/auth/status')
+  api('GET', 'api/v1/auth/status')
     .then(s => { if (s.engineering && !tabMarked()) return lockEngineering(); })
     .catch(() => {});
 }
@@ -50,7 +50,7 @@ export function EngUnlock({ onDone, autoFocus }) {
   const unlock = e => {
     e.preventDefault();
     setBusy(true);
-    api('POST', '/api/v1/auth/engineering', { key: key.trim() })
+    api('POST', 'api/v1/auth/engineering', { key: key.trim() })
       .then(() => { markTab(true); setKey(''); msg.clear(); onDone(); })
       .catch(e => {
         const s = e.body && e.body.error && e.body.error.retry_after_s;
@@ -71,7 +71,7 @@ export function EngDialog({ onClose }) {
   const [S, setS] = useState(null);
   const open = () => { navigate('#/engineering'); onClose(); };
   useEffect(() => {
-    api('GET', '/api/v1/auth/status')
+    api('GET', 'api/v1/auth/status')
       .then(j => { if (j.engineering) open(); else setS(j); })
       .catch(e => setS({ error: e }));
     const esc = e => { if (e.key === 'Escape') onClose(); };

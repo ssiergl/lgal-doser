@@ -115,7 +115,7 @@ test('events (pro view): paging, filters, empty period', async ({ page }) => {
   await c.getByLabel('From').fill(day(-25));
   await expect(rows.locator('.hi-c')).toHaveText(['firmware updated', 'started']);
   await expect(c.getByRole('link', { name: 'CSV export' }))
-    .toHaveAttribute('href', `/api/v1/history.csv?kind=system&from_date=${day(-25)}&to_date=${day(-20)}`);
+    .toHaveAttribute('href', `api/v1/history.csv?kind=system&from_date=${day(-25)}&to_date=${day(-20)}`);
 });
 
 test('events: a pump from the address, CSV export with the filter', async ({ page }) => {
@@ -126,7 +126,7 @@ test('events: a pump from the address, CSV export with the filter', async ({ pag
   await expect(c.getByRole('combobox', { name: 'All pumps' }).locator('option:checked')).toHaveText('Calcium');
   await c.getByRole('combobox', { name: 'Events' }).selectOption({ label: 'Alarm' });
   const csv = c.getByRole('link', { name: 'CSV export' });
-  await expect(csv).toHaveAttribute('href', '/api/v1/history.csv?pump=2&kind=alarm&days=7');
+  await expect(csv).toHaveAttribute('href', 'api/v1/history.csv?pump=2&kind=alarm&days=7');
 
   const dl = page.waitForEvent('download');
   await csv.click();

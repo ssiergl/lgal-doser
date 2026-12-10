@@ -37,9 +37,11 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     locale: 'en-GB',
   },
-  // 8773/8774: board v1.1 without 24 V supply (USB power only) and with a supply that is too low
+  // 8773/8774: board v1.1 without 24 V supply (USB power only) and with a supply that is too low;
+  // 8775: the pages only under a proxy path, as Home Assistant shows them (specs/proxy.spec.js)
   webServer: [mock(8771), mock(8772, 'MOCK_FACTORY=1'),
-    mock(8773, 'MOCK_BOARD_REV=1.1 MOCK_SUPPLY=8'), mock(8774, 'MOCK_BOARD_REV=1.1 MOCK_SUPPLY=18')],
+    mock(8773, 'MOCK_BOARD_REV=1.1 MOCK_SUPPLY=8'), mock(8774, 'MOCK_BOARD_REV=1.1 MOCK_SUPPLY=18'),
+    { ...mock(8775, 'MOCK_PREFIX=/proxy/d1/ MOCK_STRICT_AUTH=1'), url: 'http://127.0.0.1:8775/proxy/d1/login' }],
   // Chromium runs everything; WebKit (Safari, and every browser on an iPhone) runs the same flows
   // except the axe checks (they do not depend on the engine) and the one-time factory setup, and
   // so does Firefox (Gecko, still common in Germany). @phone tests run only at phone size; Firefox

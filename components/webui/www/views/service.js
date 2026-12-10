@@ -173,7 +173,7 @@ function PhysCard({ eng, spr, reload }) {
     const r = [1, 2, 3].map(i => parse(d['tier' + i + '_rpm']));
     if (r[1] < r[0] || r[2] < r[1]) return msg.err(t('sv.tiers.asc'));
     setBusy(true);
-    eapi('POST', '/api/v1/engineering/dosing?' + qs(q))
+    eapi('POST', 'api/v1/engineering/dosing?' + qs(q))
       .then(() => { msg.ok(t('sv.saved')); reload(); reloadPumps(); })
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
@@ -228,7 +228,7 @@ function DriverCard({ hw, pumps, fit, reload }) {
     if (parse(d.hold_ma) > parse(d.run_ma)) return msg.err(checkText({ ...kDrv[1], max: parse(d.run_ma) }));
     setBusy(true);
     const targets = all ? fit : [n];
-    targets.reduce((pr, k) => pr.then(() => eapi('POST', '/api/v1/hw/pump/config?' + qs({ pump: k, ...q }))), Promise.resolve())
+    targets.reduce((pr, k) => pr.then(() => eapi('POST', 'api/v1/hw/pump/config?' + qs({ pump: k, ...q }))), Promise.resolve())
       .then(() => { msg.ok(t('sv.saved')); return reload(); })
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
@@ -273,7 +273,7 @@ function ChannelCard({ hw, pumps }) {
   useChange(() => setD(saved), [key]);
   const pending = key !== (hw.fitted || kAll).join(',');  // saved, the restart is still due
   const toggle = (k, on) => setD(o => kAll.filter(x => (x === k ? on : o.includes(x))));
-  const restart = () => api('POST', '/api/v1/system/reboot')
+  const restart = () => api('POST', 'api/v1/system/reboot')
     .then(() => { msg.ok(t('mt.restarting')); return waitForDevice(msg); })
     .catch(e => { setBusy(false); msg.err(e); });
   const submit = async e => {
@@ -281,7 +281,7 @@ function ChannelCard({ hw, pumps }) {
     if (!d.length) return msg.err(t('sv.ch.none'));
     if (!(await ask(t('sv.ch.ask'), { ok: t('sv.ch.ok') }))) return;
     setBusy(true);
-    eapi('POST', '/api/v1/hw/channels?' + qs({ pumps: d.join(',') })).then(restart)
+    eapi('POST', 'api/v1/hw/channels?' + qs({ pumps: d.join(',') })).then(restart)
       .catch(x => { setBusy(false); msg.err(x); });
   };
   return html`<form class="card w6" novalidate onSubmit=${submit}>
@@ -330,8 +330,8 @@ function LimitsCard({ eng, sch, reload }) {
     e.preventDefault();
     if (bad) return msg.err(checkText(bad));
     setBusy(true);
-    (Object.keys(qd).length ? eapi('POST', '/api/v1/engineering/dosing?' + qs(qd)) : Promise.resolve())
-      .then(() => Object.keys(qs2).length && eapi('POST', '/api/v1/engineering/scheduler?' + qs(qs2)))
+    (Object.keys(qd).length ? eapi('POST', 'api/v1/engineering/dosing?' + qs(qd)) : Promise.resolve())
+      .then(() => Object.keys(qs2).length && eapi('POST', 'api/v1/engineering/scheduler?' + qs(qs2)))
       .then(() => { msg.ok(t('sv.saved')); reload(); })
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
@@ -370,7 +370,7 @@ function ThresholdCard({ eng, reload }) {
     if (bad) return msg.err(checkText(bad));
     if (parse(d.low_days) > parse(d.warn_days)) return msg.err(t('sv.thr.order'));
     setBusy(true);
-    eapi('POST', '/api/v1/engineering/dosing?' + qs(q))
+    eapi('POST', 'api/v1/engineering/dosing?' + qs(q))
       .then(() => { msg.ok(t('sv.saved')); reload(); reloadPumps(); })
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
@@ -399,14 +399,14 @@ function TubeCard({ eng, pumps, reload }) {
     e.preventDefault();
     if (bad) return msg.err(checkText(bad));
     setBusy(true);
-    eapi('POST', '/api/v1/engineering/dosing?' + qs(q))
+    eapi('POST', 'api/v1/engineering/dosing?' + qs(q))
       .then(() => { msg.ok(t('sv.saved')); reload(); reloadPumps(); })
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
   const setTube = (n, h) => {
     if (!(h >= 0 && Number.isInteger(h))) return msg.err(checkText({ l: 'sv.tube', min: 0, max: 65535 }));
     setBusy(true);
-    eapi('POST', '/api/v1/pumps/tube?' + qs({ pump: n, hours: h }))
+    eapi('POST', 'api/v1/pumps/tube?' + qs({ pump: n, hours: h }))
       .then(() => { msg.ok(t('sv.tube.done', { n, h })); setHours(o => o.map((x, k) => (k === n - 1 ? '' : x))); reloadPumps(); })
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
@@ -444,7 +444,7 @@ function RtcCard({ hw, reload }) {
     e.preventDefault();
     if (bad) return msg.err(checkText(kAging));
     setBusy(true);
-    eapi('POST', '/api/v1/hw/rtc/aging?' + qs({ offset: parse(d.aging) }))
+    eapi('POST', 'api/v1/hw/rtc/aging?' + qs({ offset: parse(d.aging) }))
       .then(() => { msg.ok(t('sv.saved')); return reload(); })
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
@@ -475,7 +475,7 @@ function HistCard({ tel }) {
   const [busy, setBusy] = useState(false);
   const msg = useMsg();
   const take = j => { setCur(j); setD({ keep_days: str(j.keep_days) }); };
-  useEffect(() => { api('GET', '/api/v1/history/settings').then(take).catch(e => msg.err(e)); }, []);
+  useEffect(() => { api('GET', 'api/v1/history/settings').then(take).catch(e => msg.err(e)); }, []);
   if (!cur) return html`<section class="card w2"><h2>${t('sv.hist')}</h2>${msg.node}</section>`;
   const f = { k: 'keep_days', l: 'sv.hist.keep', min: cur.min_days, max: cur.max_days, u: 'u.days' };
   const bad = invalid([f], d);
@@ -483,7 +483,7 @@ function HistCard({ tel }) {
     e.preventDefault();
     if (bad) return msg.err(checkText(f));
     setBusy(true);
-    eapi('POST', '/api/v1/history/settings?' + qs({ keep_days: parse(d.keep_days) }))
+    eapi('POST', 'api/v1/history/settings?' + qs({ keep_days: parse(d.keep_days) }))
       .then(j => { take(j); msg.ok(t('sv.saved')); })
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
@@ -517,12 +517,12 @@ function RawCard({ hw, pumps, fit, nominal, reload }) {
     e.preventDefault();
     if (bad) return msg.err(checkText(bad));
     setBusy(true);
-    eapi('POST', '/api/v1/hw/pump/run?' + qs({ pump: n, steps: d.dir * steps, sps, force: d.force ? 1 : undefined }))
+    eapi('POST', 'api/v1/hw/pump/run?' + qs({ pump: n, steps: d.dir * steps, sps, force: d.force ? 1 : undefined }))
       .then(() => { msg.clear(); return reload(); })
       // the raw test reports a step frequency, not a dosing speed
       .catch(e => msg.err(e && e.code === 'speed_out_of_range' ? t('sv.sps.range') : e)).finally(() => setBusy(false));
   };
-  const stop = mode => eapi('POST', '/api/v1/hw/pump/stop?' + qs({ pump: n, mode })).then(reload).catch(e => msg.err(e));
+  const stop = mode => eapi('POST', 'api/v1/hw/pump/stop?' + qs({ pump: n, mode })).then(reload).catch(e => msg.err(e));
   return html`<form class="card w3" novalidate onSubmit=${start}>
     <h2>${t('sv.raw')}</h2>
     <p class="small warn">${t('sv.raw.h')}</p>
@@ -561,7 +561,7 @@ function DiagCard({ hw, pumps, fit }) {
   const pick = k => { setN(k); setRegs(null); msg.clear(); };
   const read = () => {
     setBusy(true);
-    eapi('GET', '/api/v1/hw/tmc?pump=' + n).then(j => setRegs(j.registers))
+    eapi('GET', 'api/v1/hw/tmc?pump=' + n).then(j => setRegs(j.registers))
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
   return html`<section class="card w3">
@@ -593,7 +593,7 @@ function TelemetryCard({ tel, hw, paused }) {
   const msg = useMsg();
   const eeTest = () => {
     setBusy(true);
-    eapi('POST', '/api/v1/hw/eeprom/test').then(() => msg.ok(t('sv.eeprom.ok')))
+    eapi('POST', 'api/v1/hw/eeprom/test').then(() => msg.ok(t('sv.eeprom.ok')))
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
   const rows = [];
@@ -664,8 +664,8 @@ function DangerCard() {
   return html`<section class="card w2 danger-zone">
     <h2>${t('sv.danger')}</h2>
     <div class="dz-grid">
-      <${Danger} id="sv.dz.hist" run=${() => eapi('DELETE', '/api/v1/history')}/>
-      <${Danger} id="sv.dz.net" run=${() => eapi('POST', '/api/v1/engineering/reset?what=network')}/>
+      <${Danger} id="sv.dz.hist" run=${() => eapi('DELETE', 'api/v1/history')}/>
+      <${Danger} id="sv.dz.net" run=${() => eapi('POST', 'api/v1/engineering/reset?what=network')}/>
     </div>
   </section>`;
 }
@@ -690,12 +690,12 @@ export function ServiceView() {
   hwRef.current = hw;
   const locked = auth && !auth.engineering;
 
-  const loadAuth = () => api('GET', '/api/v1/auth/status').then(setAuth).catch(setErr);
-  const loadEng = () => Promise.all([eapi('GET', '/api/v1/engineering/dosing'), eapi('GET', '/api/v1/engineering/scheduler')])
+  const loadAuth = () => api('GET', 'api/v1/auth/status').then(setAuth).catch(setErr);
+  const loadEng = () => Promise.all([eapi('GET', 'api/v1/engineering/dosing'), eapi('GET', 'api/v1/engineering/scheduler')])
     .then(([e, s]) => { setEng(e); setSch(s); });
-  const loadHw = () => eapi('GET', '/api/v1/hw/status').then(setHw);
-  const loadTel = () => eapi('GET', '/api/v1/engineering/telemetry').then(setTel);
-  const loadOta = () => api('GET', '/api/v1/ota/settings').then(setOta);
+  const loadHw = () => eapi('GET', 'api/v1/hw/status').then(setHw);
+  const loadTel = () => eapi('GET', 'api/v1/engineering/telemetry').then(setTel);
+  const loadOta = () => api('GET', 'api/v1/ota/settings').then(setOta);
   const loadAll = () => Promise.all([loadEng(), loadHw(), loadTel(), loadOta()]).then(() => setErr(null)).catch(e => { if (e.code !== 'engineering_locked') setErr(e); });
 
   onLocked = () => setAuth(a => ({ ...(a || {}), engineering: false }));

@@ -22,7 +22,7 @@ document.documentElement.lang = lang;
 async function loadDict(l) {
   if (dict[l]) return true;
   try {
-    const r = await fetch('/ui/lang/' + l + '.json');
+    const r = await fetch('ui/lang/' + l + '.json');
     if (!r.ok) return false;
     dict[l] = await r.json();
     return true;
@@ -56,12 +56,12 @@ export async function setLang(l, persist = true) {
   save('lgal.lang', l);
   document.documentElement.lang = l;
   changes.emit();
-  if (persist) fetch('/api/v1/system/language?lang=' + l, { method: 'POST' }).catch(() => {});
+  if (persist) fetch('api/v1/system/language?lang=' + l, { method: 'POST' }).catch(() => {});
 }
 
 export async function initLang() {
   try {
-    const j = await (await fetch('/api/v1/system/language', { cache: 'no-store' })).json();
+    const j = await (await fetch('api/v1/system/language', { cache: 'no-store' })).json();
     if (j.language) setLang(j.language, false);
   } catch (e) { /* keep the cached language */ }
 }

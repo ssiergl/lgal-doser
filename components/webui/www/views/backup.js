@@ -59,7 +59,7 @@ export function BackupSection() {
 
   const exportNow = () => {
     setBusy(true);
-    api('GET', '/api/v1/backup?secrets=' + (secrets ? 1 : 0))
+    api('GET', 'api/v1/backup?secrets=' + (secrets ? 1 : 0))
       .then(j => { save(j); msg.ok(t('bk.exported')); })
       .catch(e => msg.err(errText(e)))
       .finally(() => setBusy(false));
@@ -84,11 +84,11 @@ export function BackupSection() {
   const restore = async () => {
     if (!pick.length || !(await ask(t('bk.ask'), { ok: t('bk.restore'), danger: true }))) return;
     setBusy(true);
-    api('POST', '/api/v1/backup?parts=' + pick.join(','), doc)
+    api('POST', 'api/v1/backup?parts=' + pick.join(','), doc)
       .then(r => {
         setDoc(null);
         msg.ok(t('bk.done', { list: listOf(r.applied) }) + (r.signed_out ? ' ' + t('bk.relogin') : ''));
-        if (r.signed_out) setTimeout(() => { location.href = '/login'; }, 2500);
+        if (r.signed_out) setTimeout(() => { location.href = 'login'; }, 2500);
         else reloadAll();
       })
       .catch(e => {

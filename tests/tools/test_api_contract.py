@@ -59,12 +59,20 @@ def test_firmware_routes_found():
 
 
 def test_pages_call_firmware_routes():
-    paths = set(re.findall(r"""['"`](/api/v1/[^'"`?$\s]*)""", PAGES))
+    # the pages name the API relative to their start page ("api/v1/...": also behind a proxy path)
+    paths = {"/" + p for p in re.findall(r"""['"`](api/v1/[^'"`?$\s]*)""", PAGES)}
     assert len(paths) > 50
     assert sorted(paths - PATHS) == []
-    calls = set(re.findall(r"""\(\s*'(GET|PUT|POST|DELETE)',\s*['"`](/api/v1/[^'"`?$\s]*)""", PAGES))
+    calls = {(m, "/" + p) for m, p in re.findall(r"""\(\s*'(GET|PUT|POST|DELETE)',\s*['"`](api/v1/[^'"`?$\s]*)""", PAGES)}
     assert len(calls) > 50
     assert sorted((p, m) for m, p in calls if (p, m) not in ROUTES) == []
+
+
+def test_pages_use_relative_paths():
+    """No page names an address from the root ("/api/...", "/ui/...", "/login"): behind a proxy path
+    (Home Assistant) that would leave the device"""
+    absolute = re.findall(r"""['"`(]/(?:api|ui|login|setup|recovery|flags\.js|i18n\.js)\b[^'"`)\s]*""", PAGES)
+    assert absolute == []
 
 
 def test_mock_paths_exist_in_firmware():

@@ -35,9 +35,9 @@ async function load(key, path, apply) {
   emit();
 }
 
-export const reloadPumps = () => load('pumps', '/api/v1/pumps', j => { state.pumps = j.pumps; });
-export const reloadSched = () => load('sched', '/api/v1/schedule/status', j => { state.sched = j; });
-export const reloadInfo = () => load('info', '/api/v1/system/info', j => { state.info = j; });
+export const reloadPumps = () => load('pumps', 'api/v1/pumps', j => { state.pumps = j.pumps; });
+export const reloadSched = () => load('sched', 'api/v1/schedule/status', j => { state.sched = j; });
+export const reloadInfo = () => load('info', 'api/v1/system/info', j => { state.info = j; });
 export const reloadAll = () => Promise.all([reloadPumps(), reloadSched(), reloadInfo()]);
 
 // Live values of the status push into the full pump objects

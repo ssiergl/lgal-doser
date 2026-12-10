@@ -69,7 +69,7 @@ function Header({ route }) {
   // own device name, otherwise the model of the board ("LGAL Doser 5")
   const name = (s.info && (s.info.device_name || (s.info.device && s.info.device.model))) || 'LGAL Doser';
   return html`<header class="top"><div class="top-in">
-    <a class="brand" href="#/"><img src="/ui/icon.svg" alt=""/><b class="dev-name">${name}</b></a>
+    <a class="brand" href="#/"><img src="ui/icon.svg" alt=""/><b class="dev-name">${name}</b></a>
     <span class="spacer"></span>
     <span class=${'live hide-s' + (s.live ? ' on' : '')}><i></i>${t(s.live ? 'live.on' : 'live.off')}</span>
     <div class="seg" title=${t('mode.title')}>
@@ -125,7 +125,7 @@ function App() {
   }
   return html`
     <${Header} route=${route}/>
-    <img class="mark" src="/ui/logo.svg" alt="" aria-hidden="true"/>
+    <img class="mark" src="ui/logo.svg" alt="" aria-hidden="true"/>
     <main><${Banners}/>${page}</main>
     <${Footer}/>
     <${Nav} route=${route} cls="bottom"/>

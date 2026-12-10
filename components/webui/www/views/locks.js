@@ -63,7 +63,7 @@ export function LocksCard() {
   const [busy, setBusy] = useState(false);
   const msg = useMsg();
   useEffect(() => {
-    api('GET', '/api/v1/schedule/locks').then(l => { setSaved(l); setDraft(draftOf(l)); }).catch(e => setSaved({ error: e }));
+    api('GET', 'api/v1/schedule/locks').then(l => { setSaved(l); setDraft(draftOf(l)); }).catch(e => setSaved({ error: e }));
   }, []);
   const head = html`<h2>${t('lk.title')}</h2><p class="small mut">${t('lk.intro')}</p>`;
   if (!st.pumps || !saved) return html`<section class="card">${head}<p class="mut">…</p></section>`;
@@ -88,7 +88,7 @@ export function LocksCard() {
     if (bad) { msg.err(t('lk.rule', { n: bad.i + 1, e: t(bad.key) })); return; }
     setBusy(true);
     const body = bodyOf(d);
-    api('PUT', '/api/v1/schedule/locks', body)
+    api('PUT', 'api/v1/schedule/locks', body)
       .then(l => { setSaved(l); setDraft(draftOf(l)); msg.ok(t('lk.saved')); reloadSched(); })
       .catch(e => {
         const rule = e.body && e.body.error && e.body.error.rule;

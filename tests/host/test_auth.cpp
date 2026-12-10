@@ -451,6 +451,31 @@ static void test_setup_gate() {
     CHECK(!setup::open_during_setup(nullptr));
 }
 
+static void test_relative_redirects() {
+    char b[128];
+    // "../" per folder: the redirect stays under the proxy path the page came through
+    CHECK(auth::to_root("/", b, sizeof(b)) && std::strcmp(b, "") == 0);
+    CHECK(auth::to_root("/setup", b, sizeof(b)) && std::strcmp(b, "") == 0);
+    CHECK(auth::to_root("/ui/app.js", b, sizeof(b)) && std::strcmp(b, "../") == 0);
+    CHECK(auth::to_root("/api/v1/system/coredump", b, sizeof(b)) && std::strcmp(b, "../../../") == 0);
+    CHECK(auth::to_root("/x?next=/a/b/c#/d/e", b, sizeof(b)) && std::strcmp(b, "") == 0);  // query and fragment do not count
+    CHECK(!auth::to_root("/a/b/c", b, 6) && std::strcmp(b, "") == 0);                    // does not fit: empty
+    // the sign-in with the way back, relative to the start page
+    CHECK(auth::login_location("/", false, b, sizeof(b)) && std::strcmp(b, "login?next=") == 0);
+    CHECK(auth::login_location("/setup", false, b, sizeof(b)) && std::strcmp(b, "login?next=setup") == 0);
+    CHECK(auth::login_location("/", true, b, sizeof(b)) && std::strcmp(b, "login?eng=1&next=") == 0);
+    CHECK(auth::login_location("/api/v1/history.csv?from=1&to=2", false, b, sizeof(b)) &&
+          std::strcmp(b, "../../login?next=api/v1/history.csv%3Ffrom%3D1%26to%3D2") == 0);
+    // never a host of its own: no leading "/" whatever the URI
+    for (const char* u : {"//evil.example/", "/\\evil.example", "//", "/%2F%2Fevil"}) {
+        CHECK(auth::login_location(u, false, b, sizeof(b)));
+        CHECK(b[0] != '/' && b[0] != '\\');
+    }
+    // cut off after a whole character when it does not fit
+    CHECK(!auth::login_location("/ab cd", false, b, 16));
+    CHECK(std::strcmp(b, "login?next=ab") == 0);
+}
+
 int main() {
     std::printf("Auth: SHA-256\n");
     test_sha256();
@@ -477,6 +502,8 @@ int main() {
     test_headers();
     std::printf("Setup gate\n");
     test_setup_gate();
+    std::printf("Auth: relative redirects\n");
+    test_relative_redirects();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

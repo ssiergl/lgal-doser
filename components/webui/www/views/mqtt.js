@@ -75,13 +75,13 @@ function CaField({ doc, onDone, msg }) {
     if (!f) return;
     setBusy(true);
     try {
-      onDone(await api('PUT', '/api/v1/mqtt/ca', await f.text(), 'application/x-pem-file'));
+      onDone(await api('PUT', 'api/v1/mqtt/ca', await f.text(), 'application/x-pem-file'));
       msg.ok(t('mq.ca.saved'));
     } catch (x) { msg.err(x); } finally { setBusy(false); }
   };
   const remove = async () => {
     setBusy(true);
-    try { onDone(await api('DELETE', '/api/v1/mqtt/ca')); msg.ok(t('mq.ca.removed')); } catch (x) { msg.err(x); } finally { setBusy(false); }
+    try { onDone(await api('DELETE', 'api/v1/mqtt/ca')); msg.ok(t('mq.ca.removed')); } catch (x) { msg.err(x); } finally { setBusy(false); }
   };
   return html`<div class="field"><label>${t('mq.ca')}</label>
     <p class="small">${ca.present ? html`${t('mq.ca.info', { s: ca.subject || '?', d: ca.valid_to || '?' })}${ca.count > 1 ? t('mq.ca.more', { n: ca.count - 1 }) : ''}`
@@ -100,7 +100,7 @@ export function MqttCard({ pro }) {
   const [bad, setBad] = useState('');
   const msg = useMsg();
   const alive = useRef(true);
-  const load = (reset) => api('GET', '/api/v1/mqtt').then(j => {
+  const load = (reset) => api('GET', 'api/v1/mqtt').then(j => {
     if (!alive.current) return;
     setDoc(j);
     if (reset) setDraft(draftOf(j.settings));
@@ -122,7 +122,7 @@ export function MqttCard({ pro }) {
       <button type="button" class="sec" disabled=${busy} onClick=${async () => {
         if (!await ask(t('mq.move.ask', { b: doc.name_topic }), { ok: t('mq.move') })) return;
         setBusy(true);
-        api('PUT', '/api/v1/mqtt', { base_topic: doc.name_topic })
+        api('PUT', 'api/v1/mqtt', { base_topic: doc.name_topic })
           .then(j => { setDoc(j); setDraft(draftOf(j.settings)); msg.ok(t('mq.moved', { b: j.base_topic })); })
           .catch(x => msg.err(x)).finally(() => setBusy(false));
       }}>${t('mq.move')}</button></div>`;
@@ -135,7 +135,7 @@ export function MqttCard({ pro }) {
     e.preventDefault();
     setBusy(true);
     setBad('');
-    api('PUT', '/api/v1/mqtt', bodyOf(d))
+    api('PUT', 'api/v1/mqtt', bodyOf(d))
       .then(j => { setDoc(j); setDraft(draftOf(j.settings)); msg.ok(t('mq.saved')); })
       .catch(x => {
         const f = x.body && x.body.error && x.body.error.field;

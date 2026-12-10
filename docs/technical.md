@@ -362,8 +362,14 @@ the target right away; password, API keys and engineering live in the web UI.
   the header `X-Engineering-Key`. On start the web UI locks an unlock that does not come from
   the same browser tab – a closed tab therefore stays locked.
 
-Browser pages without sign-in redirect to `/login?next=…`; API calls answer 401
+Browser pages without sign-in redirect to the sign-in (`login?next=…`); API calls answer 401
 `unauthorized` or 403 `engineering_locked`.
+
+The pages name every address relative to the start page (`api/v1/…`, `ui/…`, `login`), and the
+device's redirects are relative too. So the web UI also works behind a proxy path, as Home Assistant
+shows it in its sidebar when the user turns that on (`/api/lg_aquatic_life/ui/<id>/`). `next` is a
+page of this device relative to the start page (`setup`, `#/pump/3`); the sign-in only follows it to
+pages under its own start page.
 
 The device accepts changing requests (everything except GET) from a browser only from its own
 pages (Origin = Host, otherwise 403 `forbidden_origin`), including sign-in, sign-out, password

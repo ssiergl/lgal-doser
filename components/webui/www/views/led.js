@@ -59,7 +59,7 @@ export function LedCard() {
   const take = (j, reset) => { setL(j); if (reset) setDraft(draftOf(j)); };
   useEffect(() => {
     let first = true;
-    const get = () => api('GET', '/api/v1/system/led').then(j => { take(j, first); first = false; })
+    const get = () => api('GET', 'api/v1/system/led').then(j => { take(j, first); first = false; })
       .catch(e => { if (first) setL({ error: e }); });
     get();
     const id = setInterval(get, 5000);
@@ -79,7 +79,7 @@ export function LedCard() {
     e.preventDefault();
     if (d.enabled && d.start === d.end) { msg.err(t('led.same')); return; }
     setBusy(true);
-    api('PUT', '/api/v1/system/led', bodyOf(d))
+    api('PUT', 'api/v1/system/led', bodyOf(d))
       .then(j => { take(j, true); msg.ok(t('led.saved')); })
       .catch(e => {
         const f = e.code === 'invalid_param' && e.body && e.body.error && e.body.error.field;

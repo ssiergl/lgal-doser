@@ -58,7 +58,7 @@ function ManualTime({ T, busy, setBusy, done, msg }) {
   const ok = /^\d{4}-\d{2}-\d{2}$/.test(v.date) && /^\d{2}:\d{2}$/.test(v.time);
   const send = () => {
     setBusy(true);
-    api('PUT', '/api/v1/system/time', { local: v.date + 'T' + v.time })
+    api('PUT', 'api/v1/system/time', { local: v.date + 'T' + v.time })
       .then(j => { done(j); msg.ok(t('tm.manual.ok')); })
       .catch(e => msg.err(errOf(e)))
       .finally(() => setBusy(false));
@@ -100,7 +100,7 @@ export function TimeCard({ pro }) {
   };
   useEffect(() => {
     let first = true;
-    const get = () => api('GET', '/api/v1/system/time')
+    const get = () => api('GET', 'api/v1/system/time')
       .then(j => { take(j, first); first = false; })
       .catch(e => { if (first) setT({ error: e }); });
     get();
@@ -120,14 +120,14 @@ export function TimeCard({ pro }) {
   const submit = e => {
     e.preventDefault();
     setBusy(true);
-    api('PUT', '/api/v1/system/time', bodyOf(d, pro))
+    api('PUT', 'api/v1/system/time', bodyOf(d, pro))
       .then(j => { take(j, true); msg.ok(t('tm.saved')); reloadAll(); })
       .catch(e => msg.err(errOf(e)))
       .finally(() => setBusy(false));
   };
   const fromBrowser = () => {
     setBusy(true);
-    api('PUT', '/api/v1/system/time', { utc: Math.floor(Date.now() / 1000) })
+    api('PUT', 'api/v1/system/time', { utc: Math.floor(Date.now() / 1000) })
       .then(j => { take(j, false); msg.ok(t('tm.browser.ok')); reloadAll(); })
       .catch(e => msg.err(errOf(e)))
       .finally(() => setBusy(false));

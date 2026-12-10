@@ -37,7 +37,7 @@ test('device name: host name follows, too long is refused, header shows it', asy
   await expect(page.locator('header')).toContainText('Riffbecken Süd');
   expect(await device(page)).toMatchObject({ name: 'Riffbecken Süd', hostname: 'riffbecken-sued' });
 
-  await expect(c.getByRole('link', { name: 'Setup wizard' })).toHaveAttribute('href', '/setup');
+  await expect(c.getByRole('link', { name: 'Setup wizard' })).toHaveAttribute('href', 'setup');
   await expect(c.getByRole('link', { name: 'Maintenance and firmware update' })).toHaveAttribute('href', '#/maintenance');
 });
 
