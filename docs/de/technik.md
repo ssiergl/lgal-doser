@@ -253,8 +253,11 @@ python tools/sbom.py build-d5v1-N16R8 lgal_doser-0.1.0-d5v1-N16R8.spdx.json
 Die `sbom.yml`-Dateien beschreiben, was esp-idf-sbom nicht wissen kann: das Projekt und jede
 eigene Komponente (Lieferant, GPL-3.0-or-later), `components/webui/sbom_preact.yml` und
 `sbom_htm.yml` die eingebundenen Bibliotheken. Nach einem Update von Preact oder htm dort
-ebenfalls die Version anheben. Die CI erzeugt die SBOM jedes Builds, ein ungültiges `sbom.yml`
-fällt also vor einem Release auf.
+ebenfalls die Version anheben. Die eigenen Komponenten bekommen die Firmware-Version; der
+gemeinsame Core `components/lgal_core` behält seine eigene Version aus seiner
+`idf_component.yml` (Änderungen in seiner `CHANGELOG.md`), und seine Package-URL nennt seinen
+Commit. Die CI erzeugt die SBOM jedes Builds, ein ungültiges `sbom.yml` fällt also vor einem
+Release auf.
 
 Bekannte Schwachstellen der Pakete (NVD, über CPE) listet:
 
