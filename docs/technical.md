@@ -245,8 +245,11 @@ python tools/sbom.py build-d5v1-N16R8 lgal_doser-0.1.0-d5v1-N16R8.spdx.json
 
 The `sbom.yml` files describe what esp-idf-sbom cannot know: the project root and every own
 component (supplier, GPL-3.0-or-later), `components/webui/sbom_preact.yml` and `sbom_htm.yml`
-the vendored libraries. After an update of Preact or htm raise the version there too. The CI
-creates the SBOM of every build, so an invalid `sbom.yml` fails before a release.
+the vendored libraries. After an update of Preact or htm raise the version there too. The own
+components get the firmware version; the shared core `components/lgal_core` keeps its own
+version from its `idf_component.yml` (changes in its `CHANGELOG.md`), and its package URL names
+its commit. The CI creates the SBOM of every build, so an invalid `sbom.yml` fails before a
+release.
 
 Known vulnerabilities of the packages (NVD, by CPE) are listed by:
 

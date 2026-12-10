@@ -24,6 +24,10 @@ All notable changes to the LGAL Doser firmware. The format follows
   The doser behaves as before. Clone with `git clone --recursive` (or run
   `git submodule update --init` in an existing checkout).
 
+### Fixed
+
+- SBOM: lists the core with its own version (1.1.0) instead of the firmware version.
+
 ## 0.1.2 – 2026-12-08
 
 ### Breaking
