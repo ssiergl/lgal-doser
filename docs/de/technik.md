@@ -24,7 +24,7 @@ tools/                  provision.py, ap_password.py, ota_upload.py, acceptance.
 tests/host/             Host-Tests (TMC-Protokoll, Strom, Rampe, Kalender, Zeitzonen, Dosier- und Zeitplan-Logik und ihr JSON, LED-Alarme, Historie, Datensicherung, MQTT/Home Assistant),
                         die Pumpensperre beim Anlaufen einer Bewegung und das Löschen des EEPROMs während eines Schreibvorgangs (echte Threads), Simulation von Dosier-Engine und Scheduler (`tests/host/run.sh`);
                         der Core hat eigene Tests in components/lgal_core/tests
-tests/fuzz/             Fuzzer für alle Parser mit Eingaben von außen (`tests/fuzz/run.sh`)
+tests/fuzz/             Fuzzer für die Parser des Dosers mit Eingaben von außen, auf der Engine des Core (`tests/fuzz/run.sh`)
 tests/i18n/, tools/, size/, lint/  Übersetzungen, Python-Werkzeuge, Image-Größe, ESLint und cppcheck (siehe Prüfungen)
 tests/e2e/              End-to-End-Tests der Weboberfläche in Chromium gegen den Mock (Playwright, siehe Prüfungen)
 partitions*.csv         endgültige Partitionstabellen je Flash-Größe (nur per USB änderbar!)
@@ -88,12 +88,14 @@ DNS-Antworten, Namen, WebSocket, Update-Manifest) in seinem Repository, mit Host
 Fuzzer, cppcheck und einer Build-Prüfung eines minimalen Geräts (`components/lgal_core/tests`,
 siehe seine README); sein CI führt sie aus.
 
-Fuzzer für alles, was Eingaben von außen liest: API-Bodies (JSON, Datensicherung, Netz,
-MQTT, Zeitplan, Sperren), Query-Werte, Cookie-/Authorization-Header, WebSocket-Origin,
-Update-Manifest und DNS-Pakete im Setup-WLAN. Er verändert gültige Beispiel-Dokumente
-zufällig (Byte- und JSON-Wert-Ebene) und läuft immer unter beiden Sanitizern. Argumente:
-Runden pro Ziel (Standard 200000) und Seed; ein Absturz ist mit demselben Seed
-reproduzierbar.
+Ein Fuzzer für die Parser des Dosers mit Eingaben von außen: API-Bodies (Datensicherung,
+Zeitplan, Sperren) und Query-Werte (Uhrzeiten, Daten, Ereignisarten der Historie, Teile der
+Datensicherung, Zeitzonen). Der Core fuzzt seine eigenen (JSON, Netz, MQTT,
+Cookie-/Authorization-Header, WebSocket-Origin, Update-Manifest, DNS-Pakete im Setup-WLAN) mit
+derselben Engine, `components/lgal_core/tests/fuzz/fuzz.h`. Er verändert gültige
+Beispiel-Dokumente zufällig (Byte- und JSON-Wert-Ebene) und läuft immer unter beiden
+Sanitizern. Argumente: Runden pro Ziel (Standard 200000) und Seed; ein Absturz ist mit
+demselben Seed reproduzierbar.
 
 ```bash
 tests/fuzz/run.sh 1000000 2
