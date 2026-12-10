@@ -87,16 +87,23 @@ jobs:
             tests/e2e/results/
           retention-days: 14
   firmware:
+    # in Debian too: the espressif/idf image is based on Ubuntu, the action of the core installs
+    # ESP-IDF in Debian
     runs-on: ubuntu-24.04
-    container: espressif/idf:v6.1.1
+    container: debian:trixie
     strategy:
       matrix:
         board: [d5v1]  # one entry per boards/<id>.cmake
         variant: [N8R8, N16R8, N32R8]
     steps:
+      - name: Install git
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
           submodules: true  # brand/: the logo and the shared web design; components/lgal_core: the shared core
+      - uses: ./components/lgal_core/.github/actions/esp-idf
       - name: Build ${{ matrix.board }} ${{ matrix.variant }}
         shell: bash
         run: |

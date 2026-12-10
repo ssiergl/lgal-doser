@@ -272,8 +272,10 @@ is out, leaves it as it is. Devices on the beta channel read
 `https://github.com/<owner>/<repo>/releases/download/channel-beta/manifest.json`.
 
 `.github/workflows/ci.yml` runs the host tests under both sanitizers, a short fuzz run, the
-checks, the end-to-end tests of the web UI and the build of all three variants (in the
-`espressif/idf:v6.1.1` container) on every push to `main`, every pull request and every release.
+checks, the end-to-end tests of the web UI and the build of all three variants on every push to
+`main`, every pull request and every release. Every job runs in a Debian container (GitHub only
+offers Ubuntu runners); the builds get ESP-IDF 6.1.1 from the action of the core
+(`components/lgal_core/.github/actions/esp-idf`), also in the release workflow.
 
 ## First start-up (once over USB, before installation)
 

@@ -26,12 +26,18 @@ permissions:
   contents: read
 jobs:
   build:
+    # in Debian like every job: ESP-IDF from the action of the core
     runs-on: ubuntu-24.04
-    container: espressif/idf:v6.1.1
+    container: debian:trixie
     steps:
+      - name: Install git
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
           submodules: true  # brand/: the logo and the shared web design; components/lgal_core: the shared core
+      - uses: ./components/lgal_core/.github/actions/esp-idf
       - name: Tag matches version.txt
         run: |
           v="$(tr -d ' \n' < version.txt)"
