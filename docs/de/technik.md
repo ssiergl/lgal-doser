@@ -373,8 +373,14 @@ Weboberfläche.
   Die Weboberfläche sperrt beim Start eine Freischaltung, die nicht aus demselben
   Browser-Tab stammt – ein geschlossener Tab bleibt damit gesperrt.
 
-Browser-Seiten ohne Anmeldung leiten auf `/login?next=…` um, API-Aufrufe antworten
+Browser-Seiten ohne Anmeldung leiten auf die Anmeldung um (`login?next=…`), API-Aufrufe antworten
 mit 401 `unauthorized` bzw. 403 `engineering_locked`.
+
+Die Seiten nennen jede Adresse relativ zur Startseite (`api/v1/…`, `ui/…`, `login`), und auch die
+Weiterleitungen des Geräts sind relativ. So funktioniert die Weboberfläche auch hinter einem Pfad
+eines Proxys, etwa wenn Home Assistant sie auf Wunsch in seiner Seitenleiste zeigt
+(`/api/lg_aquatic_life/ui/<id>/`). `next` ist eine Seite dieses Geräts relativ zur Startseite
+(`setup`, `#/pump/3`); die Anmeldung folgt ihm nur zu Seiten unter ihrer eigenen Startseite.
 
 Ändernde Anfragen (alles außer GET) aus dem Browser nimmt das Gerät nur von seinen eigenen
 Seiten an (Origin = Host, sonst 403 `forbidden_origin`), auch Anmelden, Abmelden,
