@@ -274,7 +274,7 @@ void update_status_led() {
     lgal::led::set(State::IdleWlan, ns.active == lgal::net::Iface::Wlan);
     // network disconnected: neither LAN/WLAN IP nor setup AP
     lgal::led::set(State::Warning, al.warning || (ns.active == lgal::net::Iface::None && !ns.ap_active));
-    lgal::led::set(State::Dosing, doser::motion::any_running());
+    lgal::led::set(State::Active, doser::motion::any_running());
     lgal::led::set(State::Service, doser::dosing::service());
 
     // night mode dims only the idle indication

@@ -31,9 +31,11 @@ CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 
 # Device identity in lgal_core: host name lgal-doser-xxxx, MQTT namespace
-# lg-aquatic-life/doser/…, mDNS service name until the device has a name
+# lg-aquatic-life/doser/…, mDNS service name until the device has a name, and the
+# name of the LED state while a pump runs in GET /api/v1/system/led ("shown")
 CONFIG_LGAL_DEVICE_TYPE="doser"
 CONFIG_LGAL_PRODUCT_NAME="LG Aquatic Life Doser"
+CONFIG_LGAL_LED_ACTIVE_NAME="dosing"
 
 # OTA: rollback on failed boot (bootloader feature!)
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

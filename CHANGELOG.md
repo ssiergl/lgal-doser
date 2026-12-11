@@ -20,13 +20,13 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Firmware: the shared base (network, sign-in, updates, MQTT, maintenance and setup pages) now
   lives in its own repository [lgal-core](https://github.com/ssiergl/lgal-core), included as Git
   submodule `components/lgal_core`, so the coming LG Aquatic Life devices use the same core.
-  0.1.3 contains [LGAL Core 1.1.0](https://github.com/ssiergl/lgal-core/blob/v1.1.0/CHANGELOG.md).
+  0.1.3 contains [LGAL Core 2.0.0](https://github.com/ssiergl/lgal-core/blob/v2.0.0/CHANGELOG.md).
   The doser behaves as before. Clone with `git clone --recursive` (or run
   `git submodule update --init` in an existing checkout).
 
 ### Fixed
 
-- SBOM: lists the core with its own version (1.1.0) instead of the firmware version.
+- SBOM: lists the core with its own version (2.0.0) instead of the firmware version.
 - Build: without the Git submodules (e.g. a ZIP download from GitHub) the build stops right away
   with a hint to `git submodule update --init`, instead of an unclear error after rewriting
   `dependencies.lock`.
