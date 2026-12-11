@@ -292,9 +292,11 @@ void write_status(Json& j, int p) {
     } else {
         j.null("last_skip");
     }
-    if (s.last_run_at > 0) {
+    // the last dose of the pump, whatever started it: Home Assistant reads it
+    // under this name as "Last dose"
+    if (s.last_dose_at > 0) {
         j.obj("last_run");
-        write_instant(j, "at", "local", s.last_run_at);
+        write_instant(j, "at", "local", s.last_dose_at);
         j.end();
     } else {
         j.null("last_run");

@@ -142,6 +142,16 @@ const history::Event* last_event(history::Kind k, int pump) {
 
 namespace doser::history {
 void record(const Event& e) { sim::events.push_back(e); }
+// newest first, like the store on the device
+size_t query(const Filter& f, bool (*cb)(const Event&, void*), void* ctx) {
+    size_t hits = 0;
+    for (auto it = sim::events.rbegin(); it != sim::events.rend(); ++it) {
+        if (!f.match(*it)) continue;
+        ++hits;
+        if (!cb(*it, ctx)) break;
+    }
+    return hits;
+}
 }  // namespace doser::history
 
 // --- Stubs of the dependencies ----------------------------------------------

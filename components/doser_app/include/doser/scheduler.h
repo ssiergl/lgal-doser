@@ -91,7 +91,9 @@ struct Status {
     uint32_t skipped;  // slots skipped today
     const char* last_skip_reason;  // "missed", "daily_limit", "delay_timeout", ...
     int64_t last_skip_at;
-    int64_t last_run_at;
+    // end of the last dose of the pump that delivered something, whatever
+    // started it (dosing::Status::last_dose_at), 0 = unknown
+    int64_t last_dose_at;
     // plan
     bool has_plan;            // the pump has a plan (whether it runs is the mode)
     bool every_day;           // it runs on every day

@@ -3,6 +3,7 @@
 
 #include "doser/scheduler.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstring>
 
@@ -41,10 +42,9 @@ struct PumpRt {
     dosing::Trigger q_trigger = dosing::Trigger::Manual;
     int q_tier = -1;
     int64_t q_since = 0;
-    // statistics (RAM)
+    // last skip (RAM, at the start from the history: restore_last_skips)
     const char* last_skip_reason = nullptr;
     int64_t last_skip_at = 0;
-    int64_t last_run_at = 0;
 };
 
 SemaphoreHandle_t s_mx = nullptr;
@@ -254,7 +254,6 @@ void try_start(int p, int64_t now) {
         pass_boost(p, r.due.utc, 1);
         r.pending = false;
         r.delay_reason = nullptr;
-        r.last_run_at = now;
         save(p);
         if (now - r.pending_since > 1)
             ESP_LOGI(TAG, "Pump %d: delayed slot started after %" PRId64 " s", p + 1, now - r.pending_since);
@@ -401,6 +400,60 @@ sched::Context make_context() {
     ctx.min_dose_ul = dosing::engineering().min_dose_ul;
     return ctx;
 }
+
+// The reason and time of the last skip are kept in RAM only, the count of its
+// day in the run state. At the start they come back from the history: the
+// newest skip of each pump on the day of its count. A count of 0 brings nothing
+// back: deleting the history clears the count as well.
+constexpr int32_t kNoDay = INT32_MIN;
+
+struct LastSkips {
+    int32_t day[kN];
+    history::Event skip[kN];
+    bool done[kN] = {};
+    int missing = 0;
+};
+
+bool take_last_skip(const history::Event& e, void* ctx) {
+    auto& l = *static_cast<LastSkips*>(ctx);
+    const int p = e.pump - 1;
+    if (p < 0 || p >= kN || l.day[p] == kNoDay || l.done[p]) return true;
+    const int32_t day = local_day(e.utc);
+    if (day > l.day[p]) return true;  // after the day of the count (time zone changed): not counted there
+    if (day == l.day[p]) l.skip[p] = e;
+    l.done[p] = true;  // an older day: the skips of the count are not in the history
+    return --l.missing > 0;
+}
+
+// Returns the number of pumps whose last skip is known again
+int restore_last_skips() {
+    LastSkips l;
+    int32_t first = INT32_MAX;
+    for (int p = 0; p < kN; ++p) {
+        const sched::RunState& run = s_rt[p].run;
+        // day 0: a record from before the day of the count
+        l.day[p] = run.skipped && run.skip_day > 0 ? run.skip_day : kNoDay;
+        if (l.day[p] == kNoDay) continue;
+        ++l.missing;
+        first = std::min(first, l.day[p]);
+    }
+    if (!l.missing) return 0;
+    history::Filter f;
+    f.kinds = 1u << static_cast<uint8_t>(history::Kind::Skip);
+    // a day earlier: local midnight lies within a day of the UTC one
+    f.from = static_cast<uint32_t>(std::max<int64_t>(0, (int64_t(first) - 1) * 86400));
+    history::query(f, take_last_skip, &l);
+    int n = 0;
+    for (int p = 0; p < kN; ++p) {
+        const history::Event& e = l.skip[p];
+        // code 0 ("other"): a reason the history has no name for
+        if (!e.utc || e.code == 0) continue;
+        s_rt[p].last_skip_reason = history::code_str(e.code);
+        s_rt[p].last_skip_at = e.utc;
+        ++n;
+    }
+    return n;
+}
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -418,6 +471,8 @@ esp_err_t init() {
     }
     dosing::set_locks(s_locks);
     refresh_zone();
+    // the history is mounted before (main.cpp); the task starts below, so no lock
+    if (const int n = restore_last_skips()) ESP_LOGI(TAG, "Last skip of %d pumps from the history", n);
     ESP_LOGI(TAG, "Ready: %d plans, %u lock rules, grid %u min", plans, s_locks.count, s_cfg.grid_min);
     if (xTaskCreate(task, "sched", 6144, nullptr, 5, nullptr) != pdPASS) return ESP_ERR_NO_MEM;
     return ESP_OK;
@@ -648,7 +703,8 @@ Status status(int pump) {
     const auto set = dosing::settings(pump);
     // a pump that is not fitted never runs the plan, like a disabled one
     const bool aut = hwconfig::fitted(pump) && set.mode == dose::Mode::Auto;
-    const int32_t remaining_ul = dosing::status(pump).state.remaining_ul;
+    const auto ds = dosing::status(pump);
+    const int32_t remaining_ul = ds.state.remaining_ul;
     const auto ts = lgal::timesync::status();
     Guard g;
     const PumpRt& r = s_rt[pump];
@@ -662,7 +718,7 @@ Status status(int pump) {
     s.queued_since = r.q_since;
     s.last_skip_reason = r.last_skip_reason;
     s.last_skip_at = r.last_skip_at;
-    s.last_run_at = r.last_run_at;
+    s.last_dose_at = ds.last_dose_at;
     s.boost = r.run.boost;
     s.has_plan = r.sch.kind != sched::Kind::None;
     s.every_day = s.has_plan && sched::every_day(r.sch.days);

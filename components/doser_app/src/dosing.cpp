@@ -64,6 +64,7 @@ struct Pump {
     Activity last_act = Activity::Idle;
     uint32_t last_target = 0, last_done = 0;
     int64_t last_at = 0;
+    int64_t last_dose_at = 0;  // Status::last_dose_at
     bool calib_pending = false;
     uint32_t calib_steps = 0, calib_spr = 0, calib_target = 0;
 };
@@ -103,6 +104,79 @@ void log_event(history::Kind kind, int i, Trigger trigger, const char* code, uin
 
 void log_setting(history::Kind kind, int i, const char* code, uint32_t target_ul, uint32_t done_ul, int32_t value) {
     log_event(kind, i, Trigger::Manual, code, target_ul, done_ul, value);
+}
+
+// The last run and the last dose of a pump are kept in RAM only. At the start
+// they come back from the history: the newest finished job (dose, priming,
+// draining, calibration run) of each pump, and its newest dose that delivered
+// something. The query runs newest first and stops once every pump has both.
+struct LastRuns {
+    history::Event job[kN];
+    bool found[kN] = {};
+    uint32_t dose_utc[kN] = {};
+    bool dosed[kN] = {};
+    int missing = 2 * kN;
+};
+
+bool take_last_run(const history::Event& e, void* ctx) {
+    auto& l = *static_cast<LastRuns*>(ctx);
+    const int i = e.pump - 1;
+    if (i < 0 || i >= kN) return true;
+    if (!l.found[i]) {
+        l.job[i] = e;
+        l.found[i] = true;
+        --l.missing;
+    }
+    if (!l.dosed[i] && e.kind == history::Kind::Dose && e.done_ul > 0) {
+        l.dose_utc[i] = e.utc;
+        l.dosed[i] = true;
+        --l.missing;
+    }
+    return l.missing > 0;
+}
+
+Activity activity_of(history::Kind k) {
+    switch (k) {
+        case history::Kind::Prime:
+            return Activity::Priming;
+        case history::Kind::Drain:
+            return Activity::Draining;
+        case history::Kind::CalibRun:
+            return Activity::Calibrating;
+        default:
+            return Activity::Dosing;
+    }
+}
+
+// Returns the number of pumps whose last run is known again, in *doses those
+// whose last dose is
+int restore_last_runs(int* doses) {
+    const auto bit = [](history::Kind k) { return 1u << static_cast<uint8_t>(k); };
+    history::Filter f;
+    f.kinds = bit(history::Kind::Dose) | bit(history::Kind::Prime) | bit(history::Kind::Drain) |
+              bit(history::Kind::CalibRun);
+    LastRuns l;
+    history::query(f, take_last_run, &l);
+    int n = 0;
+    *doses = 0;
+    for (int i = 0; i < kN; ++i) {
+        Pump& p = s_p[i];
+        if (l.dosed[i]) {
+            p.last_dose_at = l.dose_utc[i];
+            ++*doses;
+        }
+        const history::Event& e = l.job[i];
+        // code 0 ("other"): a result the history has no name for; the run stays
+        // unknown rather than showing an older one
+        if (!l.found[i] || e.code == 0) continue;
+        p.last_result = history::code_str(e.code);
+        p.last_act = activity_of(e.kind);
+        p.last_target = e.target_ul;
+        p.last_done = e.done_ul;
+        p.last_at = e.utc;
+        ++n;
+    }
+    return n;
 }
 
 bool time_valid() { return lgal::timesync::status().valid; }
@@ -222,6 +296,8 @@ void finish(int i, bool fault) {
     p.last_target = j.target_ul;
     p.last_done = j.done_ul;
     p.last_at = now_utc();
+    // the last dose: what reached the aquarium, whatever started it
+    if (j.act == Activity::Dosing && j.done_ul > 0 && time_valid()) p.last_dose_at = p.last_at;
     if (j.target_ul)
         ESP_LOGI(TAG, "Pump %d: %s %s, %" PRIu32 " of %" PRIu32 " ul", i + 1, activity_str(j.act), result,
                  j.done_ul, j.target_ul);
@@ -402,6 +478,12 @@ esp_err_t init() {
         }
         if (!dosing_store::load_state(i, &s_p[i].st)) s_p[i].st = dose::PumpState{};
     }
+    // the history is mounted before (main.cpp); nothing runs yet, so no lock
+    const int64_t t0 = esp_timer_get_time();
+    int doses = 0;
+    const int known = restore_last_runs(&doses);
+    ESP_LOGI(TAG, "Last run of %d and last dose of %d pumps from the history (%" PRId64 " ms)", known, doses,
+             (esp_timer_get_time() - t0) / 1000);
     ESP_LOGI(TAG, "Ready: tiers %u/%u/%u rpm, retraction %u/1000 rev, calibration %" PRIu32 " ul, state in %s",
              s_eng.tier_rpm[0], s_eng.tier_rpm[1], s_eng.tier_rpm[2], s_eng.retract_mrev, s_eng.calib_target_ul,
              dosing_store::state_backend());
@@ -781,6 +863,7 @@ Status status(int pump) {
     s.last_target_ul = p.last_target;
     s.last_done_ul = p.last_done;
     s.last_at = p.last_at;
+    s.last_dose_at = p.last_dose_at;
     s.calib_pending = p.calib_pending;
     s.calib_steps = p.calib_steps;
     s.calib_target_ul = p.calib_target;

@@ -54,6 +54,7 @@ static void test_dose_and_retract() {
     auto s = dosing::status(0);
     CHECK_STR(s.last_result, "success");
     CHECK(s.last_done_ul == 1000 && s.state.retracted_mrev == 250 && s.state.total_ul == 1000);
+    CHECK(s.last_at > 0 && s.last_dose_at == s.last_at);  // a dose by hand is the last dose
     // history: one dose entry, manual, success
     auto* ev = sim::last_event(history::Kind::Dose, 1);
     CHECK(sim::events.size() == 1 && ev && ev->source == history::Source::Manual);
@@ -295,6 +296,7 @@ static void test_priming() {
     const int p = 4;
     CHECK(dosing::set_container(p, -1, 500000) == nullptr);
     const auto before = dosing::status(p).state;
+    const int64_t dosed_at = dosing::status(p).last_dose_at;
     CHECK(dosing::prime_start(p) == nullptr);
     for (int i = 0; i < 50; ++i) {  // 1 s with heartbeat every 100 ms
         sim::tick();
@@ -305,6 +307,7 @@ static void test_priming() {
     CHECK(sim::run_until_idle(p, 5));
     auto s = dosing::status(p);
     CHECK_STR(s.last_result, "heartbeat_lost");
+    CHECK(s.last_dose_at == dosed_at);  // priming is no dose
     CHECK(s.state.ledger.sum_from(0) == before.ledger.sum_from(0));  // does not count toward the limit
     CHECK(s.state.total_ul == before.total_ul);
     CHECK(s.state.tube_ms > before.tube_ms + 1000);                  // but toward the tube runtime
@@ -518,6 +521,7 @@ static void test_fault_phases() {
 
     // fault while compensating: nothing pumped, all credited, the position is unknown
     auto before = dosing::status(p);
+    sim::run_for(2);  // ends in a later second than the dose before
     CHECK(dosing::dose(p, 1000, dosing::Trigger::Manual) == nullptr);
     CHECK(dosing::status(p).phase == dosing::Phase::Unretract);
     sim::tick();
@@ -526,6 +530,7 @@ static void test_fault_phases() {
     auto s = dosing::status(p);
     CHECK_STR(s.last_result, "fault");
     CHECK(s.last_done_ul == 0 && s.used_today_ul == before.used_today_ul && s.state.total_ul == before.state.total_ul);
+    CHECK(before.last_dose_at == before.last_at && s.last_dose_at == before.last_dose_at);  // nothing pumped: no dose
     CHECK(s.state.retracted_mrev == 0);
     auto* ev = sim::last_event(history::Kind::Dose, p + 1);
     CHECK(ev && std::strcmp(history::code_str(ev->code), "fault") == 0 && ev->done_ul == 0);
@@ -985,6 +990,63 @@ static void test_stop_for_restart() {
     dosing::set_start_guard(nullptr);
 }
 
+// ---------------------------------------------------------------------------
+// The engine keeps the last run and the last dose of a pump in RAM only; at the
+// start it takes them from the history again (the newest finished job of each
+// pump decides, and its newest dose that delivered something)
+constexpr uint32_t kSeedUtc = static_cast<uint32_t>(sim::kUtc0 - 86400);  // a day before the start
+constexpr size_t kSeedEvents = 10;
+
+static void seed_history() {
+    using history::Kind;
+    const auto add = [](Kind k, int pump, const char* code, uint32_t target_ul, uint32_t done_ul, uint32_t dt) {
+        history::Event e;
+        e.kind = k;
+        e.pump = static_cast<uint8_t>(pump);
+        e.source = history::Source::Schedule;
+        e.code = history::code_of(code);
+        e.target_ul = target_ul;
+        e.done_ul = done_ul;
+        e.utc = kSeedUtc + dt;
+        sim::events.push_back(e);
+    };
+    add(Kind::Dose, 1, "success", 2000, 2000, 0);
+    add(Kind::Dose, 2, "success", 1000, 1000, 30);         // the last dose of pump 2
+    add(Kind::Dose, 2, "fault", 1000, 0, 60);
+    add(Kind::Prime, 1, "heartbeat_lost", 0, 1500, 120);   // after the dose of pump 1
+    add(Kind::Container, 2, "refilled", 500000, 0, 180);   // no run
+    add(Kind::Dose, 4, "success", 1750, 1750, 240);
+    add(Kind::Dose, 4, "other", 1750, 1750, 300);          // newest run of pump 4, result without a name
+    add(Kind::CalibRun, 5, "success", 10000, 10000, 360);
+    add(Kind::Skip, 3, "missed", 1000, 0, 420);            // pump 3 has no run at all
+    add(Kind::System, 0, "boot", 0, 0, 480);
+}
+
+static void test_last_runs() {
+    auto s = dosing::status(0);  // the priming after the dose
+    CHECK_STR(s.last_result, "heartbeat_lost");
+    CHECK(s.last_activity == dosing::Activity::Priming && s.last_done_ul == 1500 && s.last_at == kSeedUtc + 120);
+    CHECK(s.last_dose_at == kSeedUtc);  // the dose before the priming
+    s = dosing::status(1);  // the refill is no run
+    CHECK_STR(s.last_result, "fault");
+    CHECK(s.last_activity == dosing::Activity::Dosing && s.last_target_ul == 1000 && s.last_done_ul == 0 &&
+          s.last_at == kSeedUtc + 60);
+    CHECK(s.last_dose_at == kSeedUtc + 30);  // the fault pumped nothing
+    CHECK(dosing::status(2).last_result == nullptr && dosing::status(2).last_dose_at == 0);
+    // unknown, not the older run
+    s = dosing::status(3);
+    CHECK(s.last_result == nullptr && s.last_at == 0);
+    CHECK(s.last_dose_at == kSeedUtc + 300);  // it pumped, whatever the result
+    s = dosing::status(4);
+    CHECK_STR(s.last_result, "success");
+    CHECK(s.last_activity == dosing::Activity::Calibrating && s.last_target_ul == 10000 && s.last_done_ul == 10000 &&
+          s.last_at == kSeedUtc + 360);
+    CHECK(s.last_dose_at == 0);  // a calibration run is no dose
+    // taking it back records nothing (Home Assistant would see new events)
+    CHECK(sim::events.size() == kSeedEvents);
+    sim::events.clear();
+}
+
 int main(int argc, char**) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     g_log_verbose = argc > 1;
@@ -995,7 +1057,10 @@ int main(int argc, char**) {
     sim::boot_ul_per_rev[1] = 10.0f;
     sim::boot_ul_per_rev[2] = 2000.0f;
     sim::boot_ul_per_rev[4] = 300.0f;
+    seed_history();
     CHECK(dosing::init() == ESP_OK && sim::task);
+    std::printf("Last run from the history at the start\n");
+    test_last_runs();
     std::printf("Calibration values at the start\n");
     test_start_values();
     std::printf("Dosing with retraction\n");

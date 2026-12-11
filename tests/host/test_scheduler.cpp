@@ -124,7 +124,7 @@ static void test_basic() {
     CHECK_STR(ds.last_result, "success");
     CHECK(ds.last_at - local(11, 7, 8, 0) < 5);
     st = scheduler::status(0);
-    CHECK(st.last_run_at == local(11, 7, 8, 0) && st.skipped == 0);
+    CHECK(st.last_dose_at == ds.last_at && st.skipped == 0);  // the end of the dose
     CHECK(st.next_utc == local(11, 8, 8, 0));
     CHECK(store::run[0].cursor.utc == local(11, 7, 8, 0));  // persisted
 }
@@ -162,19 +162,24 @@ static void test_runtime_guard() {
     const uint64_t before = total(0);
     sim::run_until(local(11, 8, 8, 1));
     const int64_t end1 = dosing::status(1).state.last_end;
+    CHECK(scheduler::status(1).last_dose_at == end1);  // a dose by hand is the last dose as well
     auto st = scheduler::status(0);
     CHECK(st.delayed && std::strcmp(st.delay_reason, "collision_lock") == 0);
     CHECK(st.retry_at == sched::lock_start(end1) + 300 && st.next_utc == local(11, 8, 8, 0));
     CHECK(total(0) == before);
+    sim::run_until(sched::lock_start(end1) + 299);
+    CHECK(dosing::status(0).activity == dosing::Activity::Idle);  // waits for the lock time
     sim::run_until(sched::lock_start(end1) + 302);
     CHECK(total(0) == before + 1000);
     st = scheduler::status(0);
-    CHECK(!st.delayed && st.last_run_at == sched::lock_start(end1) + 300 && st.skipped == 0);
+    CHECK(!st.delayed && st.last_dose_at == dosing::status(0).last_at && st.skipped == 0);
+    CHECK(st.last_dose_at >= sched::lock_start(end1) + 300);
     // pump 2's own slot at 08:10 is 5 min after the delayed dose: on time
     const uint64_t before1 = total(1);
     sim::run_until(local(11, 8, 8, 10, 30));
     CHECK(total(1) == before1 + 2000);
-    CHECK(scheduler::status(1).last_run_at == local(11, 8, 8, 10));
+    CHECK(scheduler::status(1).last_dose_at == dosing::status(1).last_at);
+    CHECK(dosing::status(1).last_at >= local(11, 8, 8, 10));
 }
 
 static void test_delay_timeout() {
@@ -562,7 +567,7 @@ static void test_update_accepted() {
     dosing::set_start_guard(nullptr);  // the update failed: the pumps are free again
     sim::run_until(due + 300);
     st = scheduler::status(4);
-    CHECK(!st.delayed && total(4) > b && st.last_run_at >= due + 120);
+    CHECK(!st.delayed && total(4) > b && st.last_dose_at >= due + 120);
     const auto* e = sim::last_event(history::Kind::Skip, 5);
     CHECK(!e || e->utc < due);  // not skipped
 }
@@ -675,7 +680,8 @@ static void test_clock_set_back() {
     sim::run_for(120);
     CHECK(total(3) == b + 40000);  // the manual dose only
     sim::run_until(due + 86400 + 30);
-    CHECK(total(3) == b + 40000 + 1000 && scheduler::status(3).last_run_at == due + 86400);
+    CHECK(total(3) == b + 40000 + 1000 && scheduler::status(3).last_dose_at == dosing::status(3).last_at);
+    CHECK(dosing::status(3).last_at >= due + 86400);
     CHECK(scheduler::set_schedule(3, sched::PumpSchedule{}) == nullptr);
 }
 
@@ -697,7 +703,8 @@ static void test_next_far_ahead() {
     sim::set_utc(at_6(today + 10) - 60);
     sim::run_until(at_6(today + 10) + 30);
     st = scheduler::status(3);
-    CHECK(total(3) == b + 1000 && st.last_run_at == at_6(today + 10));
+    CHECK(total(3) == b + 1000 && st.last_dose_at == dosing::status(3).last_at);
+    CHECK(st.last_dose_at >= at_6(today + 10));
     CHECK(st.has_next && st.next_utc == at_6(today + 24));
     // every 30 days, today's dose already done: the next one in 30 days
     p.days.interval = 30;
@@ -890,6 +897,51 @@ static void test_pause_when_empty() {
     CHECK(dosing::set_container(p, -1, 0) == nullptr);
 }
 
+// The reason and time of the last skip come back from the history at the
+// start: main() seeds both before scheduler::init()
+static size_t g_seeded = 0;
+
+static void seed_skips() {
+    const auto add = [](int pump, const char* reason, int64_t utc) {
+        history::Event e;
+        e.kind = history::Kind::Skip;
+        e.pump = static_cast<uint8_t>(pump);
+        e.source = history::Source::Schedule;
+        e.code = history::code_of(reason);
+        e.utc = static_cast<uint32_t>(utc);
+        sim::events.push_back(e);
+    };
+    add(3, "missed", local(11, 5, 22, 0));           // yesterday
+    add(4, "container_empty", local(11, 5, 23, 0));  // pump 4: none today
+    add(3, "daily_limit", local(11, 6, 6, 0));
+    add(2, "missed", local(11, 6, 6, 30));           // pump 2: its count was cleared
+    add(3, "container_empty", local(11, 6, 7, 0));   // pump 3: the newest of today
+    g_seeded = sim::events.size();
+    const int32_t today = sched::day_of(tz::to_local(g_zone, sim::utc()));
+    const auto count = [today](int p, uint32_t n) {
+        store::have_run[p] = true;
+        store::run[p].skipped = n;
+        store::run[p].skip_day = today;
+    };
+    count(1, 0);
+    count(2, 2);
+    count(3, 1);
+}
+
+static void test_last_skips() {
+    auto st = scheduler::status(2);
+    CHECK(st.skipped == 2 && st.last_skip_at == local(11, 6, 7, 0));
+    CHECK_STR(st.last_skip_reason, "container_empty");
+    // the skip of yesterday is not one of those counted today
+    st = scheduler::status(3);
+    CHECK(st.skipped == 1 && !st.last_skip_reason && st.last_skip_at == 0);
+    // a count of 0 (cleared) brings nothing back
+    CHECK(!scheduler::status(1).last_skip_reason && !scheduler::status(0).last_skip_reason);
+    CHECK(sim::events.size() == g_seeded);  // taking them back records nothing
+    scheduler::clear_skipped();
+    sim::events.clear();
+}
+
 int main(int argc, char**) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     g_log_verbose = argc > 1;
@@ -899,7 +951,10 @@ int main(int argc, char**) {
     CHECK(dosing::init() == ESP_OK && sim::task);
     store::have_run[4] = true;  // see test_cursor_in_future
     store::run[4].cursor = sched::Cursor{sim::utc() + 3 * 86400, 0};
+    seed_skips();
     CHECK(scheduler::init() == ESP_OK && sim::sched_task);
+    std::printf("Scheduler: last skip from the history at the start\n");
+    test_last_skips();
     std::printf("Scheduler: run state from the future\n");
     test_cursor_in_future();
     std::printf("Scheduler: basic run\n");

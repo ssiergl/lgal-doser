@@ -24,6 +24,17 @@ All notable changes to the LGAL Doser firmware. The format follows
   The doser behaves as before. Clone with `git clone --recursive` (or run
   `git submodule update --init` in an existing checkout).
 
+- Web UI and Home Assistant: the last run of a pump (result, amount and time) now survives a
+  restart and a firmware update, and in Home Assistant so do "Last dose" and the reason and time
+  of the last skipped dose (attributes of "Skipped today"): the device takes them from the history
+  at the start. Until now they were unknown until the pump ran or skipped again, for a pump that
+  doses once a day up to a day long.
+
+- Home Assistant: "Last dose" counts every dose that delivered something, also one by hand, over
+  the API or MQTT, and shows when it ended. Until now it showed only when the last planned dose or
+  boost started, and a dose by hand did not count. In the API it is `last_run` in
+  `GET /api/v1/schedule/status`.
+
 ### Fixed
 
 - Web UI: "Daily limit" and "Anti-drip retraction" in the fine-tuning of a pump show their value

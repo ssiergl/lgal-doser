@@ -52,6 +52,10 @@ struct Status {
     uint32_t last_target_ul;
     uint32_t last_done_ul;
     int64_t last_at;
+    // end of the last dose that delivered something, whatever started it (plan,
+    // boost, by hand, API, MQTT); priming, draining and calibration runs do not
+    // count. 0 = unknown.
+    int64_t last_dose_at;
     // calibration run finished, waiting for the measured amount
     bool calib_pending;
     uint32_t calib_steps;
