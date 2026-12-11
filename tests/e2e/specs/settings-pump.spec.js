@@ -340,3 +340,29 @@ test('fine-tuning (pro view) and the hint in the simple view', async ({ page, cl
   await expect(hint).toContainText('Direction of rotation: Counter-clockwise (CCW)');
   await restore();
 });
+
+test('fine-tuning in German: the fields take and show a decimal comma', async ({ page, cleanup }) => {
+  const restore = cleanup(await keep(page, 3));
+  const english = cleanup(() => page.request.post('/api/v1/system/language?lang=en'));
+  await page.request.post('/api/v1/system/language?lang=de');
+  await open(page, '#/pump/3');
+  await proMode(page);
+  const s = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Einstellungen', exact: true, level: 2 }) });
+  await s.getByRole('radio', { name: 'Eigener Wert' }).click();
+  await s.getByRole('textbox', { name: 'Anti-Tropf-Rückzug' }).fill('0,125');
+  await s.getByRole('textbox', { name: /^Tageslimit/ }).fill('12,5');
+  await s.getByRole('button', { name: 'Speichern' }).click();
+  await expect(s.getByRole('status')).toHaveText('Einstellungen gespeichert');
+  const p = await pumpOf(page, 3);
+  expect(p.retract).toMatchObject({ setting: 'own', rev: 0.125 });
+  expect(p.daily.limit_ml).toBe(12.5);
+
+  // filled again from the device after loading the page: with the comma of the language, like
+  // the other fields
+  await page.reload();
+  await expect(page.locator('header .live.on')).toHaveCount(1);
+  await expect(s.getByRole('textbox', { name: 'Anti-Tropf-Rückzug' })).toHaveValue('0,125');
+  await expect(s.getByRole('textbox', { name: /^Tageslimit/ })).toHaveValue('12,5');
+  await restore();
+  await english();
+});

@@ -26,6 +26,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ### Fixed
 
+- Web UI: "Daily limit" and "Anti-drip retraction" in the fine-tuning of a pump show their value
+  with the decimal separator of the language after loading ("12,5" in German), like every other
+  field; they showed a point.
 - SBOM: lists the core with its own version (2.0.0) instead of the firmware version.
 - Build: without the Git submodules (e.g. a ZIP download from GitHub) the build stops right away
   with a hint to `git submodule update --init`, instead of an unclear error after rewriting

@@ -103,8 +103,11 @@ add({
 
 const refresh = () => { reloadPumps(); reloadSched(); };
 const dec = v => String(v).replace(',', '.');
-// Amount for an input field: at most 2 decimals, no zeros at the end, no thousands separator
-const mlText = v => String(Number(Number(v).toFixed(2))).replace('.', decimalSep());
+// Number for an input field: at most `digits` decimals, no zeros at the end, no thousands
+// separator, the decimal separator of the UI language
+const numText = (v, digits) => String(Number(Number(v).toFixed(digits))).replace('.', decimalSep());
+// Amount for an input field: at most 2 decimals
+const mlText = v => numText(v, 2);
 
 // ---------------------------------------------------------------------------
 
@@ -578,7 +581,8 @@ function SettingsCard({ p, pro }) {
   useEffect(() => {
     setF({
       name: p.name, mode: p.mode, tier: p.speed.tier, retract: p.retract.setting,
-      retractRev: String(p.retract.setting === 'own' ? p.retract.rev : p.retract.global_rev), limit: p.daily.limit_ml ? String(p.daily.limit_ml) : '0',
+      retractRev: numText(p.retract.setting === 'own' ? p.retract.rev : p.retract.global_rev, 3),
+      limit: p.daily.limit_ml ? mlText(p.daily.limit_ml) : '0',
       dir: p.direction, recal: p.calibration.remind_months, empty: p.container.on_empty || 'continue',
       warn: p.container.own_warn_days ? String(p.container.own_warn_days) : '',
       low: p.container.own_low_days ? String(p.container.own_low_days) : '',
