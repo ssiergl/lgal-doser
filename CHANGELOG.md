@@ -27,6 +27,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 ### Fixed
 
 - SBOM: lists the core with its own version (1.1.0) instead of the firmware version.
+- Build: without the Git submodules (e.g. a ZIP download from GitHub) the build stops right away
+  with a hint to `git submodule update --init`, instead of an unclear error after rewriting
+  `dependencies.lock`.
 
 ## 0.1.2 – 2026-12-08
 
