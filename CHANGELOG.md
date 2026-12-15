@@ -15,6 +15,8 @@ All notable changes to the LGAL Doser firmware. The format follows
   the MQTT library 1.2.0, which fixes an out-of-bounds read when parsing the broker's answer to
   the connect, a double free of that answer's data, and a connection that stayed locked in
   reconnecting when MQTT was switched off.
+- mDNS 1.16.0: answers to many queries at once wait in a queue of limited length instead of
+  using up memory, and a service's goodbye names its instance correctly.
 
 ## 0.1.3 – 2026-12-11
 

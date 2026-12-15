@@ -33,7 +33,7 @@ texts follow the list.
   License: Apache-2.0
   Copyright: ARM Limited and the Mbed TLS contributors
 
-- espressif/mdns 1.15.1
+- espressif/mdns 1.16.0
   License: Apache-2.0
   Copyright: Espressif Systems (Shanghai) CO LTD
 
