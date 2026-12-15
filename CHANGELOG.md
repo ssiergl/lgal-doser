@@ -7,6 +7,15 @@ All notable changes to the LGAL Doser firmware. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The current version is in `version.txt`.
 
+## Unreleased – 0.1.4
+
+### Fixed
+
+- MQTT: [LGAL Core 2.0.1](https://github.com/ssiergl/lgal-core/blob/v2.0.1/CHANGELOG.md) brings
+  the MQTT library 1.2.0, which fixes an out-of-bounds read when parsing the broker's answer to
+  the connect, a double free of that answer's data, and a connection that stayed locked in
+  reconnecting when MQTT was switched off.
+
 ## 0.1.3 – 2026-12-11
 
 ### Changed

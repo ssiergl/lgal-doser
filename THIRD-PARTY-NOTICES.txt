@@ -37,7 +37,7 @@ texts follow the list.
   License: Apache-2.0
   Copyright: Espressif Systems (Shanghai) CO LTD
 
-- espressif/mqtt 1.1.0
+- espressif/mqtt 1.2.0
   License: Apache-2.0
   Copyright: Espressif Systems (Shanghai) CO LTD
 
@@ -53,7 +53,7 @@ texts follow the list.
   License: Apache-2.0
   Copyright: Google Inc.
 
-- MQTT message encoder (in espressif/mqtt) 1.1.0
+- MQTT message encoder (in espressif/mqtt) 1.2.0
   License: BSD-3-Clause
   Copyright: Stephen Robinson
 
