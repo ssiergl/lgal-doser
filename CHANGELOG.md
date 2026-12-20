@@ -7,6 +7,17 @@ All notable changes to the LGAL Doser firmware. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The current version is in `version.txt`.
 
+## Unreleased – 0.1.5
+
+### Fixed
+
+- Board v1.1: the 24 V supply read about 4 V too low (19.6 V instead of 23.8 V) while Wi-Fi was
+  off, so in LAN operation the device reported "24 V supply low" all the time and started no
+  dose; with Wi-Fi only the first half minute after a start was affected. The random number
+  source the device uses with the radio off disturbed the measurement; [LGAL Core
+  2.1.0](https://github.com/ssiergl/lgal-core/blob/v2.1.0/CHANGELOG.md) now pauses it for the
+  few milliseconds of each reading.
+
 ## 0.1.4 – 2026-12-17
 
 ### Fixed

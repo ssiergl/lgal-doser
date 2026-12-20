@@ -10,6 +10,7 @@
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_log.h"
+#include "lgal/entropy.h"
 
 namespace doser::supply {
 
@@ -27,6 +28,8 @@ std::atomic<uint32_t> s_mv{0};
 
 // Supply voltage in mV, mean of kSamples; 0 when no sample could be read
 uint32_t measure() {
+    // the RNG noise source (on while Wi-Fi is off) falsifies ADC readings: off meanwhile
+    const lgal::entropy::AdcLease lease;
     int sum = 0, n = 0;
     for (int i = 0; i < kSamples; ++i) {
         int raw = 0, mv = 0;
