@@ -36,7 +36,7 @@ const char* on_empty_str(OnEmpty o);
 bool parse_on_empty(const char* s, OnEmpty* out);
 
 // ---------------------------------------------------------------------------
-// Global engineering parameters (super admin, functional spec 11.2)
+// Global engineering parameters (functional spec 11.2)
 struct Engineering {
     uint16_t retract_mrev = 250;            // anti-drip retraction [1/1000 rev] for pumps set to "global"
     uint32_t calib_target_ul = 10000;       // calibration target amount (default 10 ml)

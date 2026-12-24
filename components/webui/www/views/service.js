@@ -5,9 +5,10 @@
 // the hidden engineering dialog; every request needs the engineering unlock.
 //   A  mechanics: dosing physics (global), driver per pump
 //   B  limits: priming timeouts, minimum dose, daily limit window, schedule grid
-//   C  maintenance: tube life and counters, RTC aging
+//   C  maintenance: tube life and counters, RTC aging, history
 //   D  diagnostics: raw stepper test, driver diagnosis, telemetry, resets
-//   E  full backup and restore (views/backup.js)
+//   E  firmware update: source, update from a URL (views/maintenance.js)
+//   F  full backup and restore (views/backup.js)
 // Live data is polled only while the user is active, so the device still
 // locks the area 15 min after the last real use.
 import { useEffect, useRef, useState } from 'preact/hooks';

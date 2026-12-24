@@ -22,12 +22,12 @@
 //   POST   /api/v1/history/settings  ?keep_days=30..90 retention (engineering area;
 //                                 a shorter value deletes older days within a minute)
 //
-// kinds: dose, prime, drain, calib_run, skip, container, calibration, tube, alarm
-// codes: results (success, aborted, fault, locked, heartbeat_lost, ...), skip
-//        reasons (missed, daily_limit, delay_timeout, ...),
-//        container/calibration/tube changes (set, refilled) and alarms
-//        (container_low, tube_worn, rtc_fault, supply_missing, supply_low);
-//        unknown: other
+// kinds: dose, prime, drain, calib_run, skip, container, calibration, tube, alarm, alarm_end,
+//        boost, mode, schedule, settings, locks, system (history_core.h)
+// codes: results (success, aborted, fault, locked, heartbeat_lost, ...), skip reasons (missed,
+//        daily_limit, delay_timeout, ...), changes (set, refilled, cleared, started, ...), alarms
+//        (container_low, tube_worn, rtc_fault, supply_missing, supply_low, ...) and events of the
+//        device (boot, updated, restored, ...); unknown: other
 
 #include "esp_err.h"
 #include "esp_http_server.h"

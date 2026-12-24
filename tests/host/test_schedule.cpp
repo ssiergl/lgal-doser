@@ -161,7 +161,7 @@ static void test_expand() {
     PumpSchedule bad = at(480, 1000);
     bad.kind = static_cast<Kind>(7);
     CHECK(is(error_of(bad), "invalid_kind"));
-    // grid 15 min (super admin)
+    // grid 15 min (engineering area)
     err = nullptr;
     CHECK(expand(at(485, 1000), 15, 20, s, kMaxSlotsPerDay, &err) < 0 && is(err, "off_grid"));
 

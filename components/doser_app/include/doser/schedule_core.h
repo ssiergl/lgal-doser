@@ -30,7 +30,7 @@ constexpr int kMaxInterval = 30;      // "every N days"
 constexpr uint16_t kMinutesPerDay = 1440;
 constexpr int64_t kOnTimeTolerance = 120;  // a slot started this late is not "missed"
 
-// Scheduler parameters (super admin, functional spec 11.2)
+// Scheduler parameters (engineering area, functional spec 11.2)
 struct Config {
     uint16_t grid_min = 5;        // smallest scheduling grid
     uint16_t max_delay_min = 120;  // a delayed slot (lock time, pump busy) is dropped after this

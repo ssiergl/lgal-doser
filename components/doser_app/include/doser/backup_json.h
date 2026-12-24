@@ -10,12 +10,12 @@
 //              "led_night":{"enabled","start","end","brightness"}},
 //    "network":{"mode","lan":{...},"wlan":{...}, "wlan_password"?},
 //    "pumps":[{"pump":1,"name","mode","tier","daily_limit_ml","retract_mrev",
-//              "capacity_ml","ul_per_rev","calibrated_at",
-//              "schedule":{...}} x5],
+//              "capacity_ml","on_empty","warn_days","low_days","recal_months",
+//              "ul_per_rev","calibrated_at","schedule":{...}} x5],
 //    "locks":{...},
 //    "engineering":{"dosing":{...},"scheduler":{"grid_min","max_delay_min"},
 //                   "hardware":{"pumps":[{"run_ma","hold_ma","microsteps",
-//                   "invert","full_steps","accel","v_start"}]},
+//                   "invert","full_steps","accel","v_start"}],"fitted"?},
 //                   "history":{"keep_days"}},   (history optional: older files lack it)
 //    "mqtt":{"enabled","host",...(see mqtt_config.h),"password"?,"ca_pem"},
 //    "auth":{"password","keys"}?}

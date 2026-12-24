@@ -25,7 +25,7 @@ constexpr uint16_t kKeepDaysDefault = 90;
 enum class Kind : uint8_t {
     Dose = 1,     // dosing run finished (target, done, result)
     Prime,        // filling the tube finished (done, result)
-    CalibRun,     // calibration run finished (target = steps, result)
+    CalibRun,     // calibration run finished (target, done, result)
     Skip,         // scheduled slot not dosed (target, reason)
     Container,    // container set or refilled (value = remaining µl, target = capacity µl)
     Calibration,  // calibration applied (value = µl per revolution × 1000, done = measured µl)

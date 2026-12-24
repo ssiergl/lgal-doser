@@ -682,7 +682,6 @@ void stop_all() {
 }
 
 namespace {
-// Any setting other than the mode differs
 // The groups of settings that differ (history::Changed bits; the mode has its own event)
 int32_t settings_changes(const dose::PumpSettings& a, const dose::PumpSettings& b) {
     int32_t m = 0;

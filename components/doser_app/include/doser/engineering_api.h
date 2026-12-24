@@ -21,7 +21,7 @@
 // For the admin, without the engineering unlock (maintenance page):
 //   POST /api/v1/system/factory_reset  {"password":"…"}
 //        browser session and admin password (lgal::auth::confirm_password),
-//        then as factory above -> {"status":"rebooting"}
+//        then factory_reset() -> {"status":"rebooting"}
 
 #include "esp_err.h"
 #include "esp_http_server.h"

@@ -76,10 +76,10 @@ function ManualTime({ T, busy, setBusy, done, msg }) {
   </div>`;
 }
 
-// Seconds ago -> "5 minutes ago" in the UI language
 // "2026-11-11 18:26:02 CET" with the time in the chosen clock
 const localText = l => l.replace(/\d{2}:\d{2}(:\d{2})?/, m => hm(m));
 
+// Seconds ago -> "5 minutes ago" in the UI language
 function ago(s) {
   const rtf = new Intl.RelativeTimeFormat(getLang(), { numeric: 'auto' });
   if (s < 3600) return rtf.format(-Math.round(s / 60), 'minute');

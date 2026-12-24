@@ -5,7 +5,7 @@
 // Persistence of the schedules.
 //
 //  * Configuration (changed by the user): NVS namespace "sched"
-//      "cfg"       scheduler parameters (super admin)
+//      "cfg"       scheduler parameters (engineering area)
 //      "locks"     lock times between pumps + manual-dose policy
 //      "p0".."p4"  plan per pump (blob version 2; older versions are dropped)
 //  * Run state (after every processed slot): EEPROM AT24C32, two slots per
