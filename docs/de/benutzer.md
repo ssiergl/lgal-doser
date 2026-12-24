@@ -314,10 +314,12 @@ von selbst und lässt sich vorher beenden. Er braucht einen Zeitplan und Betrieb
 | Behälter leer | der erfasste Inhalt ist 0 ml (rote LED); die Pumpe dosiert weiter nach Plan (der Inhalt ist gerechnet, nicht gemessen) oder pausiert, je nach Pumpeneinstellung → nachfüllen, „Nachgefüllt“ drücken und die fehlende Menge bei Bedarf nachholen |
 | Tageslimit erreicht | eine Dosis wurde ausgelassen → Zeitplan und Limit prüfen |
 | Treiberfehler im letzten Lauf | Motor oder Kabel prüfen; tritt es wieder auf: Pumpe auf „aus“ |
+| Dosis wartet (Sperrzeit) | eine andere Pumpe hat gerade dosiert; die Dosis startet, sobald die Sperrzeit vorbei ist → nichts zu tun |
+| Dosis wartet | die Pumpe dosiert noch oder wird gefüllt, oder ein Update läuft; die Dosis startet direkt danach → nichts zu tun |
 | Kalibrierung fehlt / zu alt | Pumpe kalibrieren |
 | Neuer Pumpenschlauch – neu kalibrieren | nach „Pumpenschlauch getauscht“ |
 | Pumpenschlauch tauschen | seine Lebensdauer ist erreicht → tauschen |
-| Ausgelassene Dosen | z. B. nach einem Stromausfall; Grund steht im Verlauf |
+| Ausgelassene Dosen | z. B. nach einem Stromausfall oder weil sie fällig wurden, während eine andere Dosis der Pumpe auf das Ende einer Sperrzeit wartete; Grund steht im Verlauf |
 | Keine gültige Uhrzeit | Zeitpläne pausieren; Netz/Zeitserver prüfen oder Uhrzeit setzen |
 
 ### Verlauf
@@ -341,7 +343,7 @@ mit Filter und CSV-Export.
 | Gerät | Gerätename (z. B. „Riffbecken“); daraus folgt die Adresse, z. B. `riffbecken.local` |
 | Uhrzeit | Gerätezeit und Quelle, Zeitzone, Uhrzeit vom Browser übernehmen; in Profi Zeitserver und Uhrzeit von Hand |
 | Status-LED | Bedeutung der Farben, **Nachtmodus**: Bereit-Licht in einem Zeitfenster dimmen oder aus (Alarme bleiben sichtbar) |
-| Sperrzeiten (Profi) | Mindestabstand zwischen zwei Pumpen, z. B. KH und Calcium mindestens 30 min auseinander; dazu, ob eine manuelle Dosis in der Sperrzeit abgelehnt wird, wartet oder nachfragt |
+| Sperrzeiten (Profi) | Mindestabstand zwischen zwei Pumpen, z. B. KH und Calcium mindestens 30 min auseinander; eine geplante Dosis wartet, bis die Sperrzeit vorbei ist; dazu, ob eine manuelle Dosis in der Sperrzeit abgelehnt wird, ebenfalls wartet oder nachfragt |
 | Netzwerk | Status; in Profi LAN/WLAN, feste Adressen, WLAN suchen und testen |
 | MQTT (Profi) | Anbindung an Home Assistant oder einen anderen MQTT-Broker, wahlweise mit Steuerung aus Home Assistant |
 | Anmeldung | Passwort ändern, abmelden, überall abmelden; in Profi API-Schlüssel für Apps und Skripte |
