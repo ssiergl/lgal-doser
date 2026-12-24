@@ -912,6 +912,53 @@ static void test_locks_service() {
     dosing::set_locks(sched::Locks{});
 }
 
+// The clock ran days ahead while pumps dosed and is set right then: their doses count as of now, so
+// neither the lock time nor the daily limit holds a pump until the clock gets there again
+static void test_clock_ahead() {
+    const auto old = dosing::engineering();
+    for (const auto mode : {dose::LimitMode::CalendarDay, dose::LimitMode::Rolling24h}) {
+        sim::reset();
+        auto eng = old;
+        eng.limit_mode = mode;
+        CHECK(dosing::set_engineering(eng) == nullptr);
+        sched::Locks l;
+        l.count = 1;
+        l.rules[0] = sched::LockRule{0, 1, 5};  // pump 1 <-> pump 2: 5 min
+        dosing::set_locks(l);
+        auto s = dosing::settings(0);
+        s.daily_limit_ul = 2000;
+        CHECK(dosing::set_settings(0, s) == nullptr);
+        dosing::clear_today();
+        const int64_t ahead = 30 * 86400;
+        sim::utc_offset += ahead;
+        CHECK(dosing::dose(0, 2000, dosing::Trigger::Manual) == nullptr);  // all of its limit
+        CHECK(sim::run_until_idle(0));
+        sim::now_us += 600 * 1000000LL;
+        CHECK(dosing::dose(1, 1000, dosing::Trigger::Manual) == nullptr);
+        CHECK(sim::run_until_idle(1));
+        sim::utc_offset -= ahead;
+        // the lock time to pump 2 starts now and ends like any other
+        const int64_t now = sim::utc();
+        int64_t retry = 0;
+        CHECK_STR(dosing::dose(0, 1000, dosing::Trigger::Manual, -1, &retry), "collision_lock");
+        CHECK(retry == sched::lock_start(now) + 300 && sim::stored[1].last_end == now);
+        const int saves = sim::saves[0] + sim::saves[1];
+        sim::now_us += 300 * 1000000LL;
+        // the amount still counts today, not on the days to come
+        CHECK_STR(dosing::dose(0, 1000, dosing::Trigger::Manual), "daily_limit");
+        CHECK(sim::saves[0] + sim::saves[1] == saves);  // moved and saved once
+        CHECK(dosing::status(0).used_today_ul == 2000);
+        sim::now_us += 86400 * 1000000LL;
+        CHECK(dosing::status(0).used_today_ul == 0);
+        CHECK(dosing::dose(0, 2000, dosing::Trigger::Manual) == nullptr);
+        CHECK(sim::run_until_idle(0) && dosing::status(0).used_today_ul == 2000);
+        s.daily_limit_ul = 0;
+        CHECK(dosing::set_settings(0, s) == nullptr);
+    }
+    CHECK(dosing::set_engineering(old) == nullptr);
+    dosing::set_locks(sched::Locks{});
+}
+
 // Direction and driver configuration: only while no job of the pump runs, and
 // saved before anything else changes
 static void test_pump_config() {
@@ -1127,6 +1174,8 @@ int main(int argc, char**) {
     std::printf("Lock times between pumps\n");
     test_locks();
     test_locks_service();
+    std::printf("Clock set back after it ran days ahead\n");
+    test_clock_ahead();
     std::printf("Direction and driver configuration\n");
     test_pump_config();
     std::printf("Stop before a requested restart\n");

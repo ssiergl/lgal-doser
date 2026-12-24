@@ -199,6 +199,21 @@ uint32_t used_in_window(const dose::Ledger& l) {
 // Booked within the limit window, a running dose in full: for the daily limit
 uint32_t used_today(const Pump& p) { return used_in_window(p.st.ledger); }
 
+// The clock was set back since the last dose of a pump (a clock module that ran ahead, a wrong date
+// set by hand), so its time lies in the future. The dose then counts as of now: otherwise its lock
+// time would go on until the clock gets there, and its amount would use up the daily limit till then.
+void settle_clock(int64_t now) {
+    for (int q = 0; q < kN; ++q) {
+        dose::PumpState& st = s_p[q].st;
+        const bool amounts = st.ledger.newest_hour >= now / 3600 + dose::Ledger::kBuckets;  // days ahead
+        if (st.last_end <= now && !amounts) continue;
+        ESP_LOGW(TAG, "Pump %d: last dose lies in the future, counted as of now", q + 1);
+        if (st.last_end > now) st.last_end = static_cast<uint32_t>(now);
+        if (amounts) st.ledger.add(dose::ledger_hour(now, local_midnight(now)), 0);  // moves them to this hour
+        dosing_store::save_state(q, st);
+    }
+}
+
 // Speed tier argument for "the pump's own speed setting"
 constexpr int kPumpTier = -1;
 
@@ -502,13 +517,14 @@ const char* dose(int pump, uint32_t ul, Trigger trigger, int tier, int64_t* retr
         return "pump_manual_only";
     // Lock times: the doses of the other pumps, without a valid clock only running ones
     const bool clock = time_valid();
+    const int64_t start = clock ? now_utc() : 0;
+    if (clock) settle_clock(start);
     int64_t last_end[kN];
     bool running[kN];
     for (int q = 0; q < kN; ++q) {
         last_end[q] = clock ? s_p[q].st.last_end : 0;
         running[q] = s_p[q].job.act == Activity::Dosing;
     }
-    const int64_t start = clock ? now_utc() : 0;
     int by = -1;
     const int64_t until = sched::lock_until(s_locks, pump, last_end, running, start, &by);
     const bool locked = until > start;
