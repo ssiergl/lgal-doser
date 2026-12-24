@@ -18,6 +18,10 @@ All notable changes to the LGAL Doser firmware. The format follows
   the other pump. Now only what else holds a dose up counts, e.g. an update or filling the tube, and
   a long dose of the pump itself does not count either. A lock time that is shortened or deleted
   counts for a waiting dose at once.
+- The longest delay of a dose is 30 minutes from the factory instead of 120, as lock times no longer
+  count and everything else (an update, filling, a calibration) takes a few minutes. A device on
+  which this value or the schedule grid was saved in the engineering area, or a backup was restored,
+  keeps its 120 minutes until 30 is entered there ("Max. delay of a scheduled dose").
 
 ### Fixed
 

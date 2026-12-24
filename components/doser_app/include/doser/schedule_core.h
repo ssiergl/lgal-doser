@@ -35,7 +35,7 @@ struct Config {
     uint16_t grid_min = 5;        // smallest scheduling grid
     // A dose that cannot start (update, filling ...) is dropped after this. A lock time and a dose of
     // the pump itself do not count: they end by themselves, and it waits for them.
-    uint16_t max_delay_min = 120;
+    uint16_t max_delay_min = 30;
 };
 // nullptr = valid, otherwise name of the invalid field
 const char* validate(const Config& c);

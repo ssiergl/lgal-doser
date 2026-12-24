@@ -47,7 +47,7 @@ NTP_EXPECT_S = 4 * 3600        # a run this long should see an NTP sync
 SLOW_POLL_S = 300              # schedules and hardware are read every 5 minutes
 END_MARGIN_S = 15 * 60         # doses planned this close to the end are not checked
 EARLY_S = 60                   # a dose event this much before its slot still belongs to it
-DEFAULT_MAX_DELAY_MIN = 120    # engineering/scheduler max_delay_min (factory value)
+DEFAULT_MAX_DELAY_MIN = 30     # engineering/scheduler max_delay_min (factory value)
 BAD_ALARMS = {"fault", "driver_unavailable", "rtc_fault", "supply_missing"}
 
 
