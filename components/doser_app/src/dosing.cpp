@@ -296,9 +296,9 @@ void finish(int i, bool fault) {
     p.last_act = j.act;
     p.last_target = j.target_ul;
     p.last_done = j.done_ul;
-    p.last_at = now_utc();
+    p.last_at = time_valid() ? now_utc() : 0;  // without a valid clock it would lie in 1970
     // the last dose: what reached the aquarium, whatever started it
-    if (j.act == Activity::Dosing && j.done_ul > 0 && time_valid()) p.last_dose_at = p.last_at;
+    if (j.act == Activity::Dosing && j.done_ul > 0 && p.last_at) p.last_dose_at = p.last_at;
     if (j.target_ul)
         ESP_LOGI(TAG, "Pump %d: %s %s, %" PRIu32 " of %" PRIu32 " ul", i + 1, activity_str(j.act), result,
                  j.done_ul, j.target_ul);

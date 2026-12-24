@@ -862,6 +862,7 @@ static void test_locks() {
     CHECK(dosing::dose(0, 1000, dosing::Trigger::Manual) == nullptr);
     CHECK_STR(dosing::dose(1, 1000, dosing::Trigger::Manual, -1, &retry), "collision_lock");
     CHECK(sim::run_until_idle(0));
+    CHECK(dosing::status(0).last_at == 0);  // the time of its end is unknown
     sim::time_valid = true;
     dosing::set_locks(sched::Locks{});
     CHECK(dosing::dose(1, 1000, dosing::Trigger::Manual) == nullptr);

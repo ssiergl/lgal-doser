@@ -51,7 +51,7 @@ struct Status {
     Activity last_activity;
     uint32_t last_target_ul;
     uint32_t last_done_ul;
-    int64_t last_at;
+    int64_t last_at;          // its end, 0 = no valid time then
     // end of the last dose that delivered something, whatever started it (plan,
     // boost, by hand, API, MQTT); priming, draining and calibration runs do not
     // count. 0 = unknown.
