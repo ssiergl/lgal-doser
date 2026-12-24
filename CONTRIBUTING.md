@@ -3,9 +3,9 @@
 
 # Contributing
 
-These rules hold in every LG Aquatic Life repository (lgal-doser, lgal-core, lgal-brand and the
-devices to come), for people and AI assistants alike; `CLAUDE.md` gives them to every Claude Code
-session. The shared part is the same in all repositories: change it in all of them at once.
+These rules hold in every LG Aquatic Life repository (lgal-doser, lgal-core, lgal-brand, lgal-ha and
+the devices to come), for people and AI assistants alike; `CLAUDE.md` gives them to every Claude
+Code session. The shared part is the same in all repositories: change it in all of them at once.
 
 ## Commits
 
