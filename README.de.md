@@ -88,7 +88,8 @@ Pinbelegung und Schaltung: [CLAUDE.md](CLAUDE.md).
 ## Projektstand
 
 Die Firmware ist vollständig umgesetzt (Meilensteine M0–M6) und mit Host-Tests, Fuzzern und
-einem Geräte-Mock geprüft. Platine v1.0 (11/2026) ist gebaut, v1.1 ist entworfen.
+einem Geräte-Mock geprüft. Die Platinen v1.0 (11/2026) und v1.1 (12/2026) sind gebaut, die
+Firmware läuft auf beiden.
 
 Ohne Gerät lässt sich die Weboberfläche im Browser ausprobieren:
 

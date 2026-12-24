@@ -26,7 +26,7 @@ tests/host/             Host-Tests (TMC-Protokoll, Strom, Rampe, Kalender, Zeitz
                         der Core hat eigene Tests in components/lgal_core/tests
 tests/fuzz/             Fuzzer für die Parser des Dosers mit Eingaben von außen, auf der Engine des Core (`tests/fuzz/run.sh`)
 tests/i18n/, tools/, size/, lint/  Übersetzungen, Python-Werkzeuge, Image-Größe, ESLint und cppcheck (siehe Prüfungen)
-tests/e2e/              End-to-End-Tests der Weboberfläche in Chromium gegen den Mock (Playwright, siehe Prüfungen)
+tests/e2e/              End-to-End-Tests der Weboberfläche in Chromium, WebKit und Firefox gegen den Mock (Playwright, siehe Prüfungen)
 partitions*.csv         endgültige Partitionstabellen je Flash-Größe (nur per USB änderbar!)
 boards/                 Board-Definitionen (Modellname je Board; Pins in components/doser_hal/include/doser/boards/)
 variants/               Konfiguration je Modulvariante (N8R8, N16R8, N32R8)
@@ -121,9 +121,10 @@ Die CI führt außerdem diese Prüfungen aus; lokal aus dem Repository-Wurzelver
 | cppcheck | `tests/lint/cppcheck.sh` (braucht cppcheck) | die Firmware-Quellen einen Befund zu Warnungen, Performance oder Portabilität haben; geprüfte Fehlalarme stehen mit Begründung in `tests/lint/cppcheck-suppressions.txt` |
 | End-to-End (Weboberfläche) | `npm ci --prefix tests/e2e`, einmalig `npx --prefix tests/e2e playwright install chromium webkit firefox`, dann `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) oder Firefox eines davon nicht funktioniert: Anmeldung und abgelaufene Sitzung (nach der Anmeldung zurück auf dieselbe Seite), Angemeldet bleiben und Überall abmelden, die Wartezeit nach zu vielen falschen Passwörtern, Übersicht, Pumpenseite (Tagesmenge, Dosieren und Abbrechen, Halten zum Füllen, Pumpenschlauch getauscht, Schlauch leeren und füllen in Profi, Boost über dem Tageslimit), Pumpeneinstellungen (Behälter aufgefüllt, geändert oder ohne Verfolgung, die Menge seit leer und ihr Nachholen nach dem Auffüllen über Tage oder, bei einem Plan, der nicht jeden Tag läuft, über Dosen, Pause bei leerem Behälter, Name, Betrieb aus oder nur manuell, Feintuning mit seinem Hinweis in der einfachen Ansicht), was die einfache und die Profi-Ansicht zeigen, die komplette Kalibrierung (messen, übernehmen, unplausibler Wert, verwerfen), Zeitpläne (Einzelzeiten, Wochentage, alle N Tage, Nachholen, ungültige Menge, verteilte Dosen als Einzelzeiten übernommen, ein Plan über dem Tageslimit abgelehnt, Export und Import in eine andere Pumpe), Boost über Tage und über Dosen (die Vorschau zählt die Dosen; ein Plan, der nicht jeden Tag läuft, nimmt Dosen, über Tage eine Dosis oder keine), Sperrzeit-Regeln (ungültige Regeln abgelehnt, eine Regel, die mit den Zeitplänen kollidiert, mit den Dosen abgelehnt, eine Handdosis während einer Sperrzeit wird mit der Uhrzeit abgelehnt oder wartet), Board v1.1 ohne oder mit zu niedriger 24-V-Versorgung (Hinweisleiste, jeder Start abgelehnt, Spannung auf der Wartungsseite), Dialoge (modal, Fokus, Escape), Verlauf (Diagramm mit den Werten eines Tages unter dem Zeiger, der Text jeder Art von Ereignis, Ereignisliste mit Filtern, Nachladen und CSV-Export), Einstellungen (Sprache, Design, Zeit und Zeitzone, Status-LED, Admin-Passwort und API-Schlüssel (auch über einfaches HTTP kopiert), Netzwerk mit festen Adressen und WLAN-Suche, MQTT mit eigener CA und Umzug der Topics), Firmware-Updates (Datei, Release, Kanal, Update-Quelle, URL, ein fehlgeschlagenes Update, Neustart, Werksreset), Sicherung und Wiederherstellung, der Engineering-Bereich gesperrt und entsperrt (Werte geprüft und gespeichert, Schläuche, Diagnose, Uhr-Aging von Hand, Aufbewahrung der Historie, EEPROM-Test, Gefahrenzone, Bestückung mit Neustart: die Pumpe ist überall weg), der Einrichtungsassistent ab Werkszustand (WLAN-Suche, ein falsches und ein richtiges Passwort, eine eigene POSIX-Zeitzone und ein Zeitserver), die Notfallseite `/recovery` (Gerätedaten, Firmware-Upload, Neustart), Gerätename und Hostname, eine abgerissene Live-Verbindung (baut sich selbst wieder auf; Füllen stoppt), Daten direkt nach dem Laden oder das Handy-Layout (kein seitliches Scrollen, kein abgeschnittener Knopf in keiner der 9 Sprachen); eine Seite protokolliert einen Fehler; axe-core findet auf einer Seite (auch im gesperrten und entsperrten Engineering-Bereich), der Anmeldung, der Einrichtung oder in einem Dialog ein WCAG-2.1-AA-Problem (Kontrast, fehlende Namen von Feldern und Knöpfen), im hellen oder dunklen Design |
 
-Die End-to-End-Tests starten eigene Mocks auf den Ports 8771 bis 8774 (8772 im Werkszustand,
+Die End-to-End-Tests starten eigene Mocks auf den Ports 8771 bis 8775 (8772 im Werkszustand,
 `MOCK_FACTORY=1`; 8773 und 8774 als Board v1.1 mit 8 V und 18 V Versorgung, `MOCK_BOARD_REV=1.1
-MOCK_SUPPLY=…`), ein Mock auf 8767 läuft also weiter. Die Test-Passwörter nehmen sie aus
+MOCK_SUPPLY=…`; 8775 mit den Seiten unter dem Pfad eines Proxys, `MOCK_PREFIX=/proxy/d1/
+MOCK_STRICT_AUTH=1`), ein Mock auf 8767 läuft also weiter. Die Test-Passwörter nehmen sie aus
 `tools/mock/sys_mock.py`. Der Mock hat einen gemeinsamen Zustand für alle Browser, daher laufen die
 Tests nacheinander, und jeder beginnt angemeldet mit Gerätesprache Englisch; was ein Test ändert,
 stellt er zurück (Fixture `cleanup`, auch nach einem Fehler oder Timeout). Haken des Mocks für die
@@ -143,7 +144,7 @@ genau ein Board gebaut; Board und Modulvariante (unten) lassen sich frei kombini
 
 | Board | Modell | Pumpen | Platine |
 |---|---|---|---|
-| `d5v1` | LGAL Doser 5 | 5 | v1.0 (11/2026) |
+| `d5v1` | LGAL Doser 5 | 5 | v1.0 (11/2026), v1.1 (12/2026) |
 
 Ohne Angabe baut `idf.py build` das Board `d5v1`; ein anderes Board:
 `idf.py -DBOARD=<id> build`. Die ID liest sich d = Doser, Pumpenzahl, v = Platinenversion.
@@ -203,7 +204,7 @@ es beim Upload ab (`wrong_variant`). N32R8 ist nur gebaut, nicht auf Hardware ge
 |---|---|
 | Interner RAM (~340 KB nutzbar, im Betrieb ~120 KB frei) | Code, der während Flash-Schreibvorgängen laufen muss (Schrittakte), Task-Stacks, Netzwerkstack (lwIP, WLAN, W5500-Puffer), HTTP- und WebSocket-Verbindungen, Anmeldesitzungen |
 | PSRAM (8 MB) | Log-Puffer (32 KB, Engineering-Menü), jede Anforderung über 16 KB, alle TLS-Verbindungen (Update-Prüfung, OTA-Download, MQTT über TLS) |
-| Flash `nvs` | Einstellungen, Pläne, Kalibrierung, Netzwerk- und MQTT-Zugang, Hash des Admin-Passworts und API-Keys |
+| Flash `nvs` | Einstellungen, Pläne, Kalibrierung, Netzwerk- und MQTT-Zugang, Hash des Admin-Passworts und API-Schlüssel |
 | Flash `fctry` | Geräte-Secret, Platinenrevision, Bestückung (bleibt beim Werksreset erhalten) |
 | Flash `coredump`, `ota_0`/`ota_1` | der letzte Absturz; die zwei Firmware-Slots mit der Weboberfläche darin |
 | Flash `storage` (LittleFS) | Historie |
@@ -344,7 +345,7 @@ also öffentlich sein. Werksreset und OTA-Updates lassen `fctry` unangetastet.
    einmal auf der seriellen Konsole. Diese Werte sofort notieren: Niemand kann sie neu
    berechnen. Nachträgliches Provisionieren ersetzt sie.
 
-3. Board einstecken, LAN-Kabel anschließen.
+4. Board einstecken, LAN-Kabel anschließen.
 
 ## Zugang
 
@@ -369,20 +370,20 @@ Weboberfläche.
   geschrieben): Sie gilt 90 Tage nach der letzten Nutzung, über Neustarts und Updates hinweg.
   Normale Anmeldungen verdrängen nie eine gespeicherte. Passwort ändern meldet alle anderen
   Browser ab; **Überall abmelden** (Einstellungen → Anmeldung) beendet jede Sitzung, auch die
-  gespeicherten. API-Keys bleiben gültig.
-- **API-Keys** (max. 4) für App, Home Assistant und Skripte, Header `X-API-Key: lgal_…` oder
-  `Authorization: Bearer lgal_…`. Der Key wird nur einmal angezeigt; gespeichert ist nur
-  sein SHA-256. Keys überleben Neustarts und Passwortwechsel.
+  gespeicherten. API-Schlüssel bleiben gültig.
+- **API-Schlüssel** (max. 4) für App, Home Assistant und Skripte, Header `X-API-Key: lgal_…` oder
+  `Authorization: Bearer lgal_…`. Der Schlüssel wird nur einmal angezeigt; gespeichert ist nur
+  sein SHA-256. Schlüssel überleben Neustarts und Passwortwechsel.
 - **Fehlversuche:** 5 frei, danach Wartezeit pro IP ab 1 s, verdoppelt bis 300 s. Eine IP wird
   erst nach 1 h Ruhe vergessen; sind alle 8 Plätze belegt, teilen sich weitere IPs eine
   gemeinsame Wartezeit (viele Adressen bremsen sich gegenseitig aus).
 - **Passwort vergessen:** Taster 3 s halten → Setup-WLAN. Darüber verbunden kann `/login`
   mit dem Geräte-Passwort ein neues Admin-Passwort setzen. Einstellungen, Zeitpläne und
   Kalibrierung bleiben erhalten.
-- **Engineering** (Super-Admin, nur Hersteller): in der Fußzeile der Weboberfläche 7× auf die
-  Firmware-Version tippen, Schlüssel pro Gerät aus
-  dem Geräte-Geheimnis abgeleitet (`tools/ap_password.py --engineering`). Gilt für die angemeldete Sitzung und sperrt 15 min nach der
-  letzten Engineering-Anfrage. Mit API-Key zusätzlich Header `X-Engineering-Key`.
+- **Engineering** (nur Hersteller): in der Fußzeile der Weboberfläche 7× auf die
+  Firmware-Version tippen, Schlüssel pro Gerät aus dem Geräte-Geheimnis abgeleitet
+  (`tools/ap_password.py --engineering`). Gilt für die angemeldete Sitzung und sperrt 15 min nach
+  der letzten Engineering-Anfrage. Mit API-Schlüssel zusätzlich Header `X-Engineering-Key`.
   Die Weboberfläche sperrt beim Start eine Freischaltung, die nicht aus demselben
   Browser-Tab stammt – ein geschlossener Tab bleibt damit gesperrt.
 
@@ -397,7 +398,7 @@ eines Proxys, etwa wenn Home Assistant sie auf Wunsch in seiner Seitenleiste zei
 
 Ändernde Anfragen (alles außer GET) aus dem Browser nimmt das Gerät nur von seinen eigenen
 Seiten an (Origin = Host, sonst 403 `forbidden_origin`), auch Anmelden, Abmelden,
-Passwortwechsel, API-Keys und Engineering-Freischaltung. Das schützt zusätzlich zum
+Passwortwechsel, API-Schlüssel und Engineering-Freischaltung. Das schützt zusätzlich zum
 `SameSite=Lax`-Cookie (von einer anderen Seite aus nur beim Öffnen einer Seite gesendet, damit
 ein Link oder die eingetippte Adresse funktioniert; mit `Strict` ließ Safari es dann weg und die
 Seite fiel auf die Anmeldung zurück) vor anderen Geräten unter derselben Heim-Domain. Clients ohne
@@ -405,8 +406,8 @@ Origin-Header (Home Assistant, Apps, Skripte) sind nicht betroffen.
 
 Im Werkszustand (`setup_completed = false`) ist das Setup-WLAN immer an und `/` führt
 zur [Ersteinrichtung](#ersteinrichtung-m4). Bis zum Abschluss erreicht ein angemeldeter Browser
-nur die Einrichtung selbst: Assistent, Anmeldung, Netzwerk, Uhrzeit, Sprache, Systeminfo, Netzwerk-
-und Wartungsseite und Firmware-Updates. Alles andere – Pumpen, Zeitpläne, Verlauf, Backup, MQTT,
+nur die Einrichtung selbst: Assistent, Anmeldung, Netzwerk, Uhrzeit, Sprache, Systeminfo,
+Wartungsseite und Firmware-Updates. Alles andere – Pumpen, Zeitpläne, Verlauf, Backup, MQTT,
 Engineering, Weboberfläche und ihr WebSocket, neue API-Schlüssel – antwortet 409
 `setup_required` (Seiten: Weiterleitung auf `/setup`). Ohne eigenes Passwort und abgeschlossene
 Einrichtung kommt also niemand an die Pumpen; für einen Testlauf vor dem Versand das Gerät
@@ -462,25 +463,26 @@ gespeicherte. Fehler: 400 `invalid_param` mit `field` (z. B. `lan.gateway`), 400
 
 ## WebSocket (M4)
 
-**`/api/v1/ws`** für Echtzeit-Werte, das Entlüften und das Leeren. Anmeldung wie bei der REST-API
-(Sitzungs-Cookie oder API-Key-Header). Nachrichten sind JSON-Textframes.
+**`/api/v1/ws`** für Echtzeit-Werte, das Füllen und das Leeren. Anmeldung wie bei der REST-API
+(Sitzungs-Cookie oder API-Schlüssel-Header). Nachrichten sind JSON-Textframes.
 
 | Thema | Verhalten |
 |---|---|
 | Status-Push | `{"type":"status","seq","utc","time_valid","pumps":[…]}` direkt nach dem Verbinden, bei jeder Änderung (geprüft alle 250 ms) und mindestens alle 10 s. Pro Pumpe nur die Live-Werte: Tätigkeit, Phase, Fortschritt (`done_ml`, `target_ml`, `rpm`, `prime_s`), Behälter, Tagesmenge, letzter Lauf. Alles andere liefert `GET /api/v1/pumps`. Ein Client, der keine Daten mehr abnimmt (Handy gesperrt, VPN weg), wird getrennt, sobald ein Push 2 s auf Platz in seinem Sendepuffer wartet; die Pushes laufen im Webserver, ein längeres Warten hielte jede Anfrage auf. Die Verbindung wird dabei zurückgesetzt (`SO_LINGER` 0) statt ordentlich geschlossen, damit ihre ungesendeten Frames keinen RAM belegen, während das Gerät sie minutenlang an einen schlafenden Client wiederholen würde. |
 | Anfragen | `{"type":"…","id"?:n,…}` → Antwort mit gleichem `type`/`id`, `"ok"` und bei Fehler `"error"` (Code). `{"type":"ping"}` zum Testen. Gehen dem Gerät die Sockets (20) aus, schließt es die Verbindung mit dem ältesten Verkehr; ein zugestellter Status-Push zählt mit, Live-Verbindungen bleiben also offen und ruhende Browser-Verbindungen gehen zuerst. Die Weboberfläche pingt trotzdem etwa alle 30 s. |
-| Entlüften, Leeren | `{"type":"prime","pump":1,"action":"start\|beat\|stop"}` füllt den Schlauch, `{"type":"drain",…}` leert ihn rückwärts, dieselben Felder, beide mit der Geschwindigkeit der Pumpe (ein `tier` wird mit `invalid_param` abgelehnt). Beim Halten alle 150 ms `beat`; `beat` und `stop` wirken nur auf die eigene Tätigkeit (sonst `not_priming` bzw. `not_draining`). Bricht die Verbindung ab, stoppt die Pumpe sofort (zusätzlich nach `prime_heartbeat_ms` ohne Heartbeat). |
-| Sicherheit | Browser nur von den eigenen Seiten (Origin = Host, sonst 403 `forbidden_origin`). Max. 4 Verbindungen (503 `too_many_clients`). Abmelden, Passwortwechsel oder gelöschter API-Key beenden die Verbindung (Prüfung alle 5 s und bei jeder Nachricht). |
+| Füllen, Leeren | `{"type":"prime","pump":1,"action":"start\|beat\|stop"}` füllt den Schlauch, `{"type":"drain",…}` leert ihn rückwärts, dieselben Felder, beide mit der Geschwindigkeit der Pumpe (ein `tier` wird mit `invalid_param` abgelehnt). Beim Halten alle 150 ms `beat`; `beat` und `stop` wirken nur auf die eigene Tätigkeit (sonst `not_priming` bzw. `not_draining`). Bricht die Verbindung ab, stoppt die Pumpe sofort (zusätzlich nach `prime_heartbeat_ms` ohne Heartbeat). |
+| Sicherheit | Browser nur von den eigenen Seiten (Origin = Host, sonst 403 `forbidden_origin`). Max. 4 Verbindungen (503 `too_many_clients`). Abmelden, Passwortwechsel oder gelöschter API-Schlüssel beenden die Verbindung (Prüfung alle 5 s und bei jeder Nachricht). |
 
-Die Weboberfläche nutzt den WebSocket für Live-Werte, das Entlüften und das Leeren und fällt
+Die Weboberfläche nutzt den WebSocket für Live-Werte, das Füllen und das Leeren und fällt
 ohne ihn auf Abfragen und REST zurück.
 
 ## Weboberfläche (M5)
 
 `http://lgal-doser-xxxx.local/` öffnet die Oberfläche (Anmeldung wie unter [Zugang](#zugang)).
-Sie ist in die Firmware eingebettet: `components/webui/www/` sowie Logo und gemeinsames Design aus `brand/` werden beim
-Build von `pack.py` gzip-komprimiert (≈ 104 KB) und mit der Firmware per OTA aktualisiert – Oberfläche und API
-passen so immer zusammen, und der Rollback gilt auch für die Oberfläche. Preact und htm liegen
+Sie ist in die Firmware eingebettet: `components/webui/www/` sowie Logo und gemeinsames Design
+aus `brand/` werden beim Build von `pack.py` gzip-komprimiert (≈ 350 KB mit allen Sprachen und den
+Lizenztexten) und mit der Firmware per OTA aktualisiert – Oberfläche und API passen so immer
+zusammen, und der Rollback gilt auch für die Oberfläche. Preact und htm liegen
 unverändert in `www/vendor/` (Versionen und Prüfsummen dort im README); einen Node-Build gibt es
 nicht, `idf.py build` reicht.
 
@@ -507,7 +509,7 @@ Marken-Repository geändert, hier nie überschrieben.
 | MQTT | In den Einstellungen: Verbindungsstatus mit letztem Fehler (Hostname, nicht erreichbar, TLS, Anmeldung) für alle. Nur Profi: Broker und Port, Verschlüsselung (keine / TLS mit öffentlichem Zertifikat / TLS mit eigenem CA-Zertifikat inkl. Hochladen, Ersetzen, Entfernen), Benutzer und Passwort, Basis-Topic, Home-Assistant-Erkennung mit Präfix, „Steuerung über MQTT erlauben“ mit Warnhinweis und die Liste der Topics. Siehe [MQTT / Home Assistant](#mqtt--home-assistant-m6). |
 | Anmeldung | In den Einstellungen: Passwort ändern (bzw. erstmals festlegen) und Abmelden für alle; API-Schlüssel (Liste, erzeugen mit einmaliger Anzeige und Kopieren, löschen) nur in Profi. `/login` bleibt für Anmeldung und Passwort vergessen. |
 | Wartung | Firmware-Version, Erstellungsdatum, Adresse, Laufzeit und Hinweis nach einem Rollback für alle; nur mit [Update-Quelle](#ota-update) die Karte „Updates“: installierte und verfügbare Version (Badge „Aktuell“ / „Neu: x.y.z“), Zeit der letzten Prüfung, Link „Was ist neu“, „Nach Updates suchen“, „x.y.z installieren“ mit Rückfrage und Fortschritt, Schalter „Täglich prüfen“, nur Profi: Update-Kanal Stabil/Beta (Beta mit Warnung, danach Badge „Beta“ und Hinweis in jeder Ansicht); Firmware-Update per `.bin`-Upload mit Fortschritt (gesperrt, solange eine Pumpe läuft), danach wartet die Seite auf den Neustart und lädt neu; Neustart mit Rückfrage; Werkseinstellungen mit erneuter Eingabe des Admin-Passworts; Lizenzen (GPLv3 und Fremdsoftware). Nur Profi: Warnung, solange http für Updates erlaubt ist, Speicherplatz und OTA-Zustand, MAC, letzter Neustart-Grund, Speicher, Log und Absturzbericht (laden, löschen). |
-| Ansicht | **Einfach** / **Profi**, gespeichert pro Browser. Nur in Profi: detaillierte Zeitpläne, Pumpen-Feintuning (Stufe, Rückzug, Tageslimit), Regeln zwischen Pumpen (Sperrzeiten, Vormerken, Stromausfall) sowie Netzwerk- und MQTT-Einstellungen, Zeitserver und API-Keys. In Profi Eingestelltes bleibt in Einfach aktiv. |
+| Ansicht | **Einfach** / **Profi**, gespeichert pro Browser. Nur in Profi: detaillierte Zeitpläne, Pumpen-Feintuning (Stufe, Rückzug, Tageslimit), Regeln zwischen Pumpen (Sperrzeiten, Vormerken, Stromausfall) sowie Netzwerk- und MQTT-Einstellungen, Zeitserver und API-Schlüssel. In Profi Eingestelltes bleibt in Einfach aktiv. |
 | Live-Werte | Per WebSocket; ohne Verbindung fragt die Seite jede Sekunde ab. |
 | Gerät | In den Einstellungen: Gerätename (bis 32 Bytes, z. B. „Riffbecken“) für Kopfzeile, Home Assistant und mDNS-Dienst. Der Hostname folgt daraus (Kleinbuchstaben, Umlaute als ae/oe/ue/ss, sonst „-“, z. B. `riffbecken.local`); nur Profi: eigener Hostname (a–z, 0–9, „-“, bis 32 Zeichen). Ohne Namen bleibt `lgal-doser-xxxx`. mDNS übernimmt den Namen sofort, der Router nach der nächsten Adressvergabe. MQTT-Topics und Home-Assistant-IDs bleiben, bis man in der MQTT-Karte „Topics auf den Gerätenamen umziehen“ drückt. |
 | Darstellung | Dunkel, hell oder wie das System; Sprache wie auf allen Geräteseiten; Zeitformat 24 Stunden (Standard) oder 12 Stunden mit AM/PM für alle angezeigten Uhrzeiten (im Browser gemerkt; Eingabefelder für Uhrzeiten folgen dem Browser). Im Hintergrund ein Korallenriff in drei Tiefen, das `reef.js` aus dem Marken-Repository beim Laden aus einem festen Startwert zeichnet (gleiches Bild bei jedem Aufruf, ≈ 3 KB statt ≈ 130 KB SVG); Seegras wiegt sich, Luftblasen steigen auf – aus bei „Bewegung reduzieren“. |
@@ -526,7 +528,7 @@ python3 tools/mock/webui_server.py
 
 Danach `http://localhost:8767/` öffnen (optional: Projektordner und Port als Argumente). Die
 Seiten kommen direkt aus `components/webui/www/`; nach einer Änderung reicht Neuladen. REST-API
-und WebSocket laufen mit Zustand im Speicher: Pumpen mit Dosieren, Entlüften und Leeren (Totmann) und
+und WebSocket laufen mit Zustand im Speicher: Pumpen mit Dosieren, Füllen und Leeren (Totmann) und
 Kalibrieren, Zeitpläne, Verlauf, Netzwerk, Anmeldung, MQTT, Datensicherung und Engineering-Menü,
 dazu Einrichtungsassistent (`/setup`), Anmeldeseite und Notfallseite (`/recovery`).
 Testwerte: Admin-Passwort `test-admin-pw`, Engineering-Schlüssel `test-eng-key`. Er startet
@@ -538,7 +540,10 @@ startet im Werkszustand; `MOCK_BOARD_REV=1.1` simuliert Platine v1.1 mit 24-V-Me
 `MOCK_SUPPLY=<Volt>` deren Versorgung (Standard 24.1; unter 20 V antworten Dosierungen
 `supply_low`, unter 12 V `supply_missing`). `MOCK_STRICT_AUTH=1` meldet wie die Firmware pro
 Client an (Sitzungs-Cookie oder API-Schlüssel, auch `X-Engineering-Key`) statt mit einem gemeinsamen
-Zustand und startet abgemeldet; die Tests des Abnahmeskripts nutzen das.
+Zustand und startet abgemeldet; die Tests des Abnahmeskripts nutzen das. `MOCK_PREFIX=/proxy/d1/`
+liefert die Seiten nur unter diesem Pfad, wie hinter einem Proxy (Home Assistant); jede andere
+Adresse antwortet 404. `MOCK_DEMO=1` ist ein aufgeräumtes Gerät für die Bilder der Anleitungen
+(`tests/e2e/screenshots.config.js`): fünf eingerichtete und kalibrierte Pumpen, kein Fehler.
 
 ## OTA-Update
 
@@ -698,11 +703,16 @@ Anmeldung und Exit-Codes wie beim Abnahmetest.
 
 ## API
 
-Alle Endpunkte brauchen eine Sitzung oder einen API-Key (siehe [Zugang](#zugang)). Ohne
+Alle Endpunkte brauchen eine Sitzung oder einen API-Schlüssel (siehe [Zugang](#zugang)). Ohne
 Anmeldung erreichbar: `/login`, `/setup`, `/api/v1/auth/status`, `/api/v1/auth/login`,
 `/api/v1/auth/claim`, `/api/v1/auth/recover` und `GET /api/v1/system/language`. Vor dem Abschluss
 der Ersteinrichtung ist nur die Einrichtung offen (409 `setup_required`, siehe [Zugang](#zugang)). Die `engineering`-Endpunkte und
 alle `/api/v1/hw/…`-Endpunkte brauchen zusätzlich die Engineering-Freischaltung.
+
+**Parameter:** Ein nicht angegebener Query-Parameter behält seinen Wert (Einstellungen) oder nimmt
+seinen Standard. Eine Zahl, die falsch geschrieben, leer oder außerhalb des Bereichs ist, ein zu
+langer Text und ein unbekanntes Wort werden mit 400 `invalid_param` abgelehnt: `message` nennt,
+was erlaubt ist, und geändert wird nichts.
 
 **Mehrsprachigkeit:** Firmware, Logs und API sind englisch. Fehler kommen immer als
 `{"error":{"code":"pump_busy","message":"Pump is busy"}}`; der `code` ist fest und wird von den
@@ -734,13 +744,13 @@ der Weboberfläche.
 | POST | `/api/v1/auth/login` | `{"password","remember"?}` → Sitzungs-Cookie (`remember`: 90 Tage nach der letzten Nutzung angemeldet bleiben, auch über Neustarts); ohne Admin-Passwort 409 `password_not_set` |
 | POST | `/api/v1/auth/claim` | `{"device_password","new","language"?}` erstes Admin-Passwort, nur solange keins gesetzt ist; keine Sitzung |
 | POST | `/api/v1/auth/logout` | Sitzung beenden |
-| POST | `/api/v1/auth/logout_all` | alle Sitzungen beenden, auch gespeicherte (Sitzung); API-Keys bleiben gültig |
+| POST | `/api/v1/auth/logout_all` | alle Sitzungen beenden, auch gespeicherte (Sitzung); API-Schlüssel bleiben gültig |
 | POST | `/api/v1/auth/password` | `{"current","new"}` |
 | POST | `/api/v1/auth/recover` | `{"device_password","new"}`, nur aus dem Setup-WLAN |
-| GET / POST / DELETE | `/api/v1/auth/keys[?slot=1]` | API-Keys auflisten / `{"name"}` anlegen (nach der Ersteinrichtung) / löschen |
+| GET / POST / DELETE | `/api/v1/auth/keys[?slot=1]` | API-Schlüssel auflisten / `{"name"}` anlegen (nach der Ersteinrichtung) / löschen |
 | POST / DELETE | `/api/v1/auth/engineering` | `{"key"}` freischalten / sperren |
 | GET | `/api/v1/system/info` | Modell und Board, Version, Partition, OTA-Status, Netz, Speicher, Zeit, Sprache, Links; `board_rev` (`"1.1"`) und auf einer Platine mit 24-V-Messung `supply` (`{"state":"ok"\|"low"\|"missing","volts"}`) |
-| GET / POST | `/api/v1/system/language?lang=en\|de` | Sprache der Oberfläche |
+| GET / POST | `/api/v1/system/language?lang=en\|de\|fr\|es\|it\|nl\|pl\|tr\|zh` | Sprache der Oberfläche |
 | GET / PUT | `/api/v1/system/led` | angezeigter Zustand (`shown`) und Nachtmodus / `{"night":{"enabled","start":"22:00","end":"07:00","brightness":0..100}}` (fehlende Felder bleiben, 400 `invalid_param` mit `field`) |
 | GET / PUT | `/api/v1/system/time` | Uhrzeit, Quelle, Zeitzone, NTP-Server / `{"timezone"?,"ntp_server"?,"utc"?}` oder statt `utc` `"local":"2026-11-10T18:30"` (Ortszeit des Geräts; alles geprüft, bevor etwas übernommen wird; 400 `invalid_param` mit `field`) |
 | GET | `/setup` | Ersteinrichtung (Seite ohne Anmeldung) |
@@ -752,7 +762,7 @@ der Weboberfläche.
 | GET | `/api/v1/system/log` | RAM-Log der letzten ~32 KB |
 | POST | `/api/v1/system/reboot` | Neustart: laufende Aufträge stoppen vorher wie mit dem Stopp-Knopf (die nicht gepumpte Menge wird gutgeschrieben, Verlauf `aborted`), neue warten (`locked`, eine geplante Dosis läuft nach dem Neustart); nach höchstens 2 s startet das Gerät trotzdem neu |
 | GET / DELETE | `/api/v1/system/coredump` | letzter Absturz-Dump (ELF) / löschen |
-| POST | `/api/v1/system/factory_reset` | `{"password":"…"}` – Werksreset mit Neustart; nur mit Browser-Sitzung (kein API-Key) und Admin-Passwort, Fehlversuche zählen wie beim Login (403 `wrong_password`, 429 `too_many_attempts`) |
+| POST | `/api/v1/system/factory_reset` | `{"password":"…"}` – Werksreset mit Neustart; nur mit Browser-Sitzung (kein API-Schlüssel) und Admin-Passwort, Fehlversuche zählen wie beim Login (403 `wrong_password`, 429 `too_many_attempts`) |
 | POST | `/api/v1/ota/firmware` | Firmware-Upload (rohe `.bin`), abgelehnt solange eine Pumpe läuft |
 | GET | `/api/v1/ota/release` | letzte Prüfung der Update-Quelle: `{"source","channel"(null = keine Wahl),"board","variant","current","auto_check","checking","checked_at"(null = noch nicht / Uhr unbekannt),"latest"(null = unbekannt),"available","notes"?,"error"?,"detail"?}` |
 | POST | `/api/v1/ota/release/check` | Quelle jetzt prüfen → 202 `started` (Ergebnis bei `GET /api/v1/ota/release`); 400 `no_source` |
@@ -763,9 +773,9 @@ der Weboberfläche.
 | GET | `/api/v1/pumps` | Status, Kalibrierung, Rückzug, Limit, Behälter, Schlauch aller Pumpen; `fitted` = bestückt |
 | POST | `/api/v1/pumps/dose?pump=1&ml=1.5` | Dosieren (optional `tier=0..2`, ein anderer Wert: 400 `invalid_param`). Während einer Sperrzeit: 409 `collision_lock` mit `retry_at`/`retry_local`, `pump` (die sperrende Pumpe) und `ask`, oder 202 `queued` (Sperrzeit-Regel „vormerken“). Bei der Regel „nachfragen“ wiederholt der Aufrufer ihn mit `lock=queue` (warten) oder `lock=override` (trotzdem dosieren); bei jeder anderen Regel wird `lock=` abgelehnt (400) |
 | POST | `/api/v1/pumps/stop?pump=1..5` | sanfter Stopp, Rückzug läuft noch; verwirft eine vorgemerkte Dosis. Eine Pumpe nach der anderen, wie in der Weboberfläche (`pump=0` wird abgelehnt) |
-| POST | `/api/v1/pumps/prime?pump=1&action=start\|beat\|stop` | Entlüften mit der Geschwindigkeit der Pumpe (ein `tier` wird abgelehnt) und Totmann-Heartbeat (besser per WebSocket); `beat` und `stop` wirken nur auf das Entlüften, eine laufende Dosis, Kalibrierung oder ein Leeren läuft weiter (nichts zu stoppen: trotzdem 200, ein `beat` ohne Entlüften: 409 `not_priming`) |
-| POST | `/api/v1/pumps/drain?pump=1&action=start\|beat\|stop` | Schlauch leeren: läuft rückwärts in den Behälter, solange gehalten wird, wie das Entlüften (Geschwindigkeit der Pumpe, kein `tier`, Totmann; `beat` und `stop` wirken nur auf das Leeren, ein `beat` ohne Leeren: 409 `not_draining`) |
-| GET | `/api/v1/ws` | WebSocket: Status-Push, Entlüften und Leeren (siehe [WebSocket](#websocket-m4)) |
+| POST | `/api/v1/pumps/prime?pump=1&action=start\|beat\|stop` | Schlauch füllen mit der Geschwindigkeit der Pumpe (ein `tier` wird abgelehnt) und Totmann-Heartbeat (besser per WebSocket); `beat` und `stop` wirken nur auf das Füllen, eine laufende Dosis, Kalibrierung oder ein Leeren läuft weiter (nichts zu stoppen: trotzdem 200, ein `beat` ohne Füllen: 409 `not_priming`) |
+| POST | `/api/v1/pumps/drain?pump=1&action=start\|beat\|stop` | Schlauch leeren: läuft rückwärts in den Behälter, solange gehalten wird, wie das Füllen (Geschwindigkeit der Pumpe, kein `tier`, Totmann; `beat` und `stop` wirken nur auf das Leeren, ein `beat` ohne Leeren: 409 `not_draining`) |
+| GET | `/api/v1/ws` | WebSocket: Status-Push, Füllen und Leeren (siehe [WebSocket](#websocket-m4)) |
 | POST | `/api/v1/pumps/calibrate?pump=1&action=start[&ml=10]` | Kalibrierlauf mit der Geschwindigkeit der Pumpe, mit der sie auch dosiert (die Menge pro Umdrehung hängt etwas davon ab; ein `tier` wird abgelehnt); danach `action=apply&measured_ml=…` oder `cancel` |
 | POST | `/api/v1/pumps/settings?pump=1&…` | `name`, `mode=auto\|manual_only\|disabled`, `tier`, `daily_limit_ml`, `retract_rev` (Umdrehungen, `off` = 0 = aus, `global` = Service-Wert; ab Werk aus), `direction=cw\|ccw` (Drehrichtung von vorne gesehen, über `GCONF.shaft`, ab Werk `cw`; nur solange kein Auftrag der Pumpe läuft, auch nicht zwischen seinen Fahrten, sonst 409 `pump_busy`; vor den übrigen Parametern angewendet und gespeichert, die unverändert bleiben, wenn das scheitert), `warn_days`/`low_days` (eigene Behälter-Schwellen in Tagen Reichweite, 0 = Service-Standard; Alarm höchstens gleich Warnung), `remind_months` (Kalibrier-Erinnerung 0–24 Monate, 0 = aus), `on_empty=continue\|pause` (bei erfasstem Behälter mit 0 ml: weiter dosieren, Standard, oder jede Dosis mit 409 `container_empty` ablehnen, bis er nachgefüllt ist) |
 | POST | `/api/v1/pumps/container?pump=1&…` | `capacity_ml`, `remaining_ml` (nur Kapazität = neuer, voller Behälter; jeweils höchstens 100 l, der Restinhalt höchstens die Kapazität); eine neue Menge startet die Zählung seit leer neu |
@@ -776,18 +786,18 @@ der Weboberfläche.
 | GET / POST | `/api/v1/history/settings?keep_days=30` | Aufbewahrungszeit `keep_days` (30–90, ab Werk 90; eine kürzere Zeit aus einer älteren Firmware oder Sicherung wird auf 30 angehoben); ändern nur mit Engineering-Freischaltung |
 | DELETE | `/api/v1/history` | Historie löschen und die heutigen Mengen und übersprungenen Dosen zurücksetzen (Engineering) |
 | GET | `/api/v1/backup?secrets=0\|1` | Datensicherung der ganzen Konfiguration (Engineering, siehe [Datensicherung](#datensicherung-m6)) |
-| POST | `/api/v1/backup?parts=system,network,pumps,engineering,mqtt,auth` | Sicherung einspielen (Engineering); erst alles prüfen, dann die gewählten Teile übernehmen; 409 `pump_busy` solange eine Pumpe läuft |
+| POST | `/api/v1/backup?parts=system,network,pumps,engineering,mqtt,auth` | Sicherung einspielen (Engineering); erst alles prüfen, dann die gewählten Teile übernehmen; 409 `pump_busy` solange eine Pumpe läuft, 409 mit dem Grund, wenn die Zeitpläne danach nicht passen würden (siehe [Datensicherung](#datensicherung-m6)) |
 | GET / PUT | `/api/v1/mqtt` | MQTT-Einstellungen (ohne Passwort, `password_set`), Basis-Topic und Port in Gebrauch, `name_topic` (Basis-Topic mit dem aktuellen Hostnamen), Verbindungsstatus `disabled\|connecting\|connected` mit letztem Fehler, CA-Info; PUT teilweise, Passwort weglassen = behalten, `""` = löschen |
 | PUT / DELETE | `/api/v1/mqtt/ca` | CA-Zertifikat(e) als PEM-Text im Body (max. 8 KB, wird geprüft) bzw. entfernen (409 `ca_in_use`, solange TLS „eigenes CA-Zertifikat“ aktiv ist) |
-| GET / POST | `/api/v1/engineering/dosing?…` | Super-Admin: `retract_rev`, `calib_ml`, `tier1_rpm`…`tier3_rpm`, `prime_max_s`, `prime_heartbeat_ms`, `min_dose_ml`, `tube_life_h`, `limit_mode=calendar_day\|rolling_24h`, `warn_days` (Warnung, wenn der Behälter weniger Tage reicht, Standard 7), `low_days` (Alarm „fast leer“, Standard 4; je 0 = aus, Alarm höchstens gleich Warnung) |
+| GET / POST | `/api/v1/engineering/dosing?…` | Engineering: `retract_rev`, `calib_ml`, `tier1_rpm`…`tier3_rpm`, `prime_max_s`, `prime_heartbeat_ms`, `min_dose_ml`, `tube_life_h`, `limit_mode=calendar_day\|rolling_24h`, `warn_days` (Warnung, wenn der Behälter weniger Tage reicht, Standard 7), `low_days` (Alarm „fast leer“, Standard 4; je 0 = aus, Alarm höchstens gleich Warnung) |
 | GET / PUT | `/api/v1/pumps/schedule?pump=1` | Zeitplan einer Pumpe (JSON, siehe unten) + Zeitraster `grid_min` + heutige Dosen |
 | GET | `/api/v1/pumps/boost?pump=1&days=3` | Vorschau eines jetzt gestarteten Boosts über `days=1..30` oder `doses=1..100`: `doses` = geplante Dosen des Zeitraums (0 = keine, der Start antwortet `no_slots`), `end_utc`/`end_local` = sein Ende (Tage: jetzt + Tage × 24 h, Dosen: die letzte davon) |
 | POST | `/api/v1/pumps/boost?pump=1&ml=30&days=3` | Boost starten, verteilt über `days=1..30` Tage oder die nächsten `doses=1..100` Dosen; `action=stop` beendet ihn |
 | GET | `/api/v1/schedule/status` | nächste Dosis (`ml` inkl. erwartetem Boost-Anteil, dieser als `boost_ml`), Verzögerung, Warteschlange, heute übersprungene Dosen und die zuletzt übersprungene (`last_skip`: Grund und Zeit), die letzte Dosis (`last_run`: ihr Ende, siehe Dosier-Engine), der Plan (`plan`: `every_day`, dazu `day_ml` und `day_doses` eines Tages, an dem er läuft; null ohne Plan), Boost (Rest, `days` bzw. `doses`, `doses_left`, `per_dose_ml`, `today_ml` = Boost-Anteil der heutigen Dosen, Start und Ende; beim Dosen-Fenster ist das Ende die letzte seiner Dosen), Reichweite aller Pumpen |
 | GET / PUT | `/api/v1/schedule/locks` | Sperrzeiten zwischen Pumpen + Regel für manuelle Dosen (JSON) |
-| GET / POST | `/api/v1/engineering/scheduler?…` | Super-Admin: `grid_min` (Teiler von 1440, ≤ 60), `max_delay_min` |
-| GET | `/api/v1/engineering/telemetry` | Super-Admin: Laufzeit, Neustartgrund, Chip-Temperatur, Heap (frei, Minimum, größter Block, Fragmentierung), PSRAM, NVS-Einträge, LittleFS und Historie, Stack-Reserve je Task (kleinster je freier Stack in Byte, knappste zuerst) |
-| POST | `/api/v1/engineering/reset?what=network` | Super-Admin: Netzwerkeinstellungen zurücksetzen (gilt nach 1 s); den Werksreset gibt es nur in der Wartung mit Admin-Passwort |
+| GET / POST | `/api/v1/engineering/scheduler?…` | Engineering: `grid_min` (Teiler von 1440, ≤ 60), `max_delay_min`; 409 mit dem Grund (siehe unten), wenn die gespeicherten Zeitpläne nicht in das neue Raster passen, geändert wird dann nichts |
+| GET | `/api/v1/engineering/telemetry` | Engineering: Laufzeit, Neustartgrund, Chip-Temperatur, Heap (frei, Minimum, größter Block, Fragmentierung), PSRAM, NVS-Einträge, LittleFS und Historie, Stack-Reserve je Task (kleinster je freier Stack in Byte, knappste zuerst) |
+| POST | `/api/v1/engineering/reset?what=network` | Engineering: Netzwerkeinstellungen zurücksetzen (gilt nach 1 s); den Werksreset gibt es nur in der Wartung mit Admin-Passwort |
 | GET | `/api/v1/hw/status` | Board (`id`, `rev`, `model`, `pumps`), Treiber und Pumpen des Boards, RTC, EEPROM, UART-Statistik; Bestückung `fitted` (jetzt), `fitted_next` (nach dem nächsten Neustart) und `fitted_factory` (Werks-Bestückung, `provision.py --pumps`) |
 | POST | `/api/v1/hw/channels?pumps=1,2,3,4` | Bestückung speichern (mindestens eine Pumpe), wirkt nach einem Neustart |
 | POST | `/api/v1/hw/pump/run?pump=1&steps=±N&sps=N` | Raw-Fahrt mit der Rampe der Treiber-Konfiguration (optional `force=1`; `accel`/`vstart` werden mit 400 `invalid_param` abgelehnt, die Rampe stellt `config` ein) |
@@ -858,16 +868,16 @@ Oszilloskop/Logikanalysator).
 | Verbuchung | Beim Start wird die volle Menge auf Tageslimit, Behälter und Gesamtzähler gebucht und gesichert; ein Abbruch schreibt die nicht geförderte Menge gut. Der angezeigte Inhalt geht nie unter 0 ml (vergessenes Nachfüllen); die Dosis läuft trotzdem, und was sie unter 0 ml entnimmt, zählt als seit leer dosiert (`container.since_empty_ml`, `since_empty_doses`, das bei 255 stehen bleibt; im Laufzustand wird der Inhalt negativ, bis 100 l), bis der Behälter nachgefüllt oder gesetzt wird. Mit `on_empty=pause` startet bei 0 ml keine Dosis (`container_empty`); eine geplante wird mit diesem Grund ausgelassen, und ihre Menge zählt ebenfalls als seit leer. Füllen und Kalibrieren laufen weiter. Stromausfall während der Fahrt → Menge bleibt gebucht (sichere Seite); ein gewünschter Neustart stoppt die Fahrt vorher (`POST /api/v1/system/reboot`). Die angezeigten und gesendeten dosierten Mengen (`daily.used_ml` und `total_ml` von `GET /api/v1/pumps`, `used_today_ml` des Live-Zustands, `total_ml` über MQTT) lassen eine laufende Dosis weg und zählen sie an ihrem Ende, mit der geförderten Menge: Sie sinken nie, wenn eine Dosis gestoppt wird (Home Assistant `total_increasing` würde ein Sinken als neuen Zähler lesen). Das Tageslimit zählt die laufende Dosis voll. |
 | Tageslimit | hart pro Pumpe; Fenster Kalendertag oder rollierend 24 h (Engineering). Gebucht in Stunden-Töpfen über 26 h, die zu den vollen Stunden der Ortszeit beginnen, sodass der Kalendertag auch bei einem Zeitzonen-Versatz von hh:30 oder hh:45 um Mitternacht beginnt. Rollierend 24 h zählt die Stunden, die in den letzten 24 h begonnen haben: Eine Dosis fällt 23 bis 24 h später heraus, sodass ein Plan, dessen Tagesmenge dem Limit entspricht, jeden Tag läuft. Ausnahme: Am Tag der Umstellung auf Sommerzeit kommt eine Dosis 23 h nach der zur gleichen Uhrzeit am Vortag; am Limit wird sie ausgelassen. Ohne gültige Uhrzeit werden Pumpen mit Limit gesperrt. |
 | Kalibrierung | Lauf mit Zielmenge (Standard 10 ml), dann gemessene Menge eintragen. Plausibel: 0,25- bis 4-facher Nennwert; die Einstellungen und eine Sicherung nehmen keinen anderen Wert an, und einen anderen gespeicherten verwirft das Gerät beim Start (die Pumpe ist dann unkalibriert). Die aufgefangene Menge wird vom Behälter abgezogen, bis 0 ml (sie geht in den Messbecher, nicht ins Aquarium, und zählt daher nie als seit leer). Erinnerung pro Pumpe (`remind_months`, 0 = aus, bis 24, Standard 3): ist die letzte Kalibrierung älter, meldet die Pumpe `calibration.due` (nur mit gültiger Uhrzeit). |
-| Entlüften | läuft, solange der Button gehalten wird (Heartbeat alle 150 ms, Stopp nach 500 ms ohne Heartbeat oder sofort bei Abbruch der WebSocket-Verbindung, max. 60 s). Zählt nicht für Behälter/Limit, aber für die Pumpenschlauch-Laufzeit. |
-| Leeren | wie Entlüften, aber rückwärts: Die Flüssigkeit geht zurück in den Behälter (das Schlauchende am Aquarium muss dabei aus dem Wasser sein, sonst zieht die Pumpe Aquariumwasser). Kein Rückzug davor oder danach. Zählt nicht für den Behälter (die Menge ist unsicher, ein Teil ist Luft) und nicht für das Limit, aber für die Pumpenschlauch-Laufzeit. |
+| Füllen | läuft, solange der Button gehalten wird (Heartbeat alle 150 ms, Stopp nach 500 ms ohne Heartbeat oder sofort bei Abbruch der WebSocket-Verbindung, max. 60 s). Zählt nicht für Behälter/Limit, aber für die Pumpenschlauch-Laufzeit. |
+| Leeren | wie Füllen, aber rückwärts: Die Flüssigkeit geht zurück in den Behälter (das Schlauchende am Aquarium muss dabei aus dem Wasser sein, sonst zieht die Pumpe Aquariumwasser). Kein Rückzug davor oder danach. Zählt nicht für den Behälter (die Menge ist unsicher, ein Teil ist Luft) und nicht für das Limit, aber für die Pumpenschlauch-Laufzeit. |
 | Sperren | Betriebsart `disabled`, OTA-Update, Treiberfehler. |
-| Letzter Lauf | Ergebnis, Mengen und Zeit des letzten beendeten Auftrags jeder Pumpe (Dosis, Entlüften, Leeren, Kalibrierlauf), auf der Pumpenseite und in Home Assistant. Das Gerät hält ihn im RAM und holt ihn beim Start aus der [Historie](#historie-m6) zurück (der neueste solche Eintrag jeder Pumpe), so übersteht er einen Neustart und ein Update. Ein Lauf ohne Eintrag (durch einen Stromausfall abgebrochen oder ohne gültige Uhrzeit) zählt nicht: Dann erscheint der Lauf davor. Ohne jeden Eintrag (Historie gelöscht oder der Lauf älter als die Aufbewahrungszeit) bleibt der letzte Lauf unbekannt, bis die Pumpe läuft. |
-| Letzte Dosis | Ende der letzten Dosis jeder Pumpe, die etwas gefördert hat, egal wodurch gestartet (Plan, Boost, von Hand, API, MQTT). Entlüften, Leeren und Kalibrierlauf zählen nicht, ebenso wenig eine Dosis, die mit 0 ml endete (z. B. ein Treiberfehler gleich am Anfang). In Home Assistant „Letzte Dosis“, in der API `last_run` im Zeitplan-Status. Wie der letzte Lauf liegt sie im RAM und kommt beim Start aus der Historie zurück (die neueste solche Dosis der Pumpe), mit denselben Grenzen. |
+| Letzter Lauf | Ergebnis, Mengen und Zeit des letzten beendeten Auftrags jeder Pumpe (Dosis, Füllen, Leeren, Kalibrierlauf), auf der Pumpenseite und in Home Assistant. Das Gerät hält ihn im RAM und holt ihn beim Start aus der [Historie](#historie-m6) zurück (der neueste solche Eintrag jeder Pumpe), so übersteht er einen Neustart und ein Update. Ein Lauf ohne Eintrag (durch einen Stromausfall abgebrochen oder ohne gültige Uhrzeit) zählt nicht: Dann erscheint der Lauf davor. Ohne jeden Eintrag (Historie gelöscht oder der Lauf älter als die Aufbewahrungszeit) bleibt der letzte Lauf unbekannt, bis die Pumpe läuft. |
+| Letzte Dosis | Ende der letzten Dosis jeder Pumpe, die etwas gefördert hat, egal wodurch gestartet (Plan, Boost, von Hand, API, MQTT). Füllen, Leeren und Kalibrierlauf zählen nicht, ebenso wenig eine Dosis, die mit 0 ml endete (z. B. ein Treiberfehler gleich am Anfang). In Home Assistant „Letzte Dosis“, in der API `last_run` im Zeitplan-Status. Wie der letzte Lauf liegt sie im RAM und kommt beim Start aus der Historie zurück (die neueste solche Dosis der Pumpe), mit denselben Grenzen. |
 | Speicher | Einstellungen in NVS (`dose`). Laufzustand je Pumpe im EEPROM als A/B-Datensätze (Folgenummer + CRC32, ab 0x000), Rückfall auf NVS ohne EEPROM. |
 
-Engineering-Standardwerte (Super-Admin, global; Rückzug zusätzlich pro Pumpe):
+Engineering-Standardwerte (global; Rückzug zusätzlich pro Pumpe):
 Rückzug „Standard“ ¼ U (≈ 0,07 ml), Kalibrier-Zielmenge 10 ml, Stufen 100/200/300 U/min
-(≈ 27/54/81 ml/min), Entlüften max. 60 s / Heartbeat 500 ms, kleinste Dosis 0,02 ml,
+(≈ 27/54/81 ml/min), Füllen max. 60 s / Heartbeat 500 ms, kleinste Dosis 0,02 ml,
 Schlauch-Lebensdauer 1000 h, Tageslimit pro Kalendertag. Änderungen brauchen die
 Engineering-Freischaltung (siehe [Zugang](#zugang)).
 
@@ -883,7 +893,7 @@ Die Weboberfläche bedient das pro Pumpe; die Engineering-Parameter liegen im
 | Raster | Zeiten auf dem Zeitplan-Raster (Standard 5 min, Engineering). Ortszeit der Geräte-Zeitzone. |
 | Zeitumstellung | Zeitzone als POSIX-Regel. Fällt eine Zeit in die Lücke im Frühjahr, wird sie nach hinten verschoben; eine doppelte Stunde im Herbst wird einmal (beim ersten Auftreten) dosiert. |
 | Prüfung beim Speichern | alle Pumpen zusammen: Laufzeit jeder Dosis (Menge, Kalibrierung, Geschwindigkeit, Rampe, Rückzug + 2 s) darf die nächste Dosis derselben Pumpe nicht erreichen; Sperrzeiten zwischen Pumpen auch über Mitternacht und für Intervall-Tage, gezählt ab der vollen Minute, in der eine Dosis endet (eine Dosis von wenigen Sekunden um 08:00 und eine um 08:30 passen zu einer Sperrzeit von 30 min, eine längere Dosis zählt ab ihrem Ende); Tageslimit. Verstöße → 409 mit Liste der kollidierenden Dosen, nichts wird gespeichert. |
-| Laufzeit-Schutz | Jede Dosierung (auch manuell und Boost) prüft die Sperrzeiten gegen das tatsächliche Ende der letzten Dosis der anderen Pumpe, ab der vollen Minute dieses Endes. Eine geplante Dosis wartet dann und wird nach `max_delay_min` (Standard 120 min) verworfen. Entlüften und Kalibrieren gehen in ein Glas oder den Messbecher: sie warten auf keine Sperrzeit, starten auch keine, und die andere Pumpe darf währenddessen dosieren. |
+| Laufzeit-Schutz | Jede Dosierung (auch manuell und Boost) prüft die Sperrzeiten gegen das tatsächliche Ende der letzten Dosis der anderen Pumpe, ab der vollen Minute dieses Endes. Eine geplante Dosis wartet dann und wird nach `max_delay_min` (Standard 120 min) verworfen. Füllen und Kalibrieren gehen in ein Glas oder den Messbecher: sie warten auf keine Sperrzeit, starten auch keine, und die andere Pumpe darf währenddessen dosieren. |
 | Manuelle Dosis in Sperrzeit | Regel `reject` (Standard): 409 mit Zeitpunkt, ab dem es geht. Regel `queue`: vorgemerkt (eine pro Pumpe), startet nach Ende der Sperrzeit; eine geplante Dosis der Pumpe, die inzwischen fällig wird, wartet dahinter (höchstens `max_delay_min`). Regel `ask`: die Weboberfläche fragt bei jeder Dosis – abbrechen, warten (vorgemerkt wie bei `queue`) oder trotzdem dosieren; eine Dosis über eine Sperrzeit hinweg nennt im Verlauf die sperrende Pumpe (`lock_overridden`, CSV-Spalte `value`). Home Assistant, MQTT und API-Aufrufe ohne `lock=` werden wie bei `reject` abgelehnt. |
 | Stromausfall | Bis 2 min Verspätung gilt eine Dosis als pünktlich. Danach wird sie übersprungen (Standard) oder innerhalb eines einstellbaren Fensters nachgeholt. Übersprungene Dosen werden pro Tag gezählt und mit Grund angezeigt; nach langen Ausfällen wird alles Ältere in einem Schritt übersprungen. |
 | Uhr zurückgestellt | Um bis zu einen Tag (z. B. korrigiert NTP ein vorgelaufenes Uhrmodul): bereits gegebene Dosen werden nicht wiederholt. Um mehr als einen Tag, im Betrieb oder beim Start erkannt: der Zeitplan beginnt ab jetzt neu, und eine Dosis, die gerade auf ihren Start wartet, entfällt. |
@@ -915,6 +925,8 @@ Sperrzeiten (`PUT /api/v1/schedule/locks`):
 Fehler nennen die Stelle (`"entry": 2, "field": "ml"` für
 die zweite Uhrzeit in sortierter Reihenfolge) bzw. bei 409 `conflict` die
 kollidierenden Dosen (`"conflicts": [{"code": "collision_lock", "first": {…}, "second": {…}, "gap_min": 5}]`).
+Weil jedes Speichern alle Zeitpläne zusammen prüft, kann der Grund im Plan einer anderen Pumpe
+liegen: `"pump"` nennt sie, `"grid_min"` das Raster, gegen das die Uhrzeiten geprüft wurden.
 Zeitpunkte kommen als UTC-Sekunden plus Ortszeit des Geräts (`"at"` + `"local"`), weil der
 Browser in einer anderen Zeitzone sein kann.
 
@@ -953,7 +965,7 @@ zurück.
 | `locks` | Sperrregeln geändert (Pumpe 0, `rules`) |
 | `system` | Gerät (Pumpe 0): `boot` (`reason`: `power_on`, `restart`, `crash`, `watchdog`, `brownout`, …), `updated` (`version`, `from`), `restored` (Datensicherung), `time_set`, `cleared` (Verlauf gelöscht – der erste Eintrag danach), `settings` (`area`: `language`, `time` – Zeitzone oder Zeitserver, `led`, `name`), `network`, `mqtt`, `channels` (`pumps`), `engineering`, `password`, `key_added`, `key_removed` |
 
-`source` sagt, wer es war: `manual` = Weboberfläche (angemeldeter Browser), `api` = API-Key,
+`source` sagt, wer es war: `manual` = Weboberfläche (angemeldeter Browser), `api` = API-Schlüssel,
 `mqtt` = Home Assistant/MQTT, `schedule` = Zeitplan (auch das Ende eines Boosts), `boost` =
 Dosis mit Boost-Anteil; ohne `source` hat das Gerät es selbst festgestellt (Alarme, Start). Eine von Hand in der Weboberfläche ausgelöste Dosis ist damit `manual`. Was eine
 Datensicherung beim Einspielen ändert, steht nur als `system`/`restored` im Verlauf.
@@ -1022,7 +1034,7 @@ ohne Geräteklasse: Home Assistant erlaubt `volume` nur für Summen, und die Men
 wenn ein Abbruch gutgeschrieben wird.
 
 **Ereignisse** (`<basis>/event`, Funktionsbeschreibung 1 und 9): alle Einträge des
-[Verlaufs](#historie-m6) – Dosen, ausgelassene Dosen, Entlüften, Kalibrierung, Behälter,
+[Verlaufs](#historie-m6) – Dosen, ausgelassene Dosen, Füllen, Kalibrierung, Behälter,
 Schlauch, Boost, Betriebsart, Zeitplan, Einstellungen, Alarme und Geräte-Ereignisse – gehen in
 der Reihenfolge des Verlaufs raus, z. B. `{"utc":1794330000,"local":"2026-11-10 18:20:00","kind":"dose","pump":2,"source":"schedule","code":"success","target_ml":1.5,"done_ml":1.5,"replay":false}`.
 Das Gerät merkt sich, bis wohin gesendet ist (NVS, höchstens einmal pro Minute geschrieben).
@@ -1037,7 +1049,7 @@ Start beginnt der Strom mit dem aktuellen Zeitpunkt.
 **Zeitplan pro Pumpe** (alle): im Pumpen-Detail als JSON-Datei exportieren und importieren, auch
 auf eine andere Pumpe (`{"format":"lgal-doser-schedule","version":1,…,"schedule":{…}}`).
 
-**Ganzes Gerät** (nur Engineering, Bereich E des Engineering-Menüs): eine Datei mit Gerätename und eigenem Hostname,
+**Ganzes Gerät** (nur Engineering, Bereich F des Engineering-Menüs): eine Datei mit Gerätename und eigenem Hostname,
 Sprache, Zeitzone, Zeitserver, LED-Nachtmodus, Netzwerk, allen Pumpen-Einstellungen inkl. Kalibrierung, Zeitplänen,
 Sperrzeiten, Servicewerten, Hardware-Parametern (Ströme, Mikroschritte, Bestückung – diese wirkt nach einem Neustart), der Aufbewahrungszeit des Verlaufs und
 den MQTT-Einstellungen samt CA-Zertifikat.
@@ -1046,13 +1058,19 @@ Behälterinhalt, Zähler und Verlauf gehören nicht dazu. Beim Export wählbar:
 | Variante | Inhalt |
 |---|---|
 | ohne Passwörter | kein WLAN- und MQTT-Passwort, keine Zugangsdaten; beim Einspielen bleibt das gespeicherte WLAN-Passwort, wenn das Netz (SSID) gleich ist, und das MQTT-Passwort bei gleichem Broker und Benutzer |
-| mit Passwörtern | zusätzlich WLAN- und MQTT-Passwort (Klartext) sowie Admin-Passwort und API-Keys (nur als PBKDF2- bzw. SHA-256-Hash, wie im Gerät gespeichert) |
+| mit Passwörtern | zusätzlich WLAN- und MQTT-Passwort (Klartext) sowie Admin-Passwort und API-Schlüssel (nur als PBKDF2- bzw. SHA-256-Hash, wie im Gerät gespeichert) |
 
 Beim Einspielen zeigt die Seite Gerät, Firmware und Datum der Sicherung und lässt die Teile
 wählen; Netzwerk und Zugangsdaten sind vorab abgewählt. Die Firmware prüft das ganze Dokument
 (Format, Version, jeden Wert wie die einzelnen Endpunkte) bevor sie etwas übernimmt, und lehnt
-es ab, solange eine Pumpe läuft. Zugangsdaten melden alle ab; ein neues Netzwerk gilt 2 s nach
-der Antwort. Der Engineering-Schlüssel (Hersteller) ist nie Teil der Sicherung.
+es ab, solange eine Pumpe läuft. Sie prüft auch den Zustand nach dem Einspielen, wie bei jedem
+Speichern eines Zeitplans: Zeitraster, Laufzeiten (Geschwindigkeit, Kalibrierung, Treiber),
+Zeitpläne, Sperrzeiten und Tageslimits zusammen, für nicht gewählte Teile mit den aktuellen
+Werten. Passen sie nicht, bleibt alles unverändert und die Antwort ist ein 409 mit dem Grund
+(`pump`, `entry`, `conflicts`, `grid_min` wie unter [Zeitplan](#zeitplan-m3)). Eine Dosis, die
+während des Einspielens fällig wird, startet gleich danach. Zugangsdaten melden alle ab; ein neues
+Netzwerk gilt 2 s nach der Antwort. Der Engineering-Schlüssel (Hersteller) ist nie Teil der
+Sicherung.
 
 ## Engineering-Menü (M6)
 
@@ -1065,7 +1083,7 @@ Eingabe.
 | Bereich | Inhalt |
 |---|---|
 | A · Mechanik | Dosier-Physik für alle Pumpen: Rückzug „Standard“, Kalibrier-Zielmenge, drei Geschwindigkeitsstufen (U/min mit ml/min und Schritten/s). Treiber pro Pumpe: Lauf- und Haltestrom, Mikroschritte, Vollschritte/U, Beschleunigung, Startgeschwindigkeit, Drehrichtung; wahlweise für alle bestückten Pumpen. Bestückung: welche Pumpen eingebaut sind (mindestens eine; bei Auslieferung und nach einem Werksreset die Werks-Bestückung aus `provision.py --pumps`, sonst alle Pumpen des Boards); eine nicht bestückte Pumpe wird nie angesprochen (keine Treiber-Abfrage, kein Zeitplan, kein Alarm, Dosieren → 409 `pump_not_fitted`) und ist in der Weboberfläche und in Home Assistant ausgeblendet, ihre Einstellungen bleiben erhalten. Wirkt nach einem Neustart (Speichern startet das Gerät neu). |
-| B · Grenzen | Entlüften max. Dauer und Totmann-Timeout, kleinste Einzeldosis, Fenster des Tageslimits, Zeitplan-Raster, max. Verzögerung einer geplanten Dosis. |
+| B · Grenzen | Schlauch füllen und leeren: max. Dauer und Totmann-Timeout; kleinste Einzeldosis, Fenster des Tageslimits, Zeitplan-Raster, max. Verzögerung einer geplanten Dosis. |
 | C · Wartung | Pumpenschlauch-Lebensdauer, Betriebsstunden pro Pumpe setzen/zurücksetzen. DS3231-Temperatur, Aging-Offset: mit Zeitserver automatischer Abgleich (Messung seit, Abweichung jetzt, letzte Korrektur), ohne Zeitserver Eingabe von Hand, Hinweis bei leerer Pufferbatterie. Verlauf: aufgezeichnete Tage und Größe, verlorene Ereignisse, Aufbewahrungszeit (30–90 Tage). |
 | D · Diagnose | Raw-Stepper-Test (Schritte vor/zurück, Frequenz, Stopp/Sofort-Stopp, Live-Position und StallGuard; an Behälter, Zeitplan und Verlauf vorbei). Treiberdiagnose: Statusflags (Kurzschluss, Übertemperatur, offene Spule, Stillstand, StealthChop, Stromstufe) und TMC2209-Rohregister. Systemtelemetrie inkl. UART-Statistik, Stack-Reserve je Task und EEPROM-Selbsttest. Gefahrenzone: Verlauf löschen, Netzwerk zurücksetzen (den Werksreset gibt es in der Wartung). |
 | E · Firmware-Update | Update-Quelle (Adresse des Release-Manifests, leer = keine; Speichern prüft sofort) mit Modulvariante, unverschlüsseltes http erlauben (mit Warnung); Update von einer Adresse mit Fortschritt. |
@@ -1091,7 +1109,7 @@ LED-Zustände, höchste Priorität zuerst:
 |---|---|
 | Rot, schnell blinkend | Alarm: Behälter leer (erfasst, 0 ml übrig), heute eine geplante Dosis wegen Tageslimit ausgelassen, letzter Lauf mit Treiberfehler, Uhrenmodul antwortet nicht, keine 24-V-Versorgung (Platine v1.1) |
 | Weiß, schnell blinkend | Firmware-Update läuft |
-| Magenta pulsierend | Kalibrierung, Entlüften oder Leeren |
+| Magenta pulsierend | Kalibrierung, Schlauch füllen oder leeren |
 | Blau pulsierend | Pumpe läuft |
 | Weiß, langsam pulsierend | Setup-WLAN an |
 | Gelb, langsam blinkend | Warnung: Behälter fast leer (reicht weniger Tage als die Alarmschwelle, Standard 4), Pumpenschlauch-Lebensdauer erreicht, kein Netz, keine gültige Uhrzeit, 24-V-Versorgung unter 20 V (Platine v1.1) |
@@ -1125,8 +1143,8 @@ Ab Werk aus.
 - [x] **M5** WebUI (SPA, eingebettet ins Firmware-Image)
 - [x] **M6** MQTT + Home-Assistant-Discovery, Historie, Backup, Engineering-Modus
 
-Alle Meilensteine sind umgesetzt und mit Host-Tests, Fuzzer, Geräte-Mock und auf Platine v1.0
-geprüft.
+Alle Meilensteine sind umgesetzt und mit Host-Tests, Fuzzer, Geräte-Mock und auf den Platinen v1.0
+und v1.1 geprüft.
 
 ## Lizenz
 

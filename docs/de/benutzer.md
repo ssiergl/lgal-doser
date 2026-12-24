@@ -416,7 +416,8 @@ Die LED zeigt immer den wichtigsten Zustand:
 Admin-Passwort setzen. Einstellungen, Zeitpläne und Kalibrierungen bleiben erhalten.
 
 **Gerät nach Netzwerkänderung nicht mehr erreichbar:** Taster 3 Sekunden halten, mit dem
-Setup-WLAN verbinden und `http://192.168.4.1/network` öffnen.
+Setup-WLAN verbinden, `http://192.168.4.1/` öffnen und anmelden. Dann die Einstellung unter
+Einstellungen → Netzwerk korrigieren (in der Ansicht Profi).
 
 **Oberfläche lädt nicht:** Die Notfallseite `http://<Adresse>/recovery` (von Hand eingeben)
 bietet Firmware-Upload, Neustart und Log.
@@ -426,7 +427,7 @@ bietet Firmware-Upload, Neustart und Log.
 | Gerät nicht erreichbar | LED gelb blinkend = kein Netz: Kabel, Router, WLAN prüfen. Statt `….local` die IP-Adresse aus dem Router verwenden. |
 | „Keine 24-V-Versorgung“ (LED rot) | Nur Platine v1.1: Das Netzteil ist nicht angeschlossen oder ausgefallen; Pumpen, LAN und Uhrenmodul sind aus, das Gerät öffnet sein Einrichtungs-WLAN. Netzteil anschließen, das Gerät startet von selbst neu. „Zu niedrig“ = Netzteil prüfen (24 V). |
 | Pumpe dosiert nicht nach Plan | Betrieb „automatisch“? Gültige Uhrzeit? Tageslimit oder Sperrzeit? Der Verlauf (Profi) nennt den Grund jeder ausgelassenen Dosis. |
-| Menge stimmt nicht | Schlauch gefüllt? Neu kalibrieren; nach einem Pumpenschlauch-Wechsel immer. Ein alter Pumpenschlauch fördert weniger. |
+| Menge stimmt nicht | Schlauch bis zum Ende gefüllt? Neu kalibrieren; nach einem Pumpenschlauch-Wechsel immer. Ein alter Pumpenschlauch fördert weniger. |
 | Pumpe brummt, dreht aber nicht | Schlauch klemmt oder Pumpenkopf blockiert; Pumpe auf „aus“, prüfen. |
 | Uhrzeit nach Stromausfall falsch | Pufferbatterie des Uhrenmoduls leer (Hinweis in Einstellungen → Uhrzeit) oder kein Zeitserver erreichbar. |
 | Update lässt sich nicht starten | Läuft eine Pumpe? Passt die Datei zum Modul (Meldung „falsche Variante“)? |

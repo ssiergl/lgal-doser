@@ -36,34 +36,40 @@ Teile anderer Hersteller passen ebenso.
 
 ### Platine
 
-Die Platine LGAL Doser v1.0 trägt 72 bedrahtete Bauteile (Widerstände, Kondensatoren, Dioden,
-Transistoren, Spannungsregler, Sicherung, Steckverbinder und Buchsenleisten). Die vollständige
-Liste mit Referenzen, Werten, Footprints und Beispiel-Teilenummern steht in
-[`hardware/d5v1/pcb/v1.0/bom.csv`](../../hardware/d5v1/pcb/v1.0/bom.csv) (englisch); die Gerber- und Bohrdaten
-liegen in [`hardware/d5v1/pcb/v1.0/gerber/`](../../hardware/d5v1/pcb/v1.0/gerber/).
+Es gibt zwei Versionen, auf beiden läuft dieselbe Firmware. v1.1 ist die neuere: Sie ist kleiner,
+braucht keinen Umbau (v1.0 braucht zwei zusätzliche Drähte, siehe [unten](#tmc2209-treiber)) und
+misst ihre 24-V-Versorgung, sodass das Gerät eine fehlende oder zu niedrige meldet. Jede Version
+hat ihr eigenes Gehäuse. Alle Bauteile (Widerstände, Kondensatoren, Dioden, Transistoren,
+Spannungsregler, Sicherung, Steckverbinder und Buchsenleisten) sind bedrahtet; die Stückliste
+(englisch) nennt sie mit Referenzen, Werten, Footprints und Beispiel-Teilenummern:
+
+| Version | Bauteile | Stückliste | Gerber- und Bohrdaten | Gehäuse |
+|---|---|---|---|---|
+| v1.1 (12/2026) | 70 | [`bom.csv`](../../hardware/d5v1/pcb/v1.1/bom.csv) | [`gerber/`](../../hardware/d5v1/pcb/v1.1/gerber/) | [`enclosure/v1.1/`](../../hardware/d5v1/enclosure/v1.1/) |
+| v1.0 (11/2026) | 72 | [`bom.csv`](../../hardware/d5v1/pcb/v1.0/bom.csv) | [`gerber/`](../../hardware/d5v1/pcb/v1.0/gerber/) | [`enclosure/v1.0/`](../../hardware/d5v1/enclosure/v1.0/) |
 
 Auf der Platine sitzen unter anderem: der 24-V-Eingang mit Hohlbuchse (5,5 × 2,1 mm, Plus innen),
 Sicherung 3,15 A träge, Verpol- und Überspannungsschutz, die Spannungsregler RECOM R-78E5.0
-(5 V) und R-78E3.3 (3,3 V), der Taster Multimec 3FTH9 und die Buchsenleisten für alle
-Steckmodule. Die 3-poligen Stiftleisten J11–J15 (GPIO 7, 15–18) sind optional: Die Platine
-hat sie für spätere Erweiterungen, die Firmware nutzt sie nicht.
+(5 V) und R-78E3.3 (3,3 V), der Taster Multimec 3FTH9 und die Buchsenleisten für die
+Steckmodule. Die 3-poligen Stiftleisten J11–J15 (GPIO 7, 15–18) der Platine v1.0 sind optional:
+Sie sind für spätere Erweiterungen da, die Firmware nutzt sie nicht.
 
 ### Module und Geräteteile
 
 | Pos. | Anzahl | Teil | Typ / Beispiel | Hinweis |
 |---|---|---|---|---|
-| 1 | 1 | Platine LGAL Doser v1.0 | mit den Teilen aus [`bom.csv`](../../hardware/d5v1/pcb/v1.0/bom.csv) | [Gerber-Daten](../../hardware/d5v1/pcb/v1.0/gerber/) |
+| 1 | 1 | Platine LGAL Doser v1.1 oder v1.0 | mit den Teilen aus ihrer Stückliste | siehe [oben](#platine) |
 | 2 | 1 | ESP32-S3-Board (U1) | Waveshare ESP32-S3-DEV-KIT-N16R8 | 16 MB Flash, 8 MB PSRAM; vor dem Einstecken flashen, die USB-Buchse ist im Gehäuse nicht erreichbar. Zu N8R8 und N32R8 siehe [technische Doku](technik.md#modulvarianten) |
 | 3 | 5 | Schrittmotortreiber TMC2209-StepStick (U4–U8) | z. B. Ulegqin TMC2209 V2.0, mit Kühlkörper | Steckrichtung: EN auf das eckige Pad (Markierung „EN“); Sense-Widerstand prüfen (siehe [unten](#tmc2209-treiber)) |
 | 4 | 1 | Ethernet-Modul W5500 | USR-ES1 (z. B. Joy-IT SBC-USR-ES1) | Reihenabstand 20,32 mm prüfen |
-| 5 | 1 | Uhrmodul DS3231 mit AT24C32-EEPROM | beliebiges DS3231-Modul | flach montiert; eine gerade Stiftleiste 1 × 4 an seine 4er-Lochreihe löten |
-| 6 | 1 | Stiftleiste 1 × 4, 2,54 mm, gerade | – | für das Uhrmodul |
+| 5 | 1 | Uhrmodul DS3231 mit AT24C32-EEPROM | beliebiges DS3231-Modul; für das Gehäuse der Platine v1.1 der Typ ZS-042 (etwa 38 × 22 mm) | Platine v1.1: steht in einer Tasche des Gehäuses; Platine v1.0: flach aufgesteckt |
+| 6 | 1 | Anschluss des Uhrmoduls | Platine v1.1: Kabel, JST-XH-Stecker 4-polig auf 2,54-mm-Buchsen; Platine v1.0: gerade Stiftleiste 1 × 4, 2,54 mm | v1.1: **nach der Beschriftung verdrahten**, J10 hat 3,3 V, SDA, SCL, GND in dieser Reihenfolge, das Modul eine andere; v1.0: die Stiftleiste an die 4er-Lochreihe des Moduls löten |
 | 7 | 1 | Pufferbatterie für das Uhrmodul | LIR2032 (3,6 V, Akku) | eine CR2032 **nur nach Auslöten der Ladediode** am Modul, siehe [Sicherheit](#3-elektrische-sicherheit) |
 | 8 | 1 | RGB-Leuchte, gemeinsame Anode, mit Stecker | Mentor 2660.8302 | Steckerbelegung vor dem Anschließen prüfen; im Gehäuse für Platine v1.1 ist ihr Kabel zu kurz, dazu eine 2 × 2-Verlängerung (2,54 mm, Buchse auf Stifte, etwa 10 cm) |
 | 9 | 5 | Schlauchpumpe mit Schrittmotor | Kamoer KPHM100-ST | 24 V, 1,0 A, 200 Vollschritte/U, ohne Getriebe; Kabel mit JST-XH-Stecker 4-polig |
 | 10 | 1 | Netzteil 24 V DC, Schutzkleinspannung (SELV) | Mean Well GST60A24-P1J (24 V / 2,5 A / 60 W) | Hohlstecker 5,5 × 2,1 mm, Plus innen |
 | 11 | 1 | Netzkabel C13 (Kaltgerätekabel) | – | für das Netzteil |
-| 12 | 1 | Gehäuse | STL-Dateien in [`hardware/d5v1/enclosure/`](../../hardware/d5v1/enclosure/), je Platinenversion | |
+| 12 | 1 | Gehäuse | STL-Dateien in [`hardware/d5v1/enclosure/`](../../hardware/d5v1/enclosure/), je Platinenversion | Schrauben, Gewindeeinsätze und andere Kleinteile: siehe die [Gehäuse-README](../../hardware/d5v1/enclosure/README.md) (englisch) |
 | 13 | – | Pumpenschlauch BPT 3 × 5 mm als Ersatz, Dosierschläuche, Rückschlagventile, Halter am Becken | – | Rückschlagventil oder Schlauchende über dem Wasserspiegel |
 | 14 | 1 | Aufkleber für das Typenschild | – | Geräte-Passwort und Name des Setup-WLANs |
 
@@ -106,8 +112,8 @@ Kombination aus Netzteil, Wasser und Salz:
 
 ## 4. Platine aufbauen und prüfen
 
-1. Platine nach der [Stückliste](../../hardware/d5v1/pcb/v1.0/bom.csv) bestücken; die Referenzen stehen
-   im Bestückungsdruck. Polung der Elkos und Kathode der Dioden beachten. ESP-Board,
+1. Platine nach der Stückliste ihrer Version bestücken (siehe [oben](#platine)); die Referenzen
+   stehen im Bestückungsdruck. Polung der Elkos und Kathode der Dioden beachten. ESP-Board,
    StepSticks, Ethernet- und RTC-Modul noch **nicht** einstecken.
 2. **Sichtprüfung:** Lötbrücken, kalte Lötstellen, Polung der Bauteile.
 3. **Ohne Spannung messen:** kein Kurzschluss zwischen 24 V und GND, 5 V und GND, 3,3 V und GND.
@@ -147,7 +153,7 @@ Engineering-Schlüssel ableitet. Dafür gibt es zwei Wege:
    ```
 
 2. Firmware flashen – aus einem Release die Gesamtdatei passend zu Board und Modul
-   (`d5v1` = LGAL Doser 5, Platine v1.0):
+   (`d5v1` = LGAL Doser 5, Platinen v1.0 und v1.1):
 
    ```bash
    python -m esptool --chip esp32s3 write-flash 0x0 lgal_doser-0.1.0-d5v1-N16R8-full.bin
@@ -161,9 +167,10 @@ Engineering-Schlüssel ableitet. Dafür gibt es zwei Wege:
    python3 tools/provision.py -p /dev/cu.usbmodem*
    ```
 
-   Sind weniger Pumpen eingebaut, z. B. `--pumps 1,2,3` anhängen: Das Gerät startet dann mit
-   genau diesen Pumpen, auch nach einem Werksreset. Für Platine v1.1 `--board-rev 1.1`
-   anhängen; ohne behandelt die Firmware die Platine als v1.0.
+   **Für Platine v1.1 `--board-rev 1.1` anhängen;** ohne behandelt die Firmware die Platine als
+   v1.0 und misst die 24-V-Versorgung nicht. Sind weniger Pumpen eingebaut, z. B.
+   `--pumps 1,2,3` anhängen: Das Gerät startet dann mit genau diesen Pumpen, auch nach einem
+   Werksreset.
 
    Die Werte lassen sich später jederzeit aus der MAC-Adresse neu berechnen
    (`tools/ap_password.py <MAC> --engineering`).
@@ -193,8 +200,10 @@ Einzelheiten und Hintergründe: [technische Doku, Erstinbetriebnahme](technik.md
 ## 6. Zusammenbau
 
 1. Spannung aus. ESP-Board, StepSticks (richtig herum, mit Kühlkörper), Ethernet- und RTC-Modul
-   (mit Batterie) einstecken.
-2. Platine, Pumpen, Taster und LED ins Gehäuse setzen.
+   (mit Batterie) einstecken. Bei Platine v1.1 kommt das RTC-Modul mit seinem Kabel an J10.
+2. Platine, Pumpen, Taster und LED ins Gehäuse setzen. Beim Gehäuse für Platine v1.1 ist die
+   Reihenfolge fest: zuerst die Pumpen an die Frontplatte, zuletzt die Platine, siehe
+   [Druck und Teile](../../hardware/d5v1/enclosure/README.md#print-and-parts) (englisch).
 3. **Pumpen anschließen:** Pumpe 1 ist von vorne gesehen die linke; jede Pumpe in den Stecker mit
    ihrer Nummer auf der Platine stecken (das Gehäuse v1.0 zeigt die Nummern auch unter den Köpfen).
 4. Typenschild einkleben, LAN-Kabel einstecken, zuletzt das Netzteil.
@@ -213,7 +222,9 @@ Einzelheiten und Hintergründe: [technische Doku, Erstinbetriebnahme](technik.md
    Pumpe falsch herum, in der Ansicht Profi unter Pumpe → Einstellungen die **Drehrichtung**
    umstellen und mit „Halten zum Füllen“ im Kalibrier-Assistenten prüfen.
 7. **Uhr:** Einstellungen → Uhrzeit zeigt Quelle „Zeitserver“ und das Uhrenmodul ohne Warnung.
-8. **Alle Pumpen kalibrieren**, siehe [Bedienungsanleitung](benutzer.md#64-kalibrieren).
+8. **24-V-Versorgung (Platine v1.1):** Die Wartung zeigt „Versorgung“ mit etwa 24 V. Fehlt die
+   Zeile, wurde ohne `--board-rev 1.1` provisioniert.
+9. **Alle Pumpen kalibrieren**, siehe [Bedienungsanleitung](benutzer.md#64-kalibrieren).
 
 ## 8. Probelauf ohne Tiere
 
