@@ -16,6 +16,11 @@ All notable changes to the LGAL Doser firmware. The format follows
   clock was one hour behind and every dose came an hour late. They have their own rules now, in the
   settings and in the setup wizard. **A device set up there before keeps the old rule: choose the
   time zone again in the settings (card "Time").**
+- API: a malformed optional parameter was ignored and the request answered as if all were well:
+  `daily_limit_ml=1,5` left the old limit, `days=7x` returned the whole history, and a few values
+  too large for their field were cut to another one (`run_ma=65836` set 300 mA). Each is now refused
+  with 400 `invalid_param`, `message` says what is allowed, and nothing is changed. The web UI and
+  the Home Assistant integration have always sent valid values.
 - An address of the engineering area typed into a signed-in browser, e.g. `/api/v1/hw/status`,
   reloaded endlessly between the sign-in page and that address while the area was locked. It now
   answers that the engineering area is locked. Signed out, nothing changes: the sign-in comes first

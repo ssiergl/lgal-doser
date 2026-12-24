@@ -87,7 +87,7 @@ test('a running dose can be stopped', async ({ page }) => {
 });
 
 test('tube replaced (pro view): asks first, then resets the counter', async ({ page, cleanup }) => {
-  const hours = (await pumpOf(page, 2)).tube.hours;
+  const hours = Math.floor((await pumpOf(page, 2)).tube.hours);  // the counter is set in whole hours
   cleanup(async () => { await page.request.post(`/api/v1/pumps/tube?pump=2&hours=${hours}`); });
   await page.request.post('/api/v1/pumps/tube?pump=2&hours=120');
   await open(page, '#/pump/2');

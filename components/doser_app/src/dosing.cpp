@@ -819,7 +819,7 @@ void clear_today() {
 }
 
 const char* set_tube_hours(int pump, uint32_t hours) {
-    if (!valid_pump(pump) || hours > 100000) return "invalid_param";
+    if (!valid_pump(pump) || hours > dose::kMaxTubeHours) return "invalid_param";
     Guard g;
     s_p[pump].st.tube_ms = uint64_t(hours) * 3600000ULL;
     if (hours == 0) s_p[pump].st.flags |= dose::kTubeChanged;  // a new tube: calibrate again

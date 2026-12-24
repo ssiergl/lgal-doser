@@ -63,8 +63,8 @@ void collect(bk::Data* d) {
 
 esp_err_t get_backup(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
-    int64_t secrets = 0;
-    http::query_int(req, "secrets", &secrets);
+    int secrets = 0;
+    if (!http::optional_int(req, "secrets", 0, 1, &secrets)) return ESP_OK;
     auto d = std::unique_ptr<bk::Data>(new (std::nothrow) bk::Data);
     if (!d) return http::send_error(req, "500 Internal Server Error", "internal_error", "Out of memory");
     collect(d.get());
@@ -105,8 +105,10 @@ esp_err_t apply_failed(httpd_req_t* req, bk::Part part, const char* code, uint8_
 esp_err_t post_backup(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
     uint8_t want = bk::kAllParts;
-    char parts[96];
-    if (http::query_str(req, "parts", parts, sizeof(parts)) && !bk::parse_parts(parts, &want))
+    char parts[96] = "";
+    bool given = false;
+    if (!http::optional_str(req, "parts", parts, sizeof(parts), &given)) return ESP_OK;
+    if (given && !bk::parse_parts(parts, &want))
         return http::send_error(req, "400 Bad Request", "invalid_param", "parts");
     if (dosing::busy()) return http::send_error(req, "409 Conflict", "pump_busy", "A pump is running");
 

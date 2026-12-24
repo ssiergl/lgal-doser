@@ -4,6 +4,8 @@
 # Mock of the time, network and auth endpoints (test values only)
 import os, re, secrets, threading, time
 
+import params
+
 # the languages of the firmware (settings::kLanguages), so the mock offers the same
 _SETTINGS_H = os.path.join(os.path.dirname(__file__), "..", "..", "components/lgal_core/include/lgal/settings.h")
 LANGUAGES = re.findall(r'"(\w+)"', re.search(r"kLanguages\[\] = \{([^}]*)\}", open(_SETTINGS_H).read()).group(1))
@@ -379,7 +381,7 @@ def route(h, method, path, q, body):
                 err(h, 400, "invalid_param", "timezone", field="timezone"); return True
             if "ntp_server" in body and (len(body["ntp_server"]) > 63 or " " in body["ntp_server"]):
                 err(h, 400, "invalid_param", "ntp_server", field="ntp_server"); return True
-            if "utc" in body and body["utc"] < 1735689600:
+            if "utc" in body and not 1735689600 <= body["utc"] <= 4102444799:  # 2025..2099
                 err(h, 400, "invalid_param", "utc", field="utc"); return True
             if "local" in body:
                 m = re.match(r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?$", str(body["local"]))
@@ -501,6 +503,6 @@ def route(h, method, path, q, body):
             KEYS.append({"slot": slot, "name": name, "created": int(time.time()), "token": token}); KEYS.sort(key=lambda k: k["slot"])
             h.send(200, {"slot": slot, "name": name, "key": token}); return True
         if method == "DELETE":
-            s = int(q.get("slot", 0))
+            s = params.whole(q, "slot", 1, MAX_KEYS, params.REQUIRED)
             KEYS[:] = [k for k in KEYS if k["slot"] != s]; h.send(200, {"status": "ok"}); return True
     return False

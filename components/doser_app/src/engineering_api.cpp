@@ -133,8 +133,8 @@ void factory_task(void*) {
 
 esp_err_t post_reset(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
-    char what[12] = "";
-    http::query_str(req, "what", what, sizeof(what));
+    char what[12];
+    if (!http::query_str(req, "what", what, sizeof(what))) what[0] = '\0';  // refused below
     if (std::strcmp(what, "network") == 0) {
         ESP_LOGW(TAG, "network settings reset via API");
         const esp_err_t err = lgal::net::set_config(lgal::netcfg::Config{}, 1000);

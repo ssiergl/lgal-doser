@@ -4,6 +4,8 @@
 # Mock of the history endpoints: 90 days of generated events (test data only)
 import os, random, time
 
+import params
+
 KEEP = 90  # maximum retention
 KEEP_MIN = 30  # minimum retention
 SET = {"keep": KEEP}
@@ -98,32 +100,27 @@ def _err(h, code="invalid_param", msg="x", status=400):
     h.send(status, {"error": {"code": code, "message": msg}})
 
 # from_date/to_date (YYYY-MM-DD, local days, both inclusive, at most KEEP days) -> (first, last)
-# as datetime.date; None: not given; False: invalid
+# as datetime.date; None: not given
 def _dates(q):
     import datetime
     if "from_date" not in q and "to_date" not in q: return None
     try:
         a = datetime.date.fromisoformat(q.get("from_date", ""))
         b = datetime.date.fromisoformat(q.get("to_date", ""))
+        if b < a or (b - a).days >= KEEP: raise ValueError
     except ValueError:
-        return False
-    if b < a or (b - a).days >= KEEP: return False
+        raise params.Invalid("from_date..to_date (YYYY-MM-DD, at most 90 days)")
     return a, b
 
 def _filter(q):
     out = EV
+    pump = params.whole(q, "pump", 0, 5, 0)
+    kinds = q["kind"].split(",") if q.get("kind") else []
+    days = params.whole(q, "days", 1, KEEP, 0)
     span = _dates(q)
-    if span is False: return None
-    try:
-        pump = int(q.get("pump", 0))
-        days = int(q.get("days", 0))
-        frm, to = int(q.get("from", 0)), int(q.get("to", 2**32 - 1))  # UTC, both inclusive (history::Filter)
-    except ValueError:
-        return None
-    if not 0 <= pump <= 5 or (q.get("days") and not 1 <= days <= KEEP): return None
-    kinds = [k for k in q.get("kind", "").split(",") if k]
+    frm, to = params.whole(q, "from", 0, 2**32 - 1, 0), params.whole(q, "to", 0, 2**32 - 1, 2**32 - 1)  # UTC, both inclusive
     if any(k not in ("dose", "prime", "drain", "calib_run", "skip", "container", "calibration", "tube", "alarm", "boost", "mode",
-                     "schedule", "settings", "locks", "alarm_end", "system") for k in kinds): return None
+                     "schedule", "settings", "locks", "alarm_end", "system") for k in kinds): raise params.Invalid("kind")
     if days:
         lt = time.localtime()
         frm = time.time() - (lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec) - (days - 1) * 86400
@@ -172,21 +169,21 @@ def _backup(secrets):
 def route(h, method, path, q, eng_ok):
     if path == "/api/v1/backup":
         if not eng_ok(): _err(h, "engineering_locked", status=403); return True
-        if method == "GET": h.send(200, _backup(q.get("secrets") == "1")); return True
+        if method == "GET": h.send(200, _backup(params.whole(q, "secrets", 0, 1, 0))); return True
         if method == "POST":
             body = getattr(h, "_json_body", {}) or {}
-            parts = [p for p in q.get("parts", "system,network,pumps,engineering,mqtt,auth").split(",") if p]
+            every = ("system", "network", "pumps", "engineering", "mqtt", "auth")
+            parts = q["parts"].split(",") if q.get("parts") else [] if "parts" in q else every
+            if any(p not in every for p in parts): raise params.Invalid("parts")
             if body.get("format") != "lgal-doser-backup": _err(h, "invalid_format", "x"); return True
-            present = [p for p in ("system", "network", "pumps", "engineering", "mqtt", "auth") if body.get(p) is not None]
+            present = [p for p in every if body.get(p) is not None]
             todo = [p for p in present if p in parts]
             if not todo: _err(h, "nothing_to_restore"); return True
             h.send(200, {"status": "ok", "applied": todo, "network_changed": "network" in todo, "signed_out": "auth" in todo}); return True
     if path == "/api/v1/history/settings":
         if method == "POST":
             if not eng_ok(): _err(h, "engineering_locked", status=403); return True
-            try: v = int(q.get("keep_days", ""))
-            except ValueError: v = 0
-            if not KEEP_MIN <= v <= KEEP: _err(h, "invalid_param", "keep_days=30..90"); return True
+            v = params.whole(q, "keep_days", KEEP_MIN, KEEP, params.REQUIRED)
             SET["keep"] = v
             cut = time.time() - (v + 1) * 86400
             EV[:] = [e for e in EV if e["utc"] >= cut]
@@ -199,15 +196,11 @@ def route(h, method, path, q, eng_ok):
     if method != "GET": return False
     if path == "/api/v1/history":
         ev = _filter(q)
-        if ev is None: _err(h); return True
-        try: limit, offset = int(q.get("limit", 100)), int(q.get("offset", 0))
-        except ValueError: _err(h); return True
-        if not 1 <= limit <= 500 or offset < 0: _err(h); return True
+        limit, offset = params.whole(q, "limit", 1, 500, 100), params.whole(q, "offset", 0, 2**32 - 1, 0)
         page = ev[offset:offset + limit]
         h.send(200, {"events": page, "more": len(ev) > offset + limit}); return True
     if path == "/api/v1/history.csv":
         ev = _filter(q)
-        if ev is None: _err(h); return True
         lines = ["utc,local,kind,pump,source,code,target_ml,done_ml,value"]
         for e in ev:
             v = e.get("remaining_ml", e.get("ul_per_rev", e.get("hours", e.get("count", ""))))
@@ -215,10 +208,8 @@ def route(h, method, path, q, eng_ok):
                          f'{e.get("target_ml", 0):.3f},{e.get("done_ml", 0):.3f},{v}')
         h.send(200, ("\r\n".join(lines) + "\r\n").encode(), "text/csv; charset=utf-8"); return True
     if path == "/api/v1/history/daily":
-        try: days = int(q.get("days", 14))
-        except ValueError: _err(h); return True
+        days = params.whole(q, "days", 1, KEEP, 14)
         span = _dates(q)
-        if not 1 <= days <= KEEP or span is False: _err(h); return True
         import datetime
         today = time.strftime("%Y-%m-%d")
         first, last = span or (datetime.date.today() - datetime.timedelta(days=days - 1), datetime.date.today())

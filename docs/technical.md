@@ -685,6 +685,10 @@ All endpoints need a session or an API key (see [Access](#access)). Reachable wi
 only the setup is open (409 `setup_required`, see [Access](#access)). The `engineering` endpoints and all `/api/v1/hw/…` endpoints
 additionally need the engineering unlock.
 
+**Parameters:** a query parameter that is not given keeps its value (settings) or takes its
+default. A number that is malformed, empty or out of range, a text that is too long and an unknown
+word are refused with 400 `invalid_param`: `message` says what is allowed, and nothing is changed.
+
 **Languages:** firmware, logs and API are English. Errors always come as
 `{"error":{"code":"pump_busy","message":"Pump is busy"}}`; the `code` is fixed and is translated
 by the pages (English default; German, French, Spanish, Italian, Dutch, Polish, Turkish,

@@ -208,32 +208,34 @@ esp_err_t put_locks(httpd_req_t* req) {
 }
 
 // ---------------------------------------------------------------------------
-// Boost window: days=1..30 or doses=1..100 (exactly one); nullptr or what is wrong
-const char* window_arg(httpd_req_t* req, int64_t* days, int64_t* doses) {
-    const bool by_days = http::query_int(req, "days", days), by_doses = http::query_int(req, "doses", doses);
-    if (by_days == by_doses) return "days= or doses= required";
-    if (by_days && (*days < 1 || *days > sched::kMaxInterval)) return "days=1..30 required";
-    if (by_doses && (*doses < 1 || *doses > sched::kMaxBoostDoses)) return "doses=1..100 required";
-    return nullptr;
+// Boost window: days=1..30 or doses=1..100 (exactly one), the other stays 0. false: answered with 400
+bool window_arg(httpd_req_t* req, uint16_t* days, uint16_t* doses) {
+    bool by_days = false, by_doses = false;
+    if (!http::optional_int(req, "days", 1, sched::kMaxInterval, days, &by_days) ||
+        !http::optional_int(req, "doses", 1, sched::kMaxBoostDoses, doses, &by_doses))
+        return false;
+    if (by_days != by_doses) return true;
+    fail(req, "invalid_param", "days= or doses= required");
+    return false;
 }
 
 esp_err_t post_boost(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     const int p = pump_arg(req);
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
-    char action[8] = "";
-    http::query_str(req, "action", action, sizeof(action));
-    if (!std::strcmp(action, "stop")) {
+    bool stop = false;
+    const auto parse_action = [&stop](const char* v) { return stop = !std::strcmp(v, "stop"); };
+    if (!http::optional_word(req, "action", "action=stop or ml= with days= or doses=", parse_action)) return ESP_OK;
+    if (stop) {
         scheduler::boost_stop(p, source_of(req));
         return http::send_json(req, "{\"status\":\"ok\"}");
     }
-    if (action[0]) return fail(req, "invalid_param", "action=stop or ml= with days= or doses=");
-    int64_t ul = 0, days = 0, doses = 0;
+    int64_t ul = 0;
+    uint16_t days = 0, doses = 0;
     if (!http::query_decimal(req, "ml", 1000, &ul) || ul <= 0 || ul > UINT32_MAX)
         return fail(req, "invalid_param", "ml required");
-    if (const char* bad = window_arg(req, &days, &doses)) return fail(req, "invalid_param", bad);
-    if (const char* e = scheduler::boost_start(p, static_cast<uint32_t>(ul), static_cast<uint16_t>(days),
-                                               static_cast<uint16_t>(doses), source_of(req)))
+    if (!window_arg(req, &days, &doses)) return ESP_OK;
+    if (const char* e = scheduler::boost_start(p, static_cast<uint32_t>(ul), days, doses, source_of(req)))
         return fail(req, e);
     return http::send_json(req, "{\"status\":\"ok\"}");
 }
@@ -243,11 +245,10 @@ esp_err_t get_boost(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     const int p = pump_arg(req);
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
-    int64_t days = 0, doses = 0;
-    if (const char* bad = window_arg(req, &days, &doses)) return fail(req, "invalid_param", bad);
+    uint16_t days = 0, doses = 0;
+    if (!window_arg(req, &days, &doses)) return ESP_OK;
     scheduler::BoostPreview v;
-    if (const char* e = scheduler::boost_preview(p, static_cast<uint16_t>(days), static_cast<uint16_t>(doses), &v))
-        return fail(req, e);
+    if (const char* e = scheduler::boost_preview(p, days, doses, &v)) return fail(req, e);
     Json j;
     j.obj().kv("pump", p + 1).kv("doses", v.doses);
     write_instant(j, "end_utc", "end_local", v.end_utc);
@@ -364,16 +365,10 @@ esp_err_t get_engineering(httpd_req_t* req) {
 esp_err_t post_engineering(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
     sched::Config c = scheduler::config();
-    int64_t v = 0;
-    if (http::query_int(req, "grid_min", &v)) {
-        if (v < 1 || v > 60) return fail(req, "invalid_param", "grid_min must divide 1440 (1..60)");
-        c.grid_min = static_cast<uint16_t>(v);
-    }
-    if (http::query_int(req, "max_delay_min", &v)) {
-        if (v < 1 || v > 720) return fail(req, "invalid_param", "max_delay_min=1..720");
-        c.max_delay_min = static_cast<uint16_t>(v);
-    }
-    if (const char* f = sched::validate(c)) return fail(req, "invalid_param", f);
+    if (!http::optional_int(req, "grid_min", 1, 60, &c.grid_min) ||
+        !http::optional_int(req, "max_delay_min", 1, 720, &c.max_delay_min))
+        return ESP_OK;
+    if (const char* f = sched::validate(c)) return fail(req, "invalid_param", f);  // e.g. a grid that does not divide a day
     if (const char* e = scheduler::set_config(c)) {
         if (!std::strcmp(e, "storage_error") || !std::strcmp(e, "invalid_param")) return fail(req, e);
         // existing schedules do not fit the new grid

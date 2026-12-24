@@ -77,18 +77,7 @@ int pump_arg(httpd_req_t* req) {
 
 // Whether the request names a speed tier. Only a manual dose takes one, as in the web UI;
 // filling, emptying and calibrating run at the pump's speed and refuse it.
-bool has_tier(httpd_req_t* req) {
-    char v[257];
-    return http::query_str(req, "tier", v, sizeof(v));
-}
-
-// Speed tier of a manual dose: -1 = none given (the pump's speed), -2 = invalid
-int tier_arg(httpd_req_t* req) {
-    if (!has_tier(req)) return -1;
-    int64_t t = -1;
-    if (!http::query_int(req, "tier", &t) || t < 0 || t >= dose::kTiers) return -2;
-    return static_cast<int>(t);
-}
+bool has_tier(httpd_req_t* req) { return http::query_has(req, "tier"); }
 
 double ml(int64_t ul) { return ul / 1000.0; }
 
@@ -204,19 +193,20 @@ esp_err_t post_dose(httpd_req_t* req) {
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
     if (!http::query_decimal(req, "ml", 1000, &ul) || ul <= 0 || ul > dose::kMaxDoseUl)
         return fail(req, "invalid_param", "ml required");
-    const int tier = tier_arg(req);
-    if (tier == -2) return fail(req, "invalid_param", "tier=0..2");
+    int tier = -1;  // none given: the pump's speed
+    if (!http::optional_int(req, "tier", 0, dose::kTiers - 1, &tier)) return ESP_OK;
     // Through the scheduler: lock-time policy (reject, queue or ask) applies. With the policy
     // "ask" the caller chooses: lock=queue (wait for the end) or lock=override (dose anyway).
     auto choice = scheduler::LockChoice::Policy;
-    char lock[12];
-    if (http::query_str(req, "lock", lock, sizeof(lock))) {
-        if (!std::strcmp(lock, "queue")) choice = scheduler::LockChoice::Queue;
-        else if (!std::strcmp(lock, "override")) choice = scheduler::LockChoice::Override;
-        else return fail(req, "invalid_param", "lock=queue|override");
-        if (scheduler::locks().manual != sched::ManualDuringLock::Ask)
-            return fail(req, "invalid_param", "lock= only with the lock-time policy ask");
-    }
+    const auto parse_lock = [&choice](const char* v) {
+        if (!std::strcmp(v, "queue")) choice = scheduler::LockChoice::Queue;
+        else if (!std::strcmp(v, "override")) choice = scheduler::LockChoice::Override;
+        else return false;
+        return true;
+    };
+    if (!http::optional_word(req, "lock", "lock=queue|override", parse_lock)) return ESP_OK;
+    if (choice != scheduler::LockChoice::Policy && scheduler::locks().manual != sched::ManualDuringLock::Ask)
+        return fail(req, "invalid_param", "lock= only with the lock-time policy ask");
     int64_t retry_at = 0;
     bool queued = false;
     int lock_pump = -1;
@@ -261,9 +251,9 @@ const char* hold_stop(int p, bool drain) { return drain ? dosing::drain_stop(p) 
 esp_err_t post_hold(httpd_req_t* req, bool drain) {
     if (!http::authorize(req)) return ESP_OK;
     const int p = pump_arg(req);
-    char action[8] = "";
+    char action[8];
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
-    http::query_str(req, "action", action, sizeof(action));
+    if (!http::query_str(req, "action", action, sizeof(action))) action[0] = '\0';  // refused below
     if (has_tier(req)) return fail(req, "invalid_param", "no tier: runs at the pump's speed");
     const char* e = nullptr;
     if (!std::strcmp(action, "start")) e = drain ? dosing::drain_start(p) : dosing::prime_start(p);
@@ -283,16 +273,15 @@ esp_err_t post_drain(httpd_req_t* req) { return post_hold(req, true); }
 esp_err_t post_calibrate(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     const int p = pump_arg(req);
-    char action[8] = "";
+    char action[8];
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
-    http::query_str(req, "action", action, sizeof(action));
+    if (!http::query_str(req, "action", action, sizeof(action))) action[0] = '\0';  // refused below
     if (has_tier(req)) return fail(req, "invalid_param", "no tier: runs at the pump's speed");
     const char* e = nullptr;
     int64_t ul = 0;
     if (!std::strcmp(action, "start")) {
-        if (http::query_decimal(req, "ml", 1000, &ul) && (ul < 1000 || ul > 200000))
-            return fail(req, "invalid_param", "ml=1..200");
-        e = dosing::calibrate_start(p, static_cast<uint32_t>(ul));
+        if (!http::optional_decimal(req, "ml", 1000, 1000, 200000, &ul)) return ESP_OK;
+        e = dosing::calibrate_start(p, static_cast<uint32_t>(ul));  // 0: the amount of the engineering area
     } else if (!std::strcmp(action, "apply")) {
         if (!http::query_decimal(req, "measured_ml", 1000, &ul) || ul <= 0 || ul > 1000000)
             return fail(req, "invalid_param", "measured_ml required");
@@ -310,57 +299,41 @@ esp_err_t post_settings(httpd_req_t* req) {
     const int p = pump_arg(req);
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
     auto s = dosing::settings(p);
-    char buf[64];
-    int64_t v = 0;
-    if (http::query_str(req, "name", buf, sizeof(buf))) {
-        if (std::strlen(buf) >= sizeof(s.name)) return fail(req, "invalid_param", "name: max. 23 bytes");
-        std::strcpy(s.name, buf);
-    }
-    if (http::query_str(req, "mode", buf, sizeof(buf)) && !dose::parse_mode(buf, &s.mode))
-        return fail(req, "invalid_param", "mode=auto|manual_only|disabled");
-    if (http::query_int(req, "tier", &v)) {
-        if (v < 0 || v >= dose::kTiers) return fail(req, "invalid_param", "tier=0..2");
-        s.speed_tier = static_cast<uint8_t>(v);
-    }
-    if (http::query_decimal(req, "daily_limit_ml", 1000, &v)) {
-        if (v < 0 || v > 10000000) return fail(req, "invalid_param", "daily_limit_ml=0..10000");
-        s.daily_limit_ul = static_cast<uint32_t>(v);
-    }
-    if (http::query_str(req, "retract_rev", buf, sizeof(buf))) {
-        if (!std::strcmp(buf, "global")) {
-            s.retract_mrev = -1;
-        } else if (!std::strcmp(buf, "off")) {
-            s.retract_mrev = 0;
-        } else if (http::query_decimal(req, "retract_rev", 1000, &v) && v >= 0 && v <= 2000) {
-            s.retract_mrev = static_cast<int16_t>(v);
-        } else {
-            return fail(req, "invalid_param", "retract_rev=0..2|off|global");
-        }
-    }
-    // own container thresholds, 0 = engineering default
-    if (http::query_int(req, "warn_days", &v)) {
-        if (v < 0 || v > 60) return fail(req, "invalid_param", "warn_days=0..60");
-        s.warn_days = static_cast<uint8_t>(v);
-    }
-    // reminder to calibrate again, 0 = off
-    if (http::query_int(req, "remind_months", &v)) {
-        if (v < 0 || v > dose::kMaxRecalMonths) return fail(req, "invalid_param", "remind_months=0..24");
-        s.recal_months = static_cast<uint8_t>(v);
-    }
-    if (http::query_int(req, "low_days", &v)) {
-        if (v < 0 || v > 60) return fail(req, "invalid_param", "low_days=0..60");
-        s.low_days = static_cast<uint8_t>(v);
-    }
-    if (http::query_str(req, "on_empty", buf, sizeof(buf)) && !dose::parse_on_empty(buf, &s.on_empty))
-        return fail(req, "invalid_param", "on_empty=continue|pause");
+    if (!http::optional_str(req, "name", s.name, sizeof(s.name), nullptr, "name: max. 23 bytes")) return ESP_OK;
+    if (!http::optional_word(req, "mode", "mode=auto|manual_only|disabled",
+                             [&s](const char* v) { return dose::parse_mode(v, &s.mode); }))
+        return ESP_OK;
+    const auto parse_retract = [req, &s](const char* v) {
+        int64_t mrev = 0;
+        if (!std::strcmp(v, "global")) mrev = -1;
+        else if (std::strcmp(v, "off") != 0 &&
+                 (!http::query_decimal(req, "retract_rev", 1000, &mrev) || mrev < 0 || mrev > 2000))
+            return false;
+        s.retract_mrev = static_cast<int16_t>(mrev);
+        return true;
+    };
+    if (!http::optional_word(req, "retract_rev", "retract_rev=0..2|off|global", parse_retract)) return ESP_OK;
+    if (!http::optional_int(req, "tier", 0, dose::kTiers - 1, &s.speed_tier) ||
+        !http::optional_decimal(req, "daily_limit_ml", 1000, 0, 10000000, &s.daily_limit_ul) ||
+        // own container thresholds, 0 = engineering default
+        !http::optional_int(req, "warn_days", 0, 60, &s.warn_days) ||
+        !http::optional_int(req, "low_days", 0, 60, &s.low_days) ||
+        // reminder to calibrate again, 0 = off
+        !http::optional_int(req, "remind_months", 0, dose::kMaxRecalMonths, &s.recal_months))
+        return ESP_OK;
+    if (!http::optional_word(req, "on_empty", "on_empty=continue|pause",
+                             [&s](const char* v) { return dose::parse_on_empty(v, &s.on_empty); }))
+        return ESP_OK;
     // Direction is the driver's GCONF.shaft (DIR is wired to GND); the engine
     // changes it only while no job of the pump runs, before the settings.
     auto dir = dosing::Direction::Keep;
-    if (http::query_str(req, "direction", buf, sizeof(buf))) {
-        if (!std::strcmp(buf, "cw")) dir = dosing::Direction::Cw;
-        else if (!std::strcmp(buf, "ccw")) dir = dosing::Direction::Ccw;
-        else return fail(req, "invalid_param", "direction=cw|ccw");
-    }
+    const auto parse_direction = [&dir](const char* v) {
+        if (!std::strcmp(v, "cw")) dir = dosing::Direction::Cw;
+        else if (!std::strcmp(v, "ccw")) dir = dosing::Direction::Ccw;
+        else return false;
+        return true;
+    };
+    if (!http::optional_word(req, "direction", "direction=cw|ccw", parse_direction)) return ESP_OK;
     if (const char* e = dosing::set_settings(p, s, source_of(req), dir)) return fail(req, e);
     return ok(req);
 }
@@ -369,9 +342,10 @@ esp_err_t post_container(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
     const int p = pump_arg(req);
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
-    int64_t rem = -1, cap = -1;
-    if (http::query_decimal(req, "remaining_ml", 1000, &rem) && rem < 0) return fail(req, "invalid_param", "remaining_ml");
-    if (http::query_decimal(req, "capacity_ml", 1000, &cap) && cap < 0) return fail(req, "invalid_param", "capacity_ml");
+    int64_t rem = -1, cap = -1;  // -1: not given
+    if (!http::optional_decimal(req, "remaining_ml", 1000, 0, dose::kMaxContainerUl, &rem) ||
+        !http::optional_decimal(req, "capacity_ml", 1000, 0, dose::kMaxContainerUl, &cap))
+        return ESP_OK;
     if (rem < 0 && cap < 0) return fail(req, "invalid_param", "remaining_ml or capacity_ml required");
     if (const char* e = dosing::set_container(p, rem, cap)) return fail(req, e);
     return ok(req);
@@ -382,7 +356,8 @@ esp_err_t post_tube(httpd_req_t* req) {
     const int p = pump_arg(req);
     int64_t h = 0;
     if (p < 0) return fail(req, "invalid_param", "pump=1..5 required");
-    if (!http::query_int(req, "hours", &h) || h < 0) return fail(req, "invalid_param", "hours required");
+    if (!http::query_int(req, "hours", &h) || h < 0 || h > dose::kMaxTubeHours)
+        return fail(req, "invalid_param", "hours=0..100000 required");
     if (const char* e = dosing::set_tube_hours(p, static_cast<uint32_t>(h))) return fail(req, e);
     return ok(req);
 }
@@ -417,48 +392,22 @@ esp_err_t get_engineering(httpd_req_t* req) {
 esp_err_t post_engineering(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
     auto e = dosing::engineering();
-    int64_t v = 0;
-    char buf[16];
-    if (http::query_decimal(req, "retract_rev", 1000, &v)) {
-        if (v < 0 || v > 2000) return fail(req, "invalid_param", "retract_rev=0..2");
-        e.retract_mrev = static_cast<uint16_t>(v);
-    }
-    if (http::query_decimal(req, "calib_ml", 1000, &v)) {
-        if (v < 1000 || v > 200000) return fail(req, "invalid_param", "calib_ml=1..200");
-        e.calib_target_ul = static_cast<uint32_t>(v);
-    }
-    const char* tier_keys[] = {"tier1_rpm", "tier2_rpm", "tier3_rpm"};
-    for (int t = 0; t < dose::kTiers; ++t) {
-        if (http::query_int(req, tier_keys[t], &v)) {
-            if (v < 10 || v > kMaxRpm) return fail(req, "invalid_param", "tier rpm=10..600");
-            e.tier_rpm[t] = static_cast<uint16_t>(v);
-        }
-    }
-    if (http::query_int(req, "prime_max_s", &v)) {
-        if (v < 5 || v > 600) return fail(req, "invalid_param", "prime_max_s=5..600");
-        e.prime_max_s = static_cast<uint16_t>(v);
-    }
-    if (http::query_int(req, "prime_heartbeat_ms", &v)) {
-        if (v < 200 || v > 5000) return fail(req, "invalid_param", "prime_heartbeat_ms=200..5000");
-        e.prime_heartbeat_ms = static_cast<uint16_t>(v);
-    }
-    if (http::query_decimal(req, "min_dose_ml", 1000, &v)) {
-        if (v < 1 || v > 10000) return fail(req, "invalid_param", "min_dose_ml=0.001..10");
-        e.min_dose_ul = static_cast<uint32_t>(v);
-    }
-    if (http::query_int(req, "tube_life_h", &v)) {
-        if (v < 10 || v > 65535) return fail(req, "invalid_param", "tube_life_h=10..65535");
-        e.tube_life_h = static_cast<uint16_t>(v);
-    }
-    if (http::query_str(req, "limit_mode", buf, sizeof(buf)) && !dose::parse_limit_mode(buf, &e.limit_mode))
-        return fail(req, "invalid_param", "limit_mode=calendar_day|rolling_24h");
-    const char* thr[] = {"warn_days", "low_days"};
-    uint8_t* dst[] = {&e.warn_days, &e.low_days};
-    for (int k = 0; k < 2; ++k) {
-        if (!http::query_int(req, thr[k], &v)) continue;
-        if (v < 0 || v > 60) return fail(req, "invalid_param", thr[k]);
-        *dst[k] = static_cast<uint8_t>(v);
-    }
+    static_assert(dose::kTiers == 3);
+    if (!http::optional_decimal(req, "retract_rev", 1000, 0, 2000, &e.retract_mrev) ||
+        !http::optional_decimal(req, "calib_ml", 1000, 1000, 200000, &e.calib_target_ul) ||
+        !http::optional_int(req, "tier1_rpm", 10, kMaxRpm, &e.tier_rpm[0]) ||
+        !http::optional_int(req, "tier2_rpm", 10, kMaxRpm, &e.tier_rpm[1]) ||
+        !http::optional_int(req, "tier3_rpm", 10, kMaxRpm, &e.tier_rpm[2]) ||
+        !http::optional_int(req, "prime_max_s", 5, 600, &e.prime_max_s) ||
+        !http::optional_int(req, "prime_heartbeat_ms", 200, 5000, &e.prime_heartbeat_ms) ||
+        !http::optional_decimal(req, "min_dose_ml", 1000, 1, 10000, &e.min_dose_ul) ||
+        !http::optional_int(req, "tube_life_h", 10, 65535, &e.tube_life_h) ||
+        !http::optional_int(req, "warn_days", 0, 60, &e.warn_days) ||
+        !http::optional_int(req, "low_days", 0, 60, &e.low_days))
+        return ESP_OK;
+    if (!http::optional_word(req, "limit_mode", "limit_mode=calendar_day|rolling_24h",
+                             [&e](const char* v) { return dose::parse_limit_mode(v, &e.limit_mode); }))
+        return ESP_OK;
     if (const char* f = dose::validate(e, kMaxRpm)) return fail(req, "invalid_param", f);
     if (const char* err = dosing::set_engineering(e)) return fail(req, err);
     note_system(req, "engineering");

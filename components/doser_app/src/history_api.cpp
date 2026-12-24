@@ -30,13 +30,16 @@ constexpr int64_t kMaxLimit = 500;
 // Period as local calendar days: from_date=YYYY-MM-DD&to_date=YYYY-MM-DD, both inclusive,
 // at most kMaxDays days. 0: not given, 1: *first/*last set, -1: error already sent
 int read_dates(httpd_req_t* req, int32_t* first, int32_t* last) {
-    char a[16], b[16];
-    const bool has_a = http::query_str(req, "from_date", a, sizeof(a));
-    const bool has_b = http::query_str(req, "to_date", b, sizeof(b));
+    static constexpr const char* kAllowed = "from_date..to_date (YYYY-MM-DD, at most 90 days)";
+    char a[16] = "", b[16] = "";
+    bool has_a = false, has_b = false;
+    if (!http::optional_str(req, "from_date", a, sizeof(a), &has_a, kAllowed) ||
+        !http::optional_str(req, "to_date", b, sizeof(b), &has_b, kAllowed))
+        return -1;
     if (!has_a && !has_b) return 0;
     if (!has_a || !has_b || !sched_json::parse_date(a, first) || !sched_json::parse_date(b, last) ||
         *last < *first || *last - *first >= hj::kMaxDays) {
-        http::send_error(req, "400 Bad Request", "invalid_param", "from_date..to_date (YYYY-MM-DD, at most 90 days)");
+        http::send_error(req, "400 Bad Request", "invalid_param", kAllowed);
         return -1;
     }
     return 1;
@@ -44,33 +47,22 @@ int read_dates(httpd_req_t* req, int32_t* first, int32_t* last) {
 
 // Filter from the query; false: error already sent
 bool read_filter(httpd_req_t* req, history::Filter* f) {
-    int64_t v = 0;
-    if (http::query_int(req, "pump", &v)) {
-        if (v < 0 || v > kMaxPumps) {
-            const std::string range = "pump=0.." + std::to_string(kMaxPumps);
-            http::send_error(req, "400 Bad Request", "invalid_param", range.c_str());
-            return false;
-        }
-        f->pump = static_cast<uint8_t>(v);
-    }
-    char kinds[96];
-    if (http::query_str(req, "kind", kinds, sizeof(kinds)) && !hj::parse_kinds(kinds, &f->kinds)) {
+    if (!http::optional_int(req, "pump", 0, kMaxPumps, &f->pump)) return false;
+    char kinds[96] = "";
+    bool given = false;
+    if (!http::optional_str(req, "kind", kinds, sizeof(kinds), &given)) return false;
+    if (given && !hj::parse_kinds(kinds, &f->kinds)) {
         http::send_error(req, "400 Bad Request", "invalid_param", "kind");
         return false;
     }
-    if (http::query_int(req, "days", &v)) {
-        const auto ts = lgal::timesync::status();
-        if (v < 1 || v > hj::kMaxDays) {
-            http::send_error(req, "400 Bad Request", "invalid_param", "days=1..90");
-            return false;
-        }
-        if (ts.valid) {
-            // from local midnight (v - 1) days ago
-            const int64_t local = scheduler::to_local(ts.utc);
-            const int64_t since_midnight = local - int64_t(sched::day_of(local)) * 86400;
-            const int64_t from = ts.utc - since_midnight - (v - 1) * 86400;
-            f->from = from > 0 ? static_cast<uint32_t>(from) : 0;
-        }
+    int64_t days = 0;
+    if (!http::optional_int(req, "days", 1, hj::kMaxDays, &days, &given)) return false;
+    if (const auto ts = lgal::timesync::status(); given && ts.valid) {
+        // from local midnight (days - 1) days ago
+        const int64_t local = scheduler::to_local(ts.utc);
+        const int64_t since_midnight = local - int64_t(sched::day_of(local)) * 86400;
+        const int64_t from = ts.utc - since_midnight - (days - 1) * 86400;
+        f->from = from > 0 ? static_cast<uint32_t>(from) : 0;
     }
     int32_t first = 0, last = 0;
     const int dates = read_dates(req, &first, &last);
@@ -82,9 +74,8 @@ bool read_filter(httpd_req_t* req, history::Filter* f) {
         f->from = from < 0 ? 0 : from > UINT32_MAX ? UINT32_MAX : uint32_t(from);
         f->to = to < 0 ? 0 : to > UINT32_MAX ? UINT32_MAX : uint32_t(to);
     }
-    if (http::query_int(req, "from", &v)) f->from = v < 0 ? 0 : v > UINT32_MAX ? UINT32_MAX : uint32_t(v);
-    if (http::query_int(req, "to", &v)) f->to = v < 0 ? 0 : v > UINT32_MAX ? UINT32_MAX : uint32_t(v);
-    return true;
+    return http::optional_int(req, "from", 0, UINT32_MAX, &f->from) &&
+           http::optional_int(req, "to", 0, UINT32_MAX, &f->to);
 }
 
 esp_err_t get_history(httpd_req_t* req) {
@@ -92,10 +83,9 @@ esp_err_t get_history(httpd_req_t* req) {
     history::Filter f;
     if (!read_filter(req, &f)) return ESP_OK;
     int64_t limit = 100, offset = 0;
-    if (http::query_int(req, "limit", &limit) && (limit < 1 || limit > kMaxLimit))
-        return http::send_error(req, "400 Bad Request", "invalid_param", "limit=1..500");
-    if (http::query_int(req, "offset", &offset) && offset < 0)
-        return http::send_error(req, "400 Bad Request", "invalid_param", "offset");
+    if (!http::optional_int(req, "limit", 1, kMaxLimit, &limit) ||
+        !http::optional_int(req, "offset", 0, UINT32_MAX, &offset))
+        return ESP_OK;
     struct Ctx {
         Json j;
         int64_t skip, left;
@@ -158,9 +148,8 @@ esp_err_t get_csv(httpd_req_t* req) {
 
 esp_err_t get_daily(httpd_req_t* req) {
     if (!http::authorize(req)) return ESP_OK;
-    int64_t days = 14;
-    if (http::query_int(req, "days", &days) && (days < 1 || days > hj::kMaxDays))
-        return http::send_error(req, "400 Bad Request", "invalid_param", "days=1..90");
+    int days = 14;
+    if (!http::optional_int(req, "days", 1, hj::kMaxDays, &days)) return ESP_OK;
     int32_t first = 0, last = 0;
     const int dates = read_dates(req, &first, &last);
     if (dates < 0) return ESP_OK;
@@ -173,7 +162,7 @@ esp_err_t get_daily(httpd_req_t* req) {
     }
     auto* d = new hj::Daily;
     if (dates > 0) d->reset(last, last - first + 1);
-    else d->reset(today, static_cast<int>(days));
+    else d->reset(today, days);
     history::Filter f;
     // a day earlier in UTC: local days may start before the UTC day
     const int64_t from = (int64_t(d->first_day) - 1) * 86400;

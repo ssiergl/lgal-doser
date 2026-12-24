@@ -5,6 +5,7 @@
 # telemetry and resets (mirrors dosing_api, schedule_api, hwtest_api, engineering_api).
 import random, time
 import __main__ as M
+import params
 
 SCH = {"grid_min": 5, "max_delay_min": 120}
 CFG = [{"run_ma": 650, "hold_ma": 0, "microsteps": 16, "full_steps": 200, "invert": False, "accel": 64000, "v_start": 1066} for _ in range(5)]
@@ -56,53 +57,28 @@ def _status():
             "eeprom": {"present": True}, "time": {"valid": True, "utc": int(time.time()), "source": "ntp", "timezone": "CET-1CEST,M3.5.0,M10.5.0/3"},
             "uart": [{"bus": "A (TX GPIO38, RX GPIO4, pumps 1-4)" if b == 0 else "B (TX GPIO39, RX GPIO5, pump 5)", **u} for b, u in enumerate(UART)]}
 
-def _num(q, k):
-    try: return float(q[k].replace(",", "."))
-    except (KeyError, ValueError): return None
-
 def route(h, method, path, q, eng_ok):
     if not (path.startswith("/api/v1/engineering/") or path.startswith("/api/v1/hw/")): return False
     if not eng_ok(): _err(h, "engineering_locked", "Engineering area is locked", 403); return True
     E = M.ENG
     if path == "/api/v1/engineering/dosing":
         if method == "POST":
-            e = dict(E, tier_rpm=list(E["tier_rpm"]))
-            lim = {"retract_rev": (0, 2), "calib_ml": (1, 200), "prime_max_s": (5, 600), "prime_heartbeat_ms": (200, 5000),
-                   "min_dose_ml": (0.001, 10), "tube_life_h": (10, 65535)}
-            for k, (lo, hi) in lim.items():
-                if k in q:
-                    v = _num(q, k)
-                    if v is None or not lo <= v <= hi: _err(h, "invalid_param", "%s=%g..%g" % (k, lo, hi)); return True
-                    e[k] = v
-            for t in range(3):
-                k = "tier%d_rpm" % (t + 1)
-                if k in q:
-                    v = _num(q, k)
-                    if v is None or not 10 <= v <= 600: _err(h, "invalid_param", "tier rpm=10..600"); return True
-                    e["tier_rpm"][t] = int(v)
-            for k in ("warn_days", "low_days"):
-                if k in q:
-                    v = _num(q, k)
-                    if v is None or not 0 <= v <= 60: _err(h, "invalid_param", k); return True
-                    e[k] = int(v)
-            if e["low_days"] > e["warn_days"]: _err(h, "invalid_param", "low_days"); return True
-            if "limit_mode" in q:
-                if q["limit_mode"] not in ("calendar_day", "rolling_24h"): _err(h, "invalid_param", "limit_mode"); return True
-                e["limit_mode"] = q["limit_mode"]
-            r = e["tier_rpm"]
-            if r[1] < r[0] or r[2] < r[1]: _err(h, "invalid_param", "tier rpm must be ascending"); return True
+            e = dict(E)
+            for k, lo, hi in (("retract_rev", 0, 2), ("calib_ml", 1, 200), ("min_dose_ml", 0.001, 10)): e[k] = params.decimal(q, k, lo, hi, e[k])
+            for k, lo, hi in (("prime_max_s", 5, 600), ("prime_heartbeat_ms", 200, 5000), ("tube_life_h", 10, 65535),
+                              ("warn_days", 0, 60), ("low_days", 0, 60)): e[k] = params.whole(q, k, lo, hi, e[k])
+            r = e["tier_rpm"] = [params.whole(q, "tier%d_rpm" % (t + 1), 10, 600, E["tier_rpm"][t]) for t in range(3)]
+            e["limit_mode"] = params.word(q, "limit_mode", ("calendar_day", "rolling_24h"), e["limit_mode"])
+            if e["low_days"] > e["warn_days"]: raise params.Invalid("low_days")
+            if r[1] < r[0] or r[2] < r[1]: raise params.Invalid("tier_rpm")  # must be ascending
             E.clear(); E.update(e)
         h.send(200, E); return True
     if path == "/api/v1/engineering/scheduler":
         if method == "POST":
-            if "grid_min" in q:
-                g = int(_num(q, "grid_min") or 0)
-                if not 1 <= g <= 60 or 1440 % g: _err(h, "invalid_param", "grid_min must divide 1440 (1..60)"); return True
-                SCH["grid_min"] = g; M.GRID = g
-            if "max_delay_min" in q:
-                v = _num(q, "max_delay_min")
-                if v is None or not 1 <= v <= 720: _err(h, "invalid_param", "max_delay_min=1..720"); return True
-                SCH["max_delay_min"] = int(v)
+            g = params.whole(q, "grid_min", 1, 60, SCH["grid_min"])
+            delay = params.whole(q, "max_delay_min", 1, 720, SCH["max_delay_min"])
+            if 1440 % g: raise params.Invalid("grid_min")  # must divide a day
+            SCH.update(grid_min=g, max_delay_min=delay); M.GRID = g
         h.send(200, SCH); return True
     if path == "/api/v1/engineering/telemetry" and method == "GET":
         ht = 337 * 1024; free = random.randint(150, 160) * 1024
@@ -126,54 +102,49 @@ def route(h, method, path, q, eng_ok):
         ns = sorted({int(x) for x in q.get("pumps", "").split(",") if x in "12345" and x})
         if not ns: _err(h, msg="pumps: at least one pump"); return True
         fitted(); FIT.update(next=ns, saved=time.time()); h.send(200, {"status": "ok", "restart": True}); return True
-    def pump():
-        try: p = int(q.get("pump", "0"))
-        except ValueError: return -1
-        return p - 1 if 1 <= p <= 5 else -1
+    pump = lambda: params.whole(q, "pump", 1, 5, params.REQUIRED) - 1
     if path == "/api/v1/hw/pump/config" and method == "POST":
         i = pump()
-        if i < 0: _err(h, "invalid_param", "pump=1..5 required"); return True
-        if _raw(i)["running"]: _err(h, "pump_busy", "Pump is running", 409); return True
         c = dict(CFG[i])
-        for k, ck in (("run_ma", "run_ma"), ("hold_ma", "hold_ma"), ("microsteps", "microsteps"), ("full_steps", "full_steps"), ("accel", "accel"), ("vstart", "v_start")):
-            if k in q: c[ck] = int(_num(q, k) or 0)
-        if "invert" in q: c["invert"] = q["invert"] != "0"
-        if c["microsteps"] not in (1, 2, 4, 8, 16, 32, 64, 128, 256) or not 50 <= c["run_ma"] <= 1500 or c["hold_ma"] > c["run_ma"]:
-            _err(h, "invalid_param", "Invalid (current 50..1500 mA, hold <= run, microsteps 1..256)"); return True
+        for k, ck, lo, hi in (("run_ma", "run_ma", 50, 1500), ("hold_ma", "hold_ma", 0, 1500), ("microsteps", "microsteps", 1, 256),
+                              ("full_steps", "full_steps", 1, 1000), ("accel", "accel", 0, 10000000), ("vstart", "v_start", 0, 1000000)):
+            c[ck] = params.whole(q, k, lo, hi, c[ck])
+        c["invert"] = bool(params.whole(q, "invert", 0, 1, c["invert"]))
+        if c["microsteps"] not in (1, 2, 4, 8, 16, 32, 64, 128, 256) or c["hold_ma"] > c["run_ma"]:
+            raise params.Invalid("Invalid (current 50..1500 mA, hold <= run, microsteps 1..256)")
+        if _raw(i)["running"]: _err(h, "pump_busy", "Pump is running", 409); return True
         CFG[i] = c
         if i == 3: _err(h, "driver_config_failed", "Saved, but driver could not be configured", 502); return True
         h.send(200, {"status": "ok"}); return True
     if path == "/api/v1/hw/pump/run" and method == "POST":
         i = pump()
-        if i < 0: _err(h, "invalid_param", "pump=1..5 required"); return True
-        steps, sps = int(_num(q, "steps") or 0), int(_num(q, "sps") or 0)
-        if steps == 0 or abs(steps) > 20000000: _err(h, "invalid_param", "steps=±1..20000000 required"); return True
-        if "accel" in q or "vstart" in q: _err(h, "invalid_param", "no accel/vstart: the run uses the ramp of the driver configuration"); return True
-        if not 1 <= sps <= _spr(i) * 10: _err(h, "speed_out_of_range", "Speed outside 1..max_sps"); return True
-        if i == 3 and q.get("force") != "1": _err(h, "driver_unavailable", "Driver not reachable", 409); return True
+        steps = params.whole(q, "steps", -20000000, 20000000, params.REQUIRED)
+        sps = params.whole(q, "sps", 1, 2**32 - 1, params.REQUIRED)
+        if steps == 0: raise params.Invalid("steps=±1..20000000 required")
+        if "accel" in q or "vstart" in q: raise params.Invalid("no accel/vstart: the run uses the ramp of the driver configuration")
+        force = params.whole(q, "force", 0, 1, 0)
+        if sps > _spr(i) * 10: _err(h, "speed_out_of_range", "Speed outside 1..max_sps"); return True
+        if i == 3 and not force: _err(h, "driver_unavailable", "Driver not reachable", 409); return True
         if _raw(i)["running"]: _err(h, "pump_busy", "Pump already running", 409); return True
         RAW[i].update(running=True, start=time.time(), steps=steps, sps=sps, pos=0, sg_min=random.randint(150, 200))
         UART[0 if i < 4 else 1]["transfers"] += 40
         h.send(200, {"status": "running"}); return True
     if path == "/api/v1/hw/pump/stop" and method == "POST":
-        p = _num(q, "pump")
-        if p not in (1, 2, 3, 4, 5): _err(h, "invalid_param", "pump=1..N of the board"); return True
-        r = _raw(int(p) - 1)
+        r = _raw(pump())
+        mode = params.word(q, "mode", ("soft", "hard"), "soft")
         if r["running"]: r.update(running=False, steps=r["pos"] if r["steps"] > 0 else -r["pos"])
-        h.send(200, {"status": "stopped" if q.get("mode") == "hard" else "stopping"}); return True
+        h.send(200, {"status": "stopped" if mode == "hard" else "stopping"}); return True
     if path == "/api/v1/hw/rtc/aging" and method == "POST":
-        v = _num(q, "offset")
-        if v is None or not -128 <= v <= 127 or v != int(v): _err(h, "invalid_param", "offset=-128..127"); return True
+        v = params.whole(q, "offset", -128, 127, params.REQUIRED)
         if ntp_on(): _err(h, "ntp_active", "Trimmed automatically from the time server", status=409); return True
-        RTC["aging"] = int(v)
+        RTC["aging"] = v
         h.send(200, {"status": "ok"}); return True
     if path == "/api/v1/hw/tmc" and method == "GET":
-        n = _num(q, "pump")
-        if n is None or n not in (1, 2, 3, 4, 5): _err(h, "invalid_param", "pump=1..5"); return True
+        n = pump() + 1
         names = ["GCONF", "GSTAT", "IFCNT", "IOIN", "TSTEP", "SG_RESULT", "MSCNT", "CHOPCONF", "DRV_STATUS", "PWMCONF", "PWM_SCALE", "PWM_AUTO"]
         vals = [0x1C0, 0, 7, 0x21000040, 0xFFFFF, 0, 8, 0x14000053, 0x80000000, 0xC10D0024, 0x1F, 0x00240000]
         regs = {k: (None if n == 4 else "0x%08x" % v) for k, v in zip(names, vals)}
-        h.send(200, {"pump": int(n), "registers": regs}); return True
+        h.send(200, {"pump": n, "registers": regs}); return True
     if path == "/api/v1/hw/eeprom/test" and method == "POST":
         h.send(200, {"status": "ok"}); return True
     return False

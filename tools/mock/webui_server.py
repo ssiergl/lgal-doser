@@ -11,9 +11,11 @@
 # history, network, auth, MQTT, backup and the engineering area. Test values
 # only: admin password "test-admin-pw", engineering key "test-eng-key".
 # Modules: sys_mock (time, network, auth, system), hist_mock (history, backup),
-# mqtt_mock (MQTT), eng_mock (engineering, hardware test endpoints).
+# mqtt_mock (MQTT), eng_mock (engineering, hardware test endpoints), params (query parameters).
 import base64, hashlib, itertools, json, os, socket, struct, sys, threading, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+
+import params
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8767
@@ -170,12 +172,16 @@ def boost_end(b):
     sl = next_slots(BOOST.index(b), b["start_utc"], b["doses"])
     return sl[-1] if sl else b["start_utc"]
 
+def window(q):
+    """(days, doses) of a boost, one of them 0 (like window_arg in schedule_api.cpp)"""
+    days, doses = params.whole(q, "days", 1, 30, 0), params.whole(q, "doses", 1, 100, 0)
+    if bool(days) == bool(doses): raise params.Invalid("days= or doses= required")
+    return days, doses
+
 def boost_preview(h, q):
     """GET /api/v1/pumps/boost: the doses a boost started now would get and its end (like scheduler::boost_preview)"""
-    try: n, days, doses = int(q.get("pump", "x")), int(q.get("days", 0)), int(q.get("doses", 0))
-    except ValueError: return err(h, "invalid_param", "pump=1..5 with days= or doses=")
-    if not 1 <= n <= 5: return err(h, "invalid_param", "pump=1..5 required")
-    if bool(days) == bool(doses) or not (0 <= days <= 30 and 0 <= doses <= 100): return err(h, "invalid_param", "days= or doses= required")
+    n = params.whole(q, "pump", 1, 5, params.REQUIRED)
+    days, doses = window(q)
     i, now = n - 1, int(time.time())
     sl = [] if P[i]["mode"] != "auto" else slots_between(i, now, now + days * 86400) if days else next_slots(i, now, doses)
     end = (now + days * 86400 if days else sl[-1]) if sl else None
@@ -400,29 +406,30 @@ def stop_pumps(n):
                 p["activity"] = "idle"; p["owner"] = None
 
 def pumps_post(h, path, q):
-    try: n = int(q.get("pump", "x"))
-    except ValueError: return err(h, "invalid_param", "pump")
-    if not 1 <= n <= 5: return err(h, "invalid_param", "pump")
+    n = params.whole(q, "pump", 1, 5, params.REQUIRED)
     if path == "/api/v1/pumps/stop":
         stop_pumps(n)
         return h.send(200, {"status": "stopped"})
     i = n - 1; p = P[i]
     if path == "/api/v1/pumps/boost":
-        if q.get("action") == "stop":
+        if params.word(q, "action", ("stop",)):
             b = BOOST[i]
             if b: note("boost", n, "cancelled", total_ml=b["total_ml"], done_ml=round(b["total_ml"] - b["remaining_ml"], 3),
                        **({"days": b["days"]} if b["days"] else {"doses": b["doses"]}))
             BOOST[i] = None; return h.send(200, {"status": "ok"})
-        try: ml, days, doses = float(q["ml"]), int(q.get("days", 0)), int(q.get("doses", 0))
-        except (KeyError, ValueError): return err(h, "invalid_param", "ml/days/doses")
-        if not (0.02 <= ml <= 10000) or bool(days) == bool(doses) or not (0 <= days <= 30 and 0 <= doses <= 100):
-            return err(h, "invalid_param", "ml with days= or doses=")
+        ml = params.decimal(q, "ml", 0.02, 10000, params.REQUIRED)
+        days, doses = window(q)
         now = int(time.time())
         if p["mode"] != "auto" or not slots_between(i, now, now + (days or 31) * 86400): return err(h, "no_slots", "No scheduled doses")
         BOOST[i] = {"total_ml": ml, "remaining_ml": round(ml * 0.8, 3) if ml > 20 else ml, "days": days, "doses": doses, "start_utc": now}
         note("boost", n, "started", total_ml=ml, **({"days": days} if days else {"doses": doses}))
         return h.send(200, {"status": "ok"})
-    num = lambda k: float(q[k])
+    if path == "/api/v1/pumps/dose":  # its parameters come first, as on the device
+        ml = params.decimal(q, "ml", 0.001, 1000, params.REQUIRED)
+        tier = params.whole(q, "tier", 0, 2)
+        # lock=queue|override: the choice of the policy "ask", refused with any other policy
+        choice = params.word(q, "lock", ("queue", "override"))
+        if choice and LOCKS["manual"] != "ask": raise params.Invalid("lock= only with the lock-time policy ask")
     # filling, emptying and calibrating run at the pump's speed: a tier is refused, as on the device
     if path in ("/api/v1/pumps/prime", "/api/v1/pumps/drain", "/api/v1/pumps/calibrate") and "tier" in q:
         return err(h, "invalid_param", "no tier: runs at the pump's speed")
@@ -436,13 +443,6 @@ def pumps_post(h, path, q):
         return err(h, e, status=409) if e else h.send(200, {"status": "ok"})
     with LOCK:
         if path == "/api/v1/pumps/dose":
-            ml = num("ml")
-            if "tier" in q and q["tier"] not in ("0", "1", "2"): return err(h, "invalid_param", "tier=0..2")
-            # lock=queue|override: the choice of the policy "ask" (refused with any other policy,
-            # checked first like on the device)
-            choice = q.get("lock")
-            if choice is not None and (choice not in ("queue", "override") or LOCKS["manual"] != "ask"):
-                return err(h, "invalid_param", "lock")
             if p["mode"] == "disabled": return err(h, "pump_disabled", status=409)
             if CAP[i] and p["onempty"] == "pause" and p["remaining"] <= 0: return err(h, "container_empty", status=409)
             if p["activity"] != "idle": return err(h, "busy", status=409)
@@ -450,7 +450,6 @@ def pumps_post(h, path, q):
             now = time.time()
             until, by = lock_until(i, now)
             over = {}
-            tier = int(q["tier"]) if "tier" in q else None
             if until is not None and choice == "override":
                 over["lock_overridden"] = by + 1
                 log("pump", n, "dose over the lock time of pump", by + 1)
@@ -469,68 +468,62 @@ def pumps_post(h, path, q):
         if path == "/api/v1/pumps/calibrate":
             a = q.get("action")
             if a == "start":
+                target = params.decimal(q, "ml", 1, 200, ENG["calib_ml"])
                 if p["activity"] != "idle": return err(h, "busy", status=409)
-                p.update(activity="calibrating", start=time.time(), done=0.0, target=num("ml") if "ml" in q else ENG["calib_ml"], pending=False)
+                p.update(activity="calibrating", start=time.time(), done=0.0, target=target, pending=False)
                 return h.send(200, {"status": "calibrating"})
             if a == "apply":
+                m = params.decimal(q, "measured_ml", 0.001, 1000, params.REQUIRED)
                 if not p["pending"]: return err(h, "no_calibration_run", status=409)
                 # as the firmware (dosing_core.cpp calibrate): the run turned target / old ml per rev
                 # revolutions; the result must lie within a quarter to four times the nominal value
-                m = num("measured_ml"); upr = (p["mlrev"] or ENG["nominal_ml_per_rev"]) * m / p["ptarget"]
+                upr = (p["mlrev"] or ENG["nominal_ml_per_rev"]) * m / p["ptarget"]
                 if not (ENG["nominal_ml_per_rev"] / 4 <= upr <= ENG["nominal_ml_per_rev"] * 4): return err(h, "measured_out_of_range")
                 p["mlrev"] = round(upr, 4); p["calat"] = int(time.time()); p["pending"] = False; p["newtube"] = False
                 return h.send(200, {"status": "ok"})
             if a == "cancel": p["pending"] = False; return h.send(200, {"status": "ok"})
             return err(h, "invalid_param", "action")
         if path == "/api/v1/pumps/settings":
-            if "mode" in q and q["mode"] != p["mode"]: note("mode", n, "set", mode=q["mode"])
+            # every parameter is checked before anything changes, as on the device
+            name = q.get("name", NAMES[i])
+            if len(name.encode()) > 23: raise params.Invalid("name: max. 23 bytes")
+            new = {"mode": params.word(q, "mode", ("auto", "manual_only", "disabled"), p["mode"]),
+                   "tier": params.whole(q, "tier", 0, 2, p["tier"]),
+                   "limit": params.decimal(q, "daily_limit_ml", 0, 10000, p["limit"]),
+                   "warn": params.whole(q, "warn_days", 0, 60, p["warn"]), "low": params.whole(q, "low_days", 0, 60, p["low"]),
+                   "recal": params.whole(q, "remind_months", 0, 24, p["recal"]),
+                   "onempty": params.word(q, "on_empty", ("continue", "pause"), p["onempty"])}
+            if q.get("retract_rev") in ("global", "off"): new["rset"] = q["retract_rev"]
+            elif "retract_rev" in q:
+                rev = params.decimal(q, "retract_rev", 0, 2)
+                new.update({"rset": "own", "rrev": rev} if rev else {"rset": "off"})
+            turn = params.word(q, "direction", ("cw", "ccw"))
+            if (new["low"] or ENG["low_days"]) > (new["warn"] or ENG["warn_days"]): raise params.Invalid("low_days")
+            if new["mode"] != p["mode"]: note("mode", n, "set", mode=new["mode"])
             snap = lambda: {"name": NAMES[i], "speed": p["tier"], "retract": (p["rset"], p.get("rrev")),
                             "daily_limit": p["limit"], "thresholds": (p["warn"], p["low"]), "reminder": p["recal"],
                             "direction": eng_mock.CFG[i]["invert"], "on_empty": p["onempty"]}
             before = snap()
-            if "name" in q: NAMES[i] = q["name"][:23]
-            if "mode" in q: p["mode"] = q["mode"]
-            if "tier" in q: p["tier"] = int(q["tier"])
-            if "daily_limit_ml" in q: p["limit"] = num("daily_limit_ml")
-            if "retract_rev" in q:
-                v = q["retract_rev"]
-                if v in ("global", "off"): p["rset"] = v
-                elif float(v) == 0: p["rset"] = "off"
-                else: p.update(rset="own", rrev=num("retract_rev"))
-            if "remind_months" in q:
-                v = int(num("remind_months"))
-                if not 0 <= v <= 24: return err(h, "invalid_param", "remind_months=0..24")
-                p["recal"] = v
-            w, l = p["warn"], p["low"]
-            for k in ("warn_days", "low_days"):
-                if k in q:
-                    v = int(num(k))
-                    if not 0 <= v <= 60: return err(h, "invalid_param", k + "=0..60")
-                    if k == "warn_days": w = v
-                    else: l = v
-            if (l or ENG["low_days"]) > (w or ENG["warn_days"]): return err(h, "invalid_param", "low_days")
-            p["warn"], p["low"] = w, l
-            if "on_empty" in q:
-                if q["on_empty"] not in ("continue", "pause"): return err(h, "invalid_param", "on_empty=continue|pause")
-                p["onempty"] = q["on_empty"]
-            if "direction" in q:
-                if q["direction"] not in ("cw", "ccw"): return err(h, "invalid_param", "direction=cw|ccw")
-                eng_mock.CFG[i]["invert"] = q["direction"] == "ccw"
+            NAMES[i] = name; p.update(new)
+            if turn: eng_mock.CFG[i]["invert"] = turn == "ccw"
             after = snap()  # like the firmware: only the groups that really changed, in its order
             changed = [g for g in ("name", "speed", "retract", "daily_limit", "thresholds", "reminder", "direction", "on_empty")
                        if before[g] != after[g]]
             if changed: note("settings", n, "set", changed=changed)
             return h.send(200, {"status": "ok"})
         if path == "/api/v1/pumps/container":
-            if "capacity_ml" in q:
-                CAP[i] = num("capacity_ml"); p["remaining"] = num("remaining_ml") if "remaining_ml" in q else CAP[i]
-            elif "remaining_ml" in q: p["remaining"] = min(CAP[i], num("remaining_ml"))
+            rem, cap = params.decimal(q, "remaining_ml", 0, 100000), params.decimal(q, "capacity_ml", 0, 100000)
+            if rem is None and cap is None: raise params.Invalid("remaining_ml or capacity_ml required")
+            size = CAP[i] if cap is None else cap
+            # at most the container, or 100 l while it is not tracked (like dosing::set_container)
+            if rem is not None and rem > (size or 100000): raise params.Invalid("remaining_ml")
+            CAP[i], p["remaining"] = size, size if rem is None else rem
             # a new amount starts the count again. No history entry: the browsers of one e2e run share
             # this state, and the history tests count the container entries of the last days
             p["empty_doses"] = 0
             return h.send(200, {"status": "ok"})
         if path == "/api/v1/pumps/tube":
-            p["tube"] = num("hours"); p["newtube"] = p["newtube"] or p["tube"] == 0
+            p["tube"] = params.whole(q, "hours", 0, 100000, params.REQUIRED); p["newtube"] = p["newtube"] or p["tube"] == 0
             return h.send(200, {"status": "ok"})
     return h.no_route()
 
@@ -574,11 +567,9 @@ sys_mock.LANG_SET = lambda code: LANG.update(v=code)
 sys_mock.STOP_PUMPS = lambda: stop_pumps(0)
 import hist_mock
 hist_mock.ON_CLEAR.append(lambda: USED.__setitem__(slice(None), [0.0] * len(USED)))  # history cleared
-from urllib.parse import urlsplit as _us, parse_qsl as _pq
 
 def sysr(h, method, body=None):
-    u = _us(h.path)
-    return sys_mock.route(h, method, u.path, dict(_pq(u.query)), body or {})
+    return sys_mock.route(h, method, h.path.split("?")[0], params.query(h.path), body or {})
 
 # As on the device: without a session only the sign-in, the setup and the files they need are open
 OPEN = {("GET", "/login"), ("GET", "/setup"), ("GET", "/i18n.js"), ("GET", "/flags.js"),
@@ -589,6 +580,13 @@ OPEN = {("GET", "/login"), ("GET", "/setup"), ("GET", "/i18n.js"), ("GET", "/fla
 # under /api/lg_aquatic_life/ui/<id>/); every other address answers 404, so a page that names an
 # address from the root fails (tests/e2e/specs/proxy.spec.js)
 PREFIX = os.environ.get("MOCK_PREFIX", "")
+
+def checked(handler):
+    """A parameter refused anywhere in the handler: 400 invalid_param (like lgal::http::optional_int)"""
+    def run(self):
+        try: handler(self)
+        except params.Invalid as e: err(self, "invalid_param", str(e))
+    return run
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -631,6 +629,7 @@ class H(BaseHTTPRequestHandler):
     def no_route(self):
         """As the device answers an unknown address; the header marks it for tests/tools/test_api_contract.py"""
         self.send(404, {"error": {"code": "not_found", "message": "Not found"}}, headers=[("X-Mock-No-Route", "1")])
+    @checked
     def do_GET(self):
         if self.locked("GET"): return
         p = self.path.split("?")[0]
@@ -660,7 +659,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/v1/pumps/schedule":
             return self.send(200, sched_json(int(self.path.split("pump=")[1][0]) - 1))
         if p == "/api/v1/pumps/boost":
-            return boost_preview(self, dict(_pq(_us(self.path).query)))
+            return boost_preview(self, params.query(self.path))
         if p == "/api/v1/schedule/locks":
             return self.send(200, LOCKS)
         if p == "/api/v1/schedule/status":
@@ -690,6 +689,7 @@ class H(BaseHTTPRequestHandler):
             with LOCK: return self.send(200, {"pumps": [full(i) for i in range(5)]})
         if p == "/mock/log": return self.send(200, LOG)
         self.no_route()
+    @checked
     def do_PUT(self):
         if self.locked("PUT"): return
         n = int(self.headers.get("Content-Length", 0))
@@ -701,10 +701,12 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/api/v1/pumps/schedule"): return put_sched(self, int(self.path.split("pump=")[1][0]) - 1, body)
         if self.path.startswith("/api/v1/schedule/locks"): return put_locks(self, body)
         self.no_route()
+    @checked
     def do_DELETE(self):
         if self.locked("DELETE"): return
         if sysr(self, "DELETE"): return
         self.no_route()
+    @checked
     def do_POST(self):
         if self.locked("POST"): return
         p = self.path
@@ -717,7 +719,7 @@ class H(BaseHTTPRequestHandler):
                 except ValueError: pb = {}
             if sysr(self, "POST", pb): return
         if p.startswith(("/api/v1/system/language", "/mock/language")):  # /mock/: also signed out (screenshots)
-            lang = dict(_pq(_us(p).query)).get("lang")
+            lang = params.query(p).get("lang")
             if lang not in sys_mock.LANGUAGES: return err(self, "invalid_param", "lang: unsupported language")
             LANG["v"] = lang
             if DEMO_NAMES: NAMES[:] = DEMO_NAMES.get(lang, DEMO_NAMES["en"])
@@ -735,8 +737,7 @@ class H(BaseHTTPRequestHandler):
                 except OSError: pass
             return self.send(200, {"status": "ok"})
         if p.startswith("/api/v1/pumps/"):
-            from urllib.parse import urlsplit, parse_qsl
-            u = urlsplit(p); return pumps_post(self, u.path, dict(parse_qsl(u.query)))
+            return pumps_post(self, p.split("?")[0], params.query(p))
         self.no_route()
     def ws(self):
         origin, host = self.headers.get("Origin"), self.headers.get("Host")

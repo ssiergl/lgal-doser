@@ -205,15 +205,15 @@ esp_err_t post_run(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
     const int p = pump_arg(req);
     if (p < 0) return bad(req, "pump=1..5 required");
-    int64_t steps = 0, sps = 0, force = 0;
+    int64_t steps = 0, sps = 0;
+    int force = 0;
     if (!http::query_int(req, "steps", &steps) || steps == 0 || steps > 20000000 || steps < -20000000)
         return bad(req, "steps=±1..20000000 required");
-    if (!http::query_int(req, "sps", &sps) || sps <= 0) return bad(req, "sps (steps/s) required");
+    if (!http::query_int(req, "sps", &sps) || sps <= 0 || sps > UINT32_MAX) return bad(req, "sps (steps/s) required");
     // the ramp is the pump's (driver configuration), as in the web UI
-    char v[257];
-    if (http::query_str(req, "accel", v, sizeof(v)) || http::query_str(req, "vstart", v, sizeof(v)))
+    if (http::query_has(req, "accel") || http::query_has(req, "vstart"))
         return bad(req, "no accel/vstart: the run uses the ramp of the driver configuration");
-    http::query_int(req, "force", &force);
+    if (!http::optional_int(req, "force", 0, 1, &force)) return ESP_OK;
 
     motion::Move m{};
     m.steps = static_cast<int32_t>(steps);
@@ -235,13 +235,15 @@ esp_err_t post_run(httpd_req_t* req) {
 
 esp_err_t post_stop(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
-    int64_t p = 0;
-    http::query_int(req, "pump", &p);
-    char mode[8] = "soft";
-    http::query_str(req, "mode", mode, sizeof(mode));
-    const bool hard = std::strcmp(mode, "hard") == 0;
-    if (p < 1 || p > kN) return bad(req, "pump=1..N of the board");
-    motion::stop(static_cast<int>(p - 1), hard);
+    const int p = pump_arg(req);
+    if (p < 0) return bad(req, "pump=1..N of the board");
+    bool hard = false;
+    const auto parse_mode = [&hard](const char* v) {
+        hard = !std::strcmp(v, "hard");
+        return hard || !std::strcmp(v, "soft");
+    };
+    if (!http::optional_word(req, "mode", "mode=soft|hard", parse_mode)) return ESP_OK;
+    motion::stop(p, hard);
     return http::send_json(req, hard ? "{\"status\":\"stopped\"}" : "{\"status\":\"stopping\"}");
 }
 
@@ -250,14 +252,15 @@ esp_err_t post_pump_config(httpd_req_t* req) {
     const int p = pump_arg(req);
     if (p < 0) return bad(req, "pump=1..5 required");
     auto c = motion::config(p);
-    int64_t v = 0;
-    if (http::query_int(req, "run_ma", &v)) c.driver.run_ma = static_cast<uint16_t>(v);
-    if (http::query_int(req, "hold_ma", &v)) c.driver.hold_ma = static_cast<uint16_t>(v);
-    if (http::query_int(req, "microsteps", &v)) c.driver.microsteps = static_cast<uint16_t>(v);
-    if (http::query_int(req, "full_steps", &v)) c.full_steps = static_cast<uint16_t>(v);
-    if (http::query_int(req, "invert", &v)) c.driver.invert = v != 0;
-    if (http::query_int(req, "accel", &v) && v >= 0) c.accel = static_cast<uint32_t>(v);
-    if (http::query_int(req, "vstart", &v) && v >= 0) c.v_start = static_cast<uint32_t>(v);
+    // the ranges of the web UI and the backup; accel and vstart 0 = default
+    if (!http::optional_int(req, "run_ma", 50, 1500, &c.driver.run_ma) ||
+        !http::optional_int(req, "hold_ma", 0, 1500, &c.driver.hold_ma) ||
+        !http::optional_int(req, "microsteps", 1, 256, &c.driver.microsteps) ||
+        !http::optional_int(req, "full_steps", 1, 1000, &c.full_steps) ||
+        !http::optional_int(req, "invert", 0, 1, &c.driver.invert) ||
+        !http::optional_int(req, "accel", 0, 10000000, &c.accel) ||
+        !http::optional_int(req, "vstart", 0, 1000000, &c.v_start))
+        return ESP_OK;
     esp_err_t err = ESP_OK;
     if (const char* e = dosing::set_pump_config(p, c, &err)) {
         if (!std::strcmp(e, "invalid_param")) return bad(req, "Invalid (current 50..1500 mA, hold <= run, microsteps 1..256)");

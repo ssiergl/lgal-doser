@@ -230,10 +230,10 @@ test('saving one card keeps what is typed in another', async ({ page, cleanup })
 
 test('tubes: set and reset a counter, lifetime', async ({ page, cleanup }) => {
   await unlock(page, cleanup);
-  const pumps = (await get(page, '/api/v1/pumps')).pumps;
+  const hours = Math.floor((await get(page, '/api/v1/pumps')).pumps[0].tube.hours);  // the counter is set in whole hours
   const life = (await dosing(page)).tube_life_h;
   cleanup(async () => {
-    await page.request.post(`/api/v1/pumps/tube?pump=1&hours=${pumps[0].tube.hours}`);
+    await page.request.post(`/api/v1/pumps/tube?pump=1&hours=${hours}`);
     await page.request.post(`/api/v1/engineering/dosing?tube_life_h=${life}`);
   });
   const c = card(page, 'Pump tubes');

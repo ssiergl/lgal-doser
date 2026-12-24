@@ -8,9 +8,10 @@
 #   - every API path and method the pages call exists in the firmware,
 #   - the mock answers every firmware route (not its "no such route" fallback),
 #   - the mock knows no API path the firmware does not have,
-#   - every field the mock answers and every error code it sends is a name the firmware uses.
-# The last check is loose on purpose (the name occurs in the firmware as a string), but it catches
-# a renamed or invented field. The WebSocket (/api/v1/ws) gets the same check for its status frame and
+#   - every field the mock answers and every error code it sends is a name the firmware uses,
+#   - both refuse malformed optional parameters instead of ignoring them.
+# The check of the names is loose on purpose (the name occurs in the firmware as a string), but it
+# catches a renamed or invented field. The WebSocket (/api/v1/ws) gets the same check for its status frame and
 # its replies, and the reply shape of ws.cpp (an "error" reply without the id for a broken message).
 import base64
 import http.cookiejar
@@ -108,6 +109,16 @@ def test_mock_error_codes_exist_in_firmware():
     wrong = sorted((name, c) for name, c in codes
                    if not (c in NAMES or c.endswith("_") and any(n.startswith(c) for n in NAMES)))
     assert wrong == []
+
+
+def test_firmware_refuses_malformed_optional_parameters():
+    """http::query_str/-int/-decimal answer "no" for a missing parameter and for a malformed one alike,
+    so they are for the required ones, where both are refused: every call is checked with "!". An
+    optional one is read with http::optional_*, or a typing error would pass as "not given"."""
+    calls = re.findall(r"(\S*)http::query_(?:str|int|decimal)\(", FIRMWARE)
+    assert len(calls) > 10
+    assert [c for c in calls if not c.endswith("!")] == []
+    assert len(re.findall(r"http::optional_(?:str|int|decimal|word)\(", FIRMWARE)) > 40
 
 
 # --- The mock as it runs --------------------------------------------------------------------------
@@ -307,6 +318,53 @@ def test_speed_only_for_a_dose(mock):
     for tier in ("3", "-1", "x"):
         assert mock.call("POST", f"/api/v1/pumps/dose?pump=5&ml=1&tier={tier}", {})[0] == 400
     assert json.loads(mock.call("GET", "/api/v1/pumps")[2])["pumps"][4]["activity"] == "idle"
+
+
+# Optional parameters with values the device refuses: malformed, unknown, empty or out of range
+REFUSED = {
+    "POST /api/v1/pumps/dose?pump=5&ml=1": ("tier=", "tier=1.5", "lock=later"),
+    "POST /api/v1/pumps/calibrate?pump=5&action=start": ("ml=x", "ml=0.5", "ml=201"),
+    "POST /api/v1/pumps/settings?pump=5": (
+        "name=" + 24 * "x", "name=" + 12 * "%C3%BC", "mode=off", "tier=3", "daily_limit_ml=1,5",
+        "daily_limit_ml=10001", "retract_rev=on", "retract_rev=2.1", "warn_days=61", "low_days=x",
+        "remind_months=25", "remind_months=1.5", "on_empty=stop", "direction=left"),
+    "POST /api/v1/pumps/container?pump=5": ("capacity_ml=x", "capacity_ml=100001", "remaining_ml=-1", "remaining_ml="),
+    "POST /api/v1/pumps/tube?pump=5": ("hours=-1", "hours=1.5", "hours=100001", "hours="),
+    "POST /api/v1/pumps/boost?pump=5&ml=5": ("days=x", "days=0", "days=31", "doses=101", "days=3&doses=x", "days=3&action=start"),
+    "GET /api/v1/pumps/boost?pump=5": ("days=", "doses=0"),
+    "POST /api/v1/engineering/dosing": (
+        "retract_rev=2.1", "calib_ml=0", "tier1_rpm=9", "tier3_rpm=601", "tier2_rpm=x", "prime_max_s=4",
+        "prime_heartbeat_ms=5001", "min_dose_ml=0", "tube_life_h=65536", "warn_days=61", "low_days=-1", "limit_mode=week"),
+    "POST /api/v1/engineering/scheduler": ("grid_min=0", "grid_min=7", "grid_min=x", "max_delay_min=721", "max_delay_min="),
+    "POST /api/v1/hw/pump/config?pump=5": (
+        "run_ma=49", "hold_ma=1501", "microsteps=3", "full_steps=1001", "invert=yes", "accel=-1", "vstart=1000001"),
+    "POST /api/v1/hw/pump/run?pump=5&steps=100&sps=100": ("force=yes", "accel=500", "vstart="),
+    "POST /api/v1/hw/pump/stop?pump=5": ("mode=now",),
+    "GET /api/v1/history": (
+        "pump=6", "pump=x", "kind=dose,", "kind=doses", "days=0", "days=91", "from=-1", "to=x",
+        "limit=0", "limit=501", "offset=-1", "from_date=2026-11-01", "from_date=x&to_date=y"),
+    "GET /api/v1/history.csv": ("days=x",),
+    "GET /api/v1/history/daily": ("days=91", "days="),
+    "GET /api/v1/backup": ("secrets=yes", "secrets=2"),
+    "POST /api/v1/backup": ("parts=pump", "parts=pumps,"),
+}
+
+
+def test_mock_refuses_malformed_optional_parameters(mock):
+    def state():
+        pumps = json.loads(mock.call("GET", "/api/v1/pumps")[2])["pumps"]
+        paths = ("/api/v1/engineering/dosing", "/api/v1/engineering/scheduler")
+        return [(p["name"], p["mode"], p["activity"], p["daily"]["limit_ml"], p["container"], p["tube"], p["direction"])
+                for p in pumps] + [json.loads(mock.call("GET", p)[2]) for p in paths]
+    before, wrong = state(), []
+    for request, queries in REFUSED.items():
+        method, path = request.split(" ")
+        for q in queries:
+            status, _, body = mock.call(method, path + ("&" if "?" in path else "?") + q, {} if method == "POST" else None)
+            if status != 400 or json.loads(body)["error"]["code"] != "invalid_param":
+                wrong.append(f"{request} {q} -> {status}")
+    assert wrong == []
+    assert state() == before  # a refused request changes nothing
 
 
 def test_boost_preview(mock):
