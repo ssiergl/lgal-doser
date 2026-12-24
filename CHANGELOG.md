@@ -37,6 +37,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   because of the schedules on the device, which it replaces anyway, and a refused restore had
   already changed some of the values. Now nothing is changed when the schedules would not fit, and
   the message says which pump and why. A dose that comes due during a restore starts right after it.
+- With the anti-drip retraction on: after a power cut while a pump was being filled, emptied or
+  calibrated, its next dose was too large by the retraction (0.25 revolutions, about 0.1 ml), because
+  the device still made up for it.
 - API and Home Assistant: as long as the device has no valid time, the last run of a pump has no time
   (`at` 0, unknown in Home Assistant) instead of a date in 1970.
 - Web UI: the meaning of the LED colours in the settings now also names the 24 V supply (red: none,

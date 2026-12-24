@@ -558,6 +558,15 @@ const char* dose(int pump, uint32_t ul, Trigger trigger, int tier, int64_t* retr
 }
 
 namespace {
+// The tube moves on, so nothing is retracted any more. Saved at once: after a power cut during the
+// run the next dose would make up for a retraction that is long gone.
+void drop_retraction(int i) {
+    Pump& p = s_p[i];
+    if (!p.st.retracted_mrev) return;
+    p.st.retracted_mrev = 0;
+    dosing_store::save_state(i, p.st);
+}
+
 // Priming or draining: runs at the pump's speed as long as the heartbeat arrives
 const char* hold_start(int pump, Activity act) {
     if (!valid_pump(pump)) return "invalid_param";
@@ -575,7 +584,7 @@ const char* hold_start(int pump, Activity act) {
     // The tube gets filled or drained anyway: no retraction compensation needed
     const char* err = begin(pump, act, steps > 0x7FFFFFFF ? 0x7FFFFFFF : uint32_t(steps), kPumpTier, 0);
     if (err) return err;
-    p.st.retracted_mrev = 0;
+    drop_retraction(pump);
     const int64_t now = esp_timer_get_time();
     p.job.prime_start_us = now;
     p.job.last_beat_us = now;
@@ -626,7 +635,7 @@ const char* calibrate_start(int pump, uint32_t target_ul) {
     p.calib_pending = false;
     const char* err = begin(pump, Activity::Calibrating, steps, kPumpTier, p.st.retracted_mrev);
     if (err) return err;
-    p.st.retracted_mrev = 0;
+    drop_retraction(pump);
     p.job.target_ul = target_ul;
     ESP_LOGI(TAG, "Pump %d: calibration run %" PRIu32 " ul = %" PRIu32 " steps", pump + 1, target_ul, steps);
     return nullptr;

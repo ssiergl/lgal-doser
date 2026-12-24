@@ -312,10 +312,11 @@ static void test_priming() {
     CHECK(s.state.total_ul == before.total_ul);
     CHECK(s.state.tube_ms > before.tube_ms + 1000);                  // but toward the tube runtime
     CHECK(s.last_done_ul > 0 && s.state.remaining_ul == 500000);  // nor toward the container
-    CHECK(s.state.retracted_mrev == 250);
+    CHECK(s.state.retracted_mrev == 250 && sim::stored[p].retracted_mrev == 250);
     CHECK_STR(dosing::prime_beat(p), "not_priming");
     // held permanently -> maximum duration
     CHECK(dosing::prime_start(p) == nullptr);
+    CHECK(sim::stored[p].retracted_mrev == 0);  // a power cut now must not bring the retraction back
     int n = 0;
     while (dosing::status(p).activity != dosing::Activity::Idle && n < 70 * 50) {
         sim::tick();
@@ -403,7 +404,9 @@ static void test_calibration() {
     auto& m = sim::motor[p];
     m.moves.clear();
     CHECK_STR(dosing::calibrate_apply(p, 9250), "no_calibration_run");
+    CHECK(dosing::status(p).state.retracted_mrev == 250);
     CHECK(dosing::calibrate_start(p) == nullptr);  // default 10 ml
+    CHECK(sim::stored[p].retracted_mrev == 0);
     CHECK(sim::run_until_idle(p));
     auto s = dosing::status(p);
     CHECK(s.calib_pending && s.calib_steps == steps_for(10000) && s.calib_target_ul == 10000);
