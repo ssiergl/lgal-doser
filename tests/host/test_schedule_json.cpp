@@ -321,6 +321,38 @@ static void test_conflict() {
     CHECK(k.str().find("gap_min") == std::string::npos);
 }
 
+// Why the plans were refused, with what sched::validate() knows about it
+static std::string misfit(const sched::PumpSchedule (&all)[sched::kPumps], const sched::Locks& l, uint16_t grid) {
+    sched::Context ctx;
+    ctx.grid_min = grid;
+    sched::Conflict c[2]{};
+    Json j;
+    j.obj();
+    write_misfit(j, sched::validate(all, l, ctx, c, 2), c, grid);
+    j.end();
+    return j.str();
+}
+
+static void test_misfit() {
+    sched::PumpSchedule all[sched::kPumps];
+    sched::Locks l;
+    CHECK(misfit(all, l, 5) == "{}");
+    all[2].kind = sched::Kind::Times;
+    all[2].time_count = 2;
+    all[2].times[0] = {8 * 60, 0, 1000};
+    all[2].times[1] = {10 * 60 + 5, 0, 1000};
+    CHECK(misfit(all, l, 5) == "{}");
+    CHECK(misfit(all, l, 15) == "{\"pump\":3,\"entry\":2,\"grid_min\":15}");
+    l.count = 1;
+    l.rules[0] = {2, 2, 5};
+    CHECK(misfit(all, l, 5) == "{\"rule\":1,\"grid_min\":5}");
+    l.rules[0] = {2, 0, 5};
+    all[0] = all[2];
+    const std::string s = misfit(all, l, 5);  // both at 08:00 and at 10:05
+    CHECK(s.find("{\"conflicts\":[{\"code\":\"collision_lock\",\"first\":{\"pump\":1,\"time\":\"08:00\"}") == 0);
+    CHECK(s.find("\"grid_min\":5}") != std::string::npos);
+}
+
 int main() {
     std::printf("Schedule JSON: times and dates\n");
     test_time_and_date();
@@ -334,6 +366,8 @@ int main() {
     test_locks();
     std::printf("Schedule JSON: conflicts\n");
     test_conflict();
+    std::printf("Schedule JSON: plans that do not fit\n");
+    test_misfit();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

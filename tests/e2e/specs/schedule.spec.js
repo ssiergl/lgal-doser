@@ -176,4 +176,18 @@ test.describe('daily limit', () => {
     await expect(f.getByText('The planned amount exceeds the daily limit')).toBeVisible();
     expect((await scheduleOf(page, 2)).ml).toBe(s.ml);
   });
+
+  // All plans are checked together: a limit set below the plan of pump 2 stands against saving pump 5
+  test('the schedule of another pump that exceeds its limit is named', async ({ page, cleanup }) => {
+    const p = (await (await page.request.get('/api/v1/pumps')).json()).pumps[1];
+    cleanup(() => page.request.post(`/api/v1/pumps/settings?pump=2&daily_limit_ml=${p.daily.limit_ml}`));
+    await page.request.post('/api/v1/pumps/settings?pump=2&daily_limit_ml=1');
+    await open(page, '#/pump/5');
+    await proMode(page);
+    const f = form(page);
+    await f.getByRole('textbox', { name: 'Amount 1 in ml' }).fill('2.5');
+    await f.getByRole('button', { name: 'Save' }).click();
+    await expect(f.getByRole('status')).toHaveText('Pump 2: The planned amount exceeds the daily limit');
+    expect((await scheduleOf(page, 5)).times[0].ml).toBe(2);
+  });
 });

@@ -92,7 +92,7 @@ export function LocksCard() {
       .then(l => { setSaved(l); setDraft(draftOf(l)); msg.ok(t('lk.saved')); reloadSched(); })
       .catch(e => {
         const rule = e.body && e.body.error && e.body.error.rule;
-        msg.err(rule ? t('lk.rule', { n: rule, e: errText(e) }) : errorText(e, 5, body));
+        msg.err(rule ? t('lk.rule', { n: rule, e: errText(e) }) : errorText(e));
       })
       .finally(() => setBusy(false));
   };

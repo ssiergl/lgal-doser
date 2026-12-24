@@ -768,7 +768,7 @@ the sign-in, setup and `/recovery` pages and in the settings of the web UI.
 | POST | `/api/v1/pumps/boost?pump=1&ml=30&days=3` | start a boost, spread over `days=1..30` days or the next `doses=1..100` doses; `action=stop` ends it |
 | GET | `/api/v1/schedule/status` | next dose (`ml` incl. the expected boost share, that as `boost_ml`), delay, queue, doses skipped today and the last skipped one (`last_skip`: reason and time), the last dose (`last_run`: its end, see the dosing engine), the plan (`plan`: `every_day`, and `day_ml` and `day_doses` of a day it runs; null without one), boost (rest, `days` or `doses`, `doses_left`, `per_dose_ml`, `today_ml` = boost share of today's doses, start and end; with a dose window the end is its last dose), range of all pumps |
 | GET / PUT | `/api/v1/schedule/locks` | lock times between pumps + rule for manual doses (JSON) |
-| GET / POST | `/api/v1/engineering/scheduler?…` | super admin: `grid_min` (divisor of 1440, ≤ 60), `max_delay_min` |
+| GET / POST | `/api/v1/engineering/scheduler?…` | super admin: `grid_min` (divisor of 1440, ≤ 60), `max_delay_min`; 409 with the reason (see below) when the saved schedules do not fit the new grid, nothing is changed then |
 | GET | `/api/v1/engineering/telemetry` | super admin: uptime, reset reason, chip temperature, heap (free, minimum, largest block, fragmentation), PSRAM, NVS entries, LittleFS and history, stack reserve per task (least stack ever left in bytes, tightest first) |
 | POST | `/api/v1/engineering/reset?what=network` | super admin: reset the network settings (applies after 1 s); the factory reset is only on the maintenance page with the admin password |
 | GET | `/api/v1/hw/status` | board (`id`, `rev`, `model`, `pumps`), drivers and pumps of the board, RTC, EEPROM, UART statistics; fitting `fitted` (now), `fitted_next` (after the next restart) and `fitted_factory` (factory population, `provision.py --pumps`) |
@@ -894,6 +894,8 @@ Lock times (`PUT /api/v1/schedule/locks`):
 `"end"` is only needed for more than one dose; single times are sorted on save. Errors name the
 place (`"entry": 2, "field": "ml"` for the second time in sorted order) or, with 409 `conflict`,
 the colliding doses (`"conflicts": [{"code": "collision_lock", "first": {…}, "second": {…}, "gap_min": 5}]`).
+As every save checks all schedules together, the reason may lie in the schedule of another pump:
+`"pump"` names it, `"grid_min"` the grid the times were checked against.
 Points in time come as UTC seconds plus the local time of the device (`"at"` + `"local"`),
 because the browser may be in another time zone.
 

@@ -30,6 +30,7 @@ constexpr int kMaxConflicts = 8;
 struct SaveResult {
     sched::Validation validation;  // error "conflict": see conflicts
     sched::Conflict conflicts[kMaxConflicts];
+    uint16_t grid_min = 0;  // the grid they were checked with
 };
 
 esp_err_t init();  // after dosing::init
@@ -43,7 +44,8 @@ sched::Locks locks();
 // All schedules and the lock rules at once (restore of a backup): checked
 // together, nothing is changed if they do not fit
 const char* set_all(const sched::PumpSchedule (&all)[kMaxPumps], const sched::Locks& l, SaveResult* r = nullptr);
-const char* set_config(const sched::Config& c);
+// The saved plans must fit the new grid (reason in r), otherwise nothing is changed
+const char* set_config(const sched::Config& c, SaveResult* r = nullptr);
 sched::Config config();
 
 // Boost: extra amount on top of the existing slots, spread over `days` days

@@ -213,6 +213,31 @@ test('limits, container thresholds and history: checked and saved', async ({ pag
   await expect(hist.getByRole('status')).toHaveText('Please check: Keep events for (30 … 90)');
 });
 
+test.describe('time grid', () => {
+  test.use({ allowErrors: /status of 409 .*\/api\/v1\/engineering\/scheduler/ });
+
+  test('one that a saved schedule does not fit is refused with the pump and the grid', async ({ page, cleanup }) => {
+    await unlock(page, cleanup);
+    const plan = await get(page, '/api/v1/pumps/schedule?pump=5');
+    cleanup(async () => {
+      await page.request.post('/api/v1/engineering/scheduler?grid_min=5');
+      await page.request.put('/api/v1/pumps/schedule?pump=5', { data: plan });
+    });
+    expect((await page.request.put('/api/v1/pumps/schedule?pump=5', {
+      data: { ...plan, times: [{ time: '12:00', ml: 1 }, { time: '12:05', ml: 1 }] },
+    })).ok()).toBe(true);
+    const lim = card(page, 'Timeouts, minimum dose and grid');
+    const grid = lim.getByRole('combobox');
+    await grid.selectOption('15');
+    await lim.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(lim.getByRole('status')).toHaveText('Pump 5: Times must be on the 15-minute grid');
+    expect((await get(page, '/api/v1/engineering/scheduler')).grid_min).toBe(5);
+    await grid.selectOption('1');
+    await save(lim);
+    expect((await get(page, '/api/v1/engineering/scheduler')).grid_min).toBe(1);
+  });
+});
+
 test('saving one card keeps what is typed in another', async ({ page, cleanup }) => {
   await unlock(page, cleanup);
   const before = await dosing(page);

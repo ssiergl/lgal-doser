@@ -17,7 +17,6 @@
 #include "lgal/json_reader.h"
 #include "lgal/timesync.h"
 
-
 namespace doser::schedule_api {
 
 namespace {
@@ -80,24 +79,16 @@ esp_err_t fail_input(httpd_req_t* req, const sj::Error& err) {
     return http::send_json(req, j.c_str(), e.status);
 }
 
-// Rejected by the validation of all schedules
-esp_err_t fail_validation(httpd_req_t* req, const char* code, const scheduler::SaveResult& r) {
+// Rejected by the validation of all schedules. status and message replace the ones of the code
+// where the request was right, but the saved plans stand against it.
+esp_err_t fail_validation(httpd_req_t* req, const char* code, const scheduler::SaveResult& r,
+                          const char* status = nullptr, const char* message = nullptr) {
     const ErrInfo& e = info(code);
     Json j;
-    j.obj().obj("error").kv("code", code).kv("message", e.message);
-    const sched::Validation& v = r.validation;
-    if (v.error && std::strcmp(code, "conflict") != 0) {
-        if (v.pump >= 0) j.kv("pump", v.pump + 1);
-        if (v.entry >= 0) j.kv("entry", v.entry + 1);
-        if (v.rule >= 0) j.kv("rule", v.rule + 1);
-    }
-    if (v.conflicts > 0) {
-        j.arr("conflicts");
-        for (int i = 0; i < v.conflicts && i < scheduler::kMaxConflicts; ++i) sj::write_conflict(j, r.conflicts[i]);
-        j.end();
-    }
+    j.obj().obj("error").kv("code", code).kv("message", message ? message : e.message);
+    sj::write_misfit(j, r.validation, r.conflicts, r.grid_min);
     j.end().end();
-    return http::send_json(req, j.c_str(), e.status);
+    return http::send_json(req, j.c_str(), status ? status : e.status);
 }
 
 int pump_arg(httpd_req_t* req) {
@@ -368,11 +359,11 @@ esp_err_t post_engineering(httpd_req_t* req) {
     if (!http::optional_int(req, "grid_min", 1, 60, &c.grid_min) ||
         !http::optional_int(req, "max_delay_min", 1, 720, &c.max_delay_min))
         return ESP_OK;
-    if (const char* f = sched::validate(c)) return fail(req, "invalid_param", f);  // e.g. a grid that does not divide a day
-    if (const char* e = scheduler::set_config(c)) {
-        if (!std::strcmp(e, "storage_error") || !std::strcmp(e, "invalid_param")) return fail(req, e);
-        // existing schedules do not fit the new grid
-        return http::send_error(req, "409 Conflict", e, "Existing schedules do not fit the new parameters");
+    if (const char* f = sched::validate(c)) return fail(req, "invalid_param", f);  // a grid that does not divide a day
+    scheduler::SaveResult r;
+    if (const char* e = scheduler::set_config(c, &r)) {
+        if (!r.validation.error) return fail(req, e);
+        return fail_validation(req, e, r, "409 Conflict", "Existing schedules do not fit the new parameters");
     }
     note_system(req, "engineering");
     return get_engineering(req);

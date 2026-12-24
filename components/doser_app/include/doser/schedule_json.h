@@ -34,6 +34,11 @@ void write_locks(lgal::Json& j, const sched::Locks& l);
 // One conflict as an object (pumps 1-based)
 void write_conflict(lgal::Json& j, const sched::Conflict& c);
 
+// Why sched::validate() refused, as members of the currently open object: "pump", "entry" (of
+// "times") and "rule" 1-based as far as they are known, "conflicts", and "grid_min", the grid the
+// plans were checked with. Nothing without an error.
+void write_misfit(lgal::Json& j, const sched::Validation& v, const sched::Conflict* conflicts, uint16_t grid_min);
+
 // "HH:MM" (00:00..23:59)
 bool parse_hhmm(const char* s, uint16_t* minute);
 void fmt_hhmm(uint16_t minute, char (&out)[6]);

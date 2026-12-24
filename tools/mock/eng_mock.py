@@ -78,6 +78,8 @@ def route(h, method, path, q, eng_ok):
             g = params.whole(q, "grid_min", 1, 60, SCH["grid_min"])
             delay = params.whole(q, "max_delay_min", 1, 720, SCH["max_delay_min"])
             if 1440 % g: raise params.Invalid("grid_min")  # must divide a day
+            m = M.misfit(M.SCHED, M.LOCKS, g)  # the saved plans must fit, or nothing changes
+            if m: M.refuse(h, m, 409, "Existing schedules do not fit the new parameters"); return True
             SCH.update(grid_min=g, max_delay_min=delay); M.GRID = g
         h.send(200, SCH); return True
     if path == "/api/v1/engineering/telemetry" and method == "GET":

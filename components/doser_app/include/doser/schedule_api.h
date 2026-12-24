@@ -36,9 +36,11 @@
 // Locks body: {"manual": "reject" | "queue" | "ask",
 //              "rules": [{"pumps": [1, 2], "gap_min": 5}]}
 //
-// Errors: 400 with "field" and, for a single time, "entry" (1-based),
-// 409 "conflict" with the colliding slots in "conflicts", 409
-// "exceeds_daily_limit" with "pump".
+// Errors: 400 with "field" for a member that cannot be read. Every save checks all plans together;
+// what does not fit is named by "pump" (which may be another one than the saved plan's), "entry" for
+// a single time (1-based), "rule" for a lock rule and "grid_min", the grid it was checked with; 409
+// "conflict" lists the colliding slots in "conflicts", 409 "exceeds_daily_limit" names the pump. A
+// new grid that the saved plans do not fit is refused with 409 and the same members.
 
 #include "esp_err.h"
 #include "esp_http_server.h"

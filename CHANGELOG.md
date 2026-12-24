@@ -26,6 +26,11 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Engineering area: two fields named limits the device does not have. Full steps per revolution
   above 1,000 were refused only after saving, and the hint for the counter of a pump tube ended at
   65,535 hours although the device takes up to 100,000.
+- Schedules that do not fit: a new time grid that a saved schedule does not match was refused with
+  "Times must be on the {g}-minute grid", without saying which grid and which pump. The answer now
+  names both (`grid_min`, `pump`). The same goes for a schedule or lock time that cannot be saved
+  because of another pump, e.g. one whose daily limit is below its schedule: "Pump 3: The planned
+  amount exceeds the daily limit".
 - An address of the engineering area typed into a signed-in browser, e.g. `/api/v1/hw/status`,
   reloaded endlessly between the sign-in page and that address while the area was locked. It now
   answers that the engineering area is locked. Signed out, nothing changes: the sign-in comes first

@@ -21,6 +21,7 @@ import { Seg, Toggle, ask, useChange, useDraft, useMsg } from '../lib/ui.js';
 import { BackupSection } from './backup.js';
 import { EngUnlock, lockEngineering } from './engineering.js';
 import { UpdateSourceCard, UrlUpdateCard, waitForDevice } from './maintenance.js';
+import { errorText } from './schedule.js';
 
 add({
   en: {
@@ -333,7 +334,7 @@ function LimitsCard({ eng, sch, reload }) {
     (Object.keys(qd).length ? eapi('POST', 'api/v1/engineering/dosing?' + qs(qd)) : Promise.resolve())
       .then(() => Object.keys(qs2).length && eapi('POST', 'api/v1/engineering/scheduler?' + qs(qs2)))
       .then(() => { msg.ok(t('sv.saved')); reload(); })
-      .catch(e => msg.err(e)).finally(() => setBusy(false));
+      .catch(e => msg.err(errorText(e))).finally(() => setBusy(false));  // e.g. a saved plan off the new grid
   };
   return html`<form class="card w4" novalidate onSubmit=${submit}>
     <h2>${t('sv.lim')}</h2>

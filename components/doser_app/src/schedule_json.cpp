@@ -224,6 +224,19 @@ void write_conflict(Json& j, const sched::Conflict& c) {
     j.end();
 }
 
+void write_misfit(Json& j, const sched::Validation& v, const sched::Conflict* conflicts, uint16_t grid_min) {
+    if (!v.error) return;
+    if (v.pump >= 0) j.kv("pump", v.pump + 1);
+    if (v.entry >= 0) j.kv("entry", v.entry + 1);
+    if (v.rule >= 0) j.kv("rule", v.rule + 1);
+    if (v.conflicts > 0) {
+        j.arr("conflicts");
+        for (int i = 0; i < v.conflicts; ++i) write_conflict(j, conflicts[i]);
+        j.end();
+    }
+    j.kv("grid_min", grid_min);
+}
+
 // ---------------------------------------------------------------------------
 bool parse_hhmm(const char* s, uint16_t* minute) {
     auto dig = [](char c) { return c >= '0' && c <= '9'; };

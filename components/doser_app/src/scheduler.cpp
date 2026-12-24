@@ -370,6 +370,7 @@ const char* check_all(const sched::Locks& locks, const sched::Config& cfg, const
     ctx.grid_min = cfg.grid_min;
     SaveResult local;
     SaveResult& res = out ? *out : local;
+    res.grid_min = cfg.grid_min;
     res.validation = sched::validate(s_all, locks, ctx, res.conflicts, kMaxConflicts);
     return res.validation.error;
 }
@@ -556,7 +557,7 @@ const char* set_all(const sched::PumpSchedule (&all)[kN], const sched::Locks& l,
     return nullptr;
 }
 
-const char* set_config(const sched::Config& c) {
+const char* set_config(const sched::Config& c, SaveResult* r) {
     if (!s_mx) return "invalid_param";
     if (sched::validate(c)) return "invalid_param";
     sched::Context ctx = make_context();
@@ -565,7 +566,7 @@ const char* set_config(const sched::Config& c) {
     ctx.today = ts.valid ? local_day(ts.utc) : 0;
     // existing plans must still fit the new grid
     for (int q = 0; q < kN; ++q) s_all[q] = s_rt[q].sch;
-    if (const char* e = check_all(s_locks, c, ctx, nullptr)) return e;
+    if (const char* e = check_all(s_locks, c, ctx, r)) return e;
     if (schedule_store::save_config(c) != ESP_OK) return "storage_error";
     s_cfg = c;
     return nullptr;

@@ -66,12 +66,12 @@ export async function initLang() {
   } catch (e) { /* keep the cached language */ }
 }
 
-// Error (ApiError or anything else) -> readable text
+// Error (ApiError or anything else) -> readable text; {g} is the time grid an answer about plans names
 export function errText(e) {
   if (!e) return '';
   const key = 'err.' + e.code;
   const txt = dict[lang]?.[key] ?? dict.en[key];
-  if (txt) return t(key, e.vars);
+  if (txt) return t(key, { g: e.body?.error?.grid_min });
   return e.message || String(e.code || e);
 }
 

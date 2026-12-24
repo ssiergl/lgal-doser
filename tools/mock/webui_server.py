@@ -103,41 +103,43 @@ def active(days, day):
     if days["mode"] == "interval": return (day - dnum(days["anchor"])) % days["every"] == 0
     return True
 
-def expand(p):
-    """-> (error, entry 1-based or None, [(minute, ul)])"""
+def expand(p, grid=None):
+    """-> (error, entry 1-based or None, [(minute, ul)]); grid: another one than the current"""
+    grid = grid or GRID
     if p["kind"] == "none": return None, None, []
+    if p["power_loss"] == "catch_up_window" and not 1 <= p["catch_up_min"] <= 1440: return "invalid_catch_up", None, []
     if p["days"]["mode"] == "weekdays" and not p["days"].get("weekdays"): return "invalid_days", None, []
     if p["kind"] == "times":
         out = []
         for k, t in enumerate(p["times"]):
             m, u = hm(t["time"]), round(t["ml"] * 1000)
-            if m % GRID: return "off_grid", k + 1, []
+            if m % grid: return "off_grid", k + 1, []
             if out and m == out[-1][0]: return "duplicate_time", k + 1, []
             if u < 20: return "dose_too_small", k + 1, []
             out.append((m, u))
         return None, None, out
     ul = round(p["ml"] * 1000)
     st = hm(p["start"])
-    if st % GRID: return "off_grid", None, []
+    if st % grid: return "off_grid", None, []
     n = p["count"]
     if not 1 <= n <= 96: return "invalid_count", None, []
     en = hm(p["end"]) if n > 1 else st
-    if n > 1 and en % GRID: return "off_grid", None, []
+    if n > 1 and en % grid: return "off_grid", None, []
     if n > 1 and en <= st: return "invalid_range", None, []
     base, rest = divmod(ul, n)
     if base < 20: return "dose_too_small", None, []
     out = []
     for i in range(n):
-        m = st + (2 * i * (en - st) + (n - 1) * GRID) // (2 * (n - 1) * GRID) * GRID if n > 1 else st
+        m = st + (2 * i * (en - st) + (n - 1) * grid) // (2 * (n - 1) * grid) * grid if n > 1 else st
         if out and m <= out[-1][0]: return "slots_too_dense", None, []
         out.append((m, base + (1 if i < rest else 0)))
     return None, None, out
 
-def slots_on(i, day):
-    p = SCHED[i]
-    return sorted(expand(p)[2]) if p["kind"] != "none" and active(p["days"], day) else []
+def slots_on(i, day, plans=None, grid=None):
+    p = (plans or SCHED)[i]
+    return sorted(expand(p, grid)[2]) if p["kind"] != "none" and active(p["days"], day) else []
 
-def today_slots(i): return slots_on(i, dnum(time.strftime("%Y-%m-%d")))
+def today_slots(i, plans=None, grid=None): return slots_on(i, dnum(time.strftime("%Y-%m-%d")), plans, grid)
 
 def next_slot(i, now):
     """First slot after now -> (utc, ul) or None; DST ignored. Like the firmware, which looks 31 days
@@ -237,18 +239,33 @@ def sched_json(i):
     return {"pump": i + 1, "grid_min": GRID, **SCHED[i], "today": {"date": time.strftime("%Y-%m-%d"), "ml": sum(u for _, u in sl) / 1000,
             "slots": [{"time": "%02d:%02d" % divmod(m, 60), "ml": u / 1000} for m, u in sl]}}
 
-def lock_conflicts(locks):
+def lock_conflicts(locks, plans, grid):
     """Simplified: today's slots only, start times closer than the gap"""
     out = []
     for r in locks["rules"]:
         a, b = r["pumps"][0] - 1, r["pumps"][1] - 1
-        for ma, _ in today_slots(a):
-            for mb, _ in today_slots(b):
+        for ma, _ in today_slots(a, plans, grid):
+            for mb, _ in today_slots(b, plans, grid):
                 if abs(ma - mb) < r["gap_min"]:
                     f, s = ((a, ma), (b, mb)) if ma <= mb else ((b, mb), (a, ma))
                     out.append({"code": "collision_lock", "first": {"pump": f[0] + 1, "time": "%02d:%02d" % divmod(f[1], 60)},
                                 "second": {"pump": s[0] + 1, "time": "%02d:%02d" % divmod(s[1], 60)}, "next_day": False, "gap_min": r["gap_min"]})
     return out[:8]
+
+def misfit(plans, locks, grid):
+    """Members of the error answer when plans and lock times do not fit together (like sched::validate), else None"""
+    for i, p in enumerate(plans):
+        e, k, _ = expand(p, grid)
+        if e: return {"code": e, "pump": i + 1, **({"entry": k} if k else {}), "grid_min": grid}
+    for i, p in enumerate(P):
+        if p["limit"] and sum(u for _, u in today_slots(i, plans, grid)) / 1000 > p["limit"]:
+            return {"code": "exceeds_daily_limit", "pump": i + 1, "grid_min": grid}
+    cf = lock_conflicts(locks, plans, grid)
+    return {"code": "conflict", "conflicts": cf, "grid_min": grid} if cf else None
+
+def refuse(h, m, status=None, message=None):
+    status = status or (409 if m["code"] in ("conflict", "exceeds_daily_limit") else 400)
+    return h.send(status, {"error": {"code": m["code"], "message": message or m["code"], **m}})
 
 def note(kind, pump, code, **extra):
     """Live history entry (source "manual": the web interface)"""
@@ -260,21 +277,16 @@ def put_sched(h, i, body):
     if kind not in ("none", "spread", "times"): return h.send(400, {"error": {"code": "invalid_param", "message": "kind", "field": "kind"}})
     new = {"kind": kind, "days": body.get("days") or D,
            "power_loss": body.get("power_loss", "skip_missed"), "catch_up_min": body.get("catch_up_min", 60)}
+    if type(new["catch_up_min"]) is not int or not 0 <= new["catch_up_min"] <= 65535:
+        return h.send(400, {"error": {"code": "invalid_param", "message": "catch_up_min", "field": "catch_up_min"}})
     if kind == "spread":
         new.update(start=body["start"], count=body["count"], end=body.get("end", body["start"]) if body["count"] > 1 else body["start"], ml=body["ml"])
     if kind == "times":
         if not 1 <= len(body.get("times", [])) <= 24: return h.send(400, {"error": {"code": "invalid_param", "message": "times", "field": "times"}})
         new["times"] = sorted(body["times"], key=lambda t: hm(t["time"]))
-    e, k, _ = expand(new)
-    if e: return h.send(400, {"error": {"code": e, "message": e, "pump": i + 1, **({"entry": k} if k else {})}})
+    m = misfit([*SCHED[:i], new, *SCHED[i + 1:]], LOCKS, GRID)  # all plans together, as on the device
+    if m: return refuse(h, m)
     old = SCHED[i]; SCHED[i] = new
-    cf = lock_conflicts(LOCKS)
-    if cf:
-        SCHED[i] = old
-        return h.send(409, {"error": {"code": "conflict", "message": "x", "conflicts": cf}})
-    lim = P[i]["limit"]
-    if lim and sum(u for _, u in today_slots(i)) / 1000 > lim:
-        SCHED[i] = old; return h.send(409, {"error": {"code": "exceeds_daily_limit", "message": "x", "pump": i + 1}})
     if new == old or kind == old["kind"] == "none": pass   # unchanged: like the device, no entry
     elif kind == "none": note("schedule", i + 1, "cleared")
     else:
@@ -295,8 +307,8 @@ def put_locks(h, body):
         if p[0] == p[1] or not 1 <= r.get("gap_min", 0) <= 1440:
             return h.send(400, {"error": {"code": "invalid_lock", "message": "x", "rule": k + 1}})
     new = {"manual": body.get("manual", "reject"), "rules": [{"pumps": r["pumps"], "gap_min": r["gap_min"]} for r in rules]}
-    cf = lock_conflicts(new)
-    if cf: return h.send(409, {"error": {"code": "conflict", "message": "x", "conflicts": cf}})
+    m = misfit(SCHED, new, GRID)
+    if m: return refuse(h, m)
     LOCKS = new
     note("locks", 0, "set", rules=len(new["rules"]))
     return h.send(200, LOCKS)

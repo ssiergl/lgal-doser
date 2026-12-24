@@ -176,18 +176,21 @@ function planLines(s) {
   return [s.times.map(x => `${x.time} · ${num(x.ml, 2)} ml`).join(', '), tail];
 }
 
-export function errorText(e, grid, body) {
+// Refused plans, lock times or grid -> text: the colliding doses, or the reason with the dose time it
+// is about. pump and body are the pump and the plan that were sent; all plans are checked together,
+// so the reason may lie in the plan of another pump, which is then named.
+export function errorText(e, pump, body) {
   if (!e) return '';
-  const info = e.body && e.body.error;
-  if (e.code === 'conflict' && info && info.conflicts) {
+  const info = e.body?.error || {};
+  if (e.code === 'conflict' && info.conflicts) {
     return info.conflicts.map(c => t('sc.cf.' + (c.code === 'collision_lock' ? 'collision_lock' : 'overlap'), {
       p1: c.first.pump, t1: hm(c.first.time), p2: c.second.pump, t2: hm(c.second.time), g: c.gap_min,
       d: c.next_day ? t('sc.cf.next') : '',
     })).join('\n');
   }
-  const base = errText({ code: e.code || 'invalid_param', message: e.message, vars: { g: grid } });
-  const entry = info && info.entry;  // 1-based, in the sorted order of the body sent
-  const time = entry && body && body.times && body.times[entry - 1] && body.times[entry - 1].time;
+  const base = errText(e);
+  if (info.pump && info.pump !== pump) return t('sc.err.entry', { time: t('pump', { n: info.pump }), e: base });
+  const time = body?.times?.[info.entry - 1]?.time;  // entry is 1-based, in the sorted order of the body
   return time ? t('sc.err.entry', { time: hm(time), e: base }) : base;
 }
 
@@ -233,11 +236,11 @@ function Preview({ slots, err, grid }) {
 function useSave(pump, onSaved) {
   const msg = useMsg();
   const [busy, setBusy] = useState(false);
-  const save = (body, okText, grid) => {
+  const save = (body, okText) => {
     setBusy(true);
     return api('PUT', 'api/v1/pumps/schedule?pump=' + pump, body)
       .then(j => { msg.ok(okText); onSaved(j); reloadSched(); })
-      .catch(e => msg.err(errorText(e, grid, body)))
+      .catch(e => msg.err(errorText(e, pump, body)))
       .finally(() => setBusy(false));
   };
   return { msg, busy, save };
@@ -284,7 +287,7 @@ function SimpleEditor({ pump, s, onSaved, limit }) {
     // An error the preview already shows is not repeated below the button
     const chk = ex.err ? ex : expand(draft, grid);
     if (chk.err) { if (ex.err) msg.clear(); else msg.err(t('err.' + chk.err, { g: grid })); return; }
-    save(bodyOf(draft), t('sc.saved'), grid);
+    save(bodyOf(draft), t('sc.saved'));
   };
   const empty = s.kind === 'none';
   const planned = ex.slots.reduce((a, x) => a + x.ul, 0) / 1000;
@@ -357,7 +360,7 @@ function ProEditor({ pump, s, draft: d, setDraft, onSaved, today, limit }) {
   const submit = e => {
     e.preventDefault();
     if (ex.err) { if (errShown) msg.clear(); else msg.err(localError(ex, grid)); return; }
-    save(bodyOf(d), t('sc.saved'), grid);
+    save(bodyOf(d), t('sc.saved'));
   };
   return html`<form class="plan" novalidate onSubmit=${submit}>
     <div class="field"><span class="lbl">${t('sc.kind')}</span>
@@ -425,7 +428,7 @@ function exportFile(p, s) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-function ScheduleIO({ p, s, onSaved, grid }) {
+function ScheduleIO({ p, s, onSaved }) {
   const { msg, busy, save } = useSave(p.pump, onSaved);
   const pick = e => {
     const file = e.target.files && e.target.files[0];
@@ -438,7 +441,7 @@ function ScheduleIO({ p, s, onSaved, grid }) {
       if (doc.version > 1) { msg.err(t('sc.import.newer')); return; }
       const d = doc.exported ? new Date(doc.exported).toLocaleDateString(getLang()) : '–';
       return ask(t('sc.import.ask', { name: doc.name || t('pump', { n: doc.pump }), d, n: p.pump }), { ok: t('sc.import') })
-        .then(yes => yes && save(doc.schedule, t('sc.import.ok'), grid));
+        .then(yes => yes && save(doc.schedule, t('sc.import.ok')));
     }).catch(() => msg.err(t('sc.import.bad')));
   };
   return html`<div class="sched-io">
@@ -478,6 +481,6 @@ export function ScheduleCard({ p, pro, nowLocal }) {
           ${pro ? draft && html`<${ProEditor} pump=${pump} s=${s} draft=${draft} setDraft=${setDraft} onSaved=${setS}
               today=${today} limit=${p.daily.limit_ml}/>`
             : html`<${SimpleEditor} pump=${pump} s=${s} onSaved=${setS} limit=${p.daily.limit_ml}/>`}
-          ${pro && html`<${ScheduleIO} p=${p} s=${s} onSaved=${setS} grid=${grid}/>`}`}
+          ${pro && html`<${ScheduleIO} p=${p} s=${s} onSaved=${setS}/>`}`}
   </section>`;
 }

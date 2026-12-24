@@ -148,7 +148,9 @@ static void test_conflicts_on_save() {
     // grid: 08:10 does not fit a 15 min grid
     sched::Config c;
     c.grid_min = 15;
-    CHECK_STR(scheduler::set_config(c), "off_grid");
+    CHECK_STR(scheduler::set_config(c, &r), "off_grid");
+    CHECK(r.grid_min == 15 && r.validation.pump == 1 && r.validation.entry == 0);
+    CHECK(scheduler::config().grid_min == 5);
     c.grid_min = 7;
     CHECK_STR(scheduler::set_config(c), "invalid_param");
 }
