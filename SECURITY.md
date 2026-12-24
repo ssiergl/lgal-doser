@@ -34,8 +34,8 @@ The doser is built for the **home network**. What it protects:
 - **Device secret per device** in the `fctry` partition; the device password (rating plate,
   setup Wi-Fi) and the engineering key are derived from it. Firmware images contain no secret
   and may be public.
-- **Updates:** images are checked before writing (chip, project, flash size) and verified by
-  hash after writing; from the update source only with a matching SHA-256 from the manifest and
+- **Updates:** images are checked before writing (chip, project, flash size, board) and verified
+  by hash after writing; from the update source only with a matching SHA-256 from the manifest and
   only over https with a verified certificate (http only after explicit permission in the
   engineering menu). A failed start leads to a rollback.
 - **External input** (API, MQTT, backup files, manifest, DNS in the setup Wi-Fi) is fully

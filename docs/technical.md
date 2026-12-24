@@ -27,7 +27,7 @@ tests/host/             host tests (TMC protocol, current, ramp, calendar, time 
                         the core has its own tests in components/lgal_core/tests
 tests/fuzz/             fuzzer for the doser's parsers of external input, on the engine of the core (`tests/fuzz/run.sh`)
 tests/i18n/, tools/, size/, lint/  translations, Python tools, image size, ESLint and cppcheck (see Checks)
-tests/e2e/              end-to-end tests of the web UI in Chromium against the mock (Playwright, see Checks)
+tests/e2e/              end-to-end tests of the web UI in Chromium, WebKit and Firefox against the mock (Playwright, see Checks)
 partitions*.csv         final partition tables per flash size (can only be changed over USB!)
 boards/                 board definitions (model name per board; pins in components/doser_hal/include/doser/boards/)
 variants/               configuration per module variant (N8R8, N16R8, N32R8)
@@ -119,9 +119,10 @@ The CI also runs these checks; locally from the repository root:
 | cppcheck | `tests/lint/cppcheck.sh` (needs cppcheck) | the firmware sources have a warning, performance or portability finding; findings checked and found false are listed with their reason in `tests/lint/cppcheck-suppressions.txt` |
 | End-to-end (web UI) | `npm ci --prefix tests/e2e`, once `npx --prefix tests/e2e playwright install chromium webkit firefox`, then `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) or Firefox one of these does not work: sign-in and an expired session (back to the same page after signing in), stay signed in and sign out everywhere, the wait after too many wrong passwords, overview, pump page (daily amount, dose and stopping it, hold to fill, pump tube replaced, emptying and filling the tube in pro, a boost above the daily limit), pump settings (container refilled or changed or not tracked, the amount since empty and making it up after refilling over days or, for a plan that does not run every day, over doses, pausing at an empty container, name, operation off or manual only, fine-tuning with its hint in the simple view), what the simple and the pro view show, the complete calibration (measure, apply, implausible value, discard), schedules (single times, weekdays, every N days, catch-up, invalid amount, spread doses turned into single times, a plan above the daily limit refused, export and import into another pump), boost over days and over doses (the preview counts the doses; a plan that does not run every day takes doses, over days one dose or none), lock time rules (invalid rules refused, a rule that collides with the schedules refused with the doses, a manual dose during a lock is refused with the time or waits), board v1.1 without or with too low 24 V supply (banner, every start refused, voltage on the maintenance page), dialogs (modal, focus, Escape), history (chart with the values of a day under the pointer, the text of every kind of event, event list with filters, paging and CSV export), settings (language, theme, time and time zone, status LED, admin password and API keys (copied over plain HTTP too), network with static addresses and Wi-Fi search, MQTT with an own CA and moving the topics), firmware updates (file, release, channel, update source, URL, a failed update, restart, factory reset), backup and restore, the engineering area locked and unlocked (values checked and saved, tubes, diagnosis, clock aging by hand, history retention, EEPROM test, danger zone, channel population with restart: the pump is gone everywhere), the setup wizard from the factory state (Wi-Fi search, a wrong and a right password, an own POSIX time zone and time server), the emergency page `/recovery` (device data, firmware upload, reboot), device name and host name, a lost live connection (reconnects by itself; priming stops), data right after loading, or the phone layout (no sideways scrolling, no clipped button in any of the 9 languages); a page logs an error; axe-core finds a WCAG 2.1 AA problem (contrast, missing names of fields and buttons) on a page (the engineering area locked and unlocked included), the sign-in, the setup or a dialog, in the light or the dark theme |
 
-The end-to-end tests start their own mocks on ports 8771 to 8774 (8772 in the factory state,
+The end-to-end tests start their own mocks on ports 8771 to 8775 (8772 in the factory state,
 `MOCK_FACTORY=1`; 8773 and 8774 as board v1.1 with 8 V and 18 V supply, `MOCK_BOARD_REV=1.1
-MOCK_SUPPLY=…`), so a mock on 8767 keeps running. They take the test passwords from
+MOCK_SUPPLY=…`; 8775 with the pages under a proxy path, `MOCK_PREFIX=/proxy/d1/
+MOCK_STRICT_AUTH=1`), so a mock on 8767 keeps running. They take the test passwords from
 `tools/mock/sys_mock.py`. The mock keeps one state for all browsers, so the tests run one after
 another and each starts signed in with the device language English; what a test changes it puts back
 (the `cleanup` fixture, also after a failure or a timeout). Hooks of the mock for the tests (POST):
@@ -367,7 +368,7 @@ the target right away; password, API keys and engineering live in the web UI.
 - **Forgotten password:** hold the button for 3 s → setup Wi-Fi. Connected through it, `/login`
   can set a new admin password with the device password. Settings, schedules and calibration
   are kept.
-- **Engineering** (super admin, manufacturer only): tap the firmware version in the web UI footer
+- **Engineering** (manufacturer only): tap the firmware version in the web UI footer
   7 times, key per device derived
   from the device secret (`tools/ap_password.py --engineering`). It applies to the signed-in
   session and locks 15 min after the last engineering request. With an API key, additionally
@@ -393,8 +394,8 @@ other devices under the same home domain. Clients without an Origin header
 
 In factory state (`setup_completed = false`) the setup Wi-Fi is always on and `/` leads to
 the [initial setup](#initial-setup-m4). Until it is completed a signed-in browser reaches only the
-setup itself: the wizard, sign-in, network, time, language, system information, the network and
-maintenance pages and firmware updates. Everything else – pumps, schedules, history, backup,
+setup itself: the wizard, sign-in, network, time, language, system information, the maintenance
+page and firmware updates. Everything else – pumps, schedules, history, backup,
 MQTT, engineering, the web UI and its WebSocket, new API keys – answers 409 `setup_required`
 (pages: redirect to `/setup`). So nobody gets to the pumps before an own password is set and the
 setup is finished; for a test run before shipping, set the device up and reset it afterwards.
@@ -464,9 +465,10 @@ and REST without it.
 ## Web UI (M5)
 
 `http://lgal-doser-xxxx.local/` opens the UI (sign-in as under [Access](#access)). It is
-embedded in the firmware: `pack.py` gzip-compresses `components/webui/www/` and, from `brand/`, the logo and the shared design at build time
-(≈ 104 KB), and it is updated with the firmware over OTA – UI and API thus always match, and the
-rollback covers the UI as well. Preact and htm sit unchanged in `www/vendor/` (versions and
+embedded in the firmware: `pack.py` gzip-compresses `components/webui/www/` and, from `brand/`,
+the logo and the shared design at build time (≈ 350 KB with all languages and the license texts),
+and it is updated with the firmware over OTA – UI and API thus always match, and the rollback
+covers the UI as well. Preact and htm sit unchanged in `www/vendor/` (versions and
 checksums in the README there); there is no Node build, `idf.py build` is enough.
 
 The look every LG Aquatic Life device shares comes from the brand repository (`brand/web/`, GPL):
@@ -522,7 +524,10 @@ lacks. The state is lost on exit. Environment: `MOCK_FACTORY=1` starts in factor
 board v1.1 with 24 V sense, `MOCK_SUPPLY=<volts>` its supply (default 24.1; below 20 V doses
 answer `supply_low`, below 12 V `supply_missing`). `MOCK_STRICT_AUTH=1` signs in per client like
 the firmware (session cookie or API key, also `X-Engineering-Key`) instead of one shared state and
-starts signed out; the tests of the acceptance script use it.
+starts signed out; the tests of the acceptance script use it. `MOCK_PREFIX=/proxy/d1/` serves the
+pages only under this path, as behind a proxy (Home Assistant); every other address answers 404.
+`MOCK_DEMO=1` is a clean device for the screenshots of the guides (`tests/e2e/screenshots.config.js`):
+five pumps set up and calibrated, no fault.
 
 ## OTA update
 
@@ -723,7 +728,7 @@ the sign-in, setup and `/recovery` pages and in the settings of the web UI.
 | GET / POST / DELETE | `/api/v1/auth/keys[?slot=1]` | list API keys / create `{"name"}` (after the initial setup) / delete |
 | POST / DELETE | `/api/v1/auth/engineering` | `{"key"}` unlock / lock |
 | GET | `/api/v1/system/info` | model and board, version, partition, OTA status, network, memory, time, language, links; `board_rev` (`"1.1"`) and on a board with 24 V sense `supply` (`{"state":"ok"\|"low"\|"missing","volts"}`) |
-| GET / POST | `/api/v1/system/language?lang=en\|de` | UI language |
+| GET / POST | `/api/v1/system/language?lang=en\|de\|fr\|es\|it\|nl\|pl\|tr\|zh` | UI language |
 | GET / PUT | `/api/v1/system/led` | shown state (`shown`) and night mode / `{"night":{"enabled","start":"22:00","end":"07:00","brightness":0..100}}` (missing fields stay, 400 `invalid_param` with `field`) |
 | GET / PUT | `/api/v1/system/time` | time, source, time zone, NTP server / `{"timezone"?,"ntp_server"?,"utc"?}` or instead of `utc` `"local":"2026-11-10T18:30"` (local time of the device; everything checked before anything is applied; 400 `invalid_param` with `field`) |
 | GET | `/setup` | initial setup (page without sign-in) |
@@ -762,15 +767,15 @@ the sign-in, setup and `/recovery` pages and in the settings of the web UI.
 | POST | `/api/v1/backup?parts=system,network,pumps,engineering,mqtt,auth` | restore a backup (engineering); everything checked first, then the chosen parts applied; 409 `pump_busy` while a pump runs, 409 with the reason when the schedules would not fit afterwards (see [Backup](#backup-m6)) |
 | GET / PUT | `/api/v1/mqtt` | MQTT settings (without password, `password_set`), base topic and port in use, `name_topic` (base topic with the current host name), connection status `disabled\|connecting\|connected` with the last error, CA info; PUT partial, leave out the password = keep, `""` = delete |
 | PUT / DELETE | `/api/v1/mqtt/ca` | CA certificate(s) as PEM text in the body (max. 8 KB, checked) or remove (409 `ca_in_use` while TLS "own CA certificate" is active) |
-| GET / POST | `/api/v1/engineering/dosing?…` | super admin: `retract_rev`, `calib_ml`, `tier1_rpm`…`tier3_rpm`, `prime_max_s`, `prime_heartbeat_ms`, `min_dose_ml`, `tube_life_h`, `limit_mode=calendar_day\|rolling_24h`, `warn_days` (warning when the container lasts fewer days, default 7), `low_days` (alarm "almost empty", default 4; 0 = off each, alarm at most equal to warning) |
+| GET / POST | `/api/v1/engineering/dosing?…` | engineering: `retract_rev`, `calib_ml`, `tier1_rpm`…`tier3_rpm`, `prime_max_s`, `prime_heartbeat_ms`, `min_dose_ml`, `tube_life_h`, `limit_mode=calendar_day\|rolling_24h`, `warn_days` (warning when the container lasts fewer days, default 7), `low_days` (alarm "almost empty", default 4; 0 = off each, alarm at most equal to warning) |
 | GET / PUT | `/api/v1/pumps/schedule?pump=1` | schedule of a pump (JSON, see below) + time grid `grid_min` + today's doses |
 | GET | `/api/v1/pumps/boost?pump=1&days=3` | preview of a boost started now over `days=1..30` or `doses=1..100`: `doses` = scheduled doses of the period (0 = none, the start answers `no_slots`), `end_utc`/`end_local` = its end (days: now + days × 24 h, doses: the last of them) |
 | POST | `/api/v1/pumps/boost?pump=1&ml=30&days=3` | start a boost, spread over `days=1..30` days or the next `doses=1..100` doses; `action=stop` ends it |
 | GET | `/api/v1/schedule/status` | next dose (`ml` incl. the expected boost share, that as `boost_ml`), delay, queue, doses skipped today and the last skipped one (`last_skip`: reason and time), the last dose (`last_run`: its end, see the dosing engine), the plan (`plan`: `every_day`, and `day_ml` and `day_doses` of a day it runs; null without one), boost (rest, `days` or `doses`, `doses_left`, `per_dose_ml`, `today_ml` = boost share of today's doses, start and end; with a dose window the end is its last dose), range of all pumps |
 | GET / PUT | `/api/v1/schedule/locks` | lock times between pumps + rule for manual doses (JSON) |
-| GET / POST | `/api/v1/engineering/scheduler?…` | super admin: `grid_min` (divisor of 1440, ≤ 60), `max_delay_min`; 409 with the reason (see below) when the saved schedules do not fit the new grid, nothing is changed then |
-| GET | `/api/v1/engineering/telemetry` | super admin: uptime, reset reason, chip temperature, heap (free, minimum, largest block, fragmentation), PSRAM, NVS entries, LittleFS and history, stack reserve per task (least stack ever left in bytes, tightest first) |
-| POST | `/api/v1/engineering/reset?what=network` | super admin: reset the network settings (applies after 1 s); the factory reset is only on the maintenance page with the admin password |
+| GET / POST | `/api/v1/engineering/scheduler?…` | engineering: `grid_min` (divisor of 1440, ≤ 60), `max_delay_min`; 409 with the reason (see below) when the saved schedules do not fit the new grid, nothing is changed then |
+| GET | `/api/v1/engineering/telemetry` | engineering: uptime, reset reason, chip temperature, heap (free, minimum, largest block, fragmentation), PSRAM, NVS entries, LittleFS and history, stack reserve per task (least stack ever left in bytes, tightest first) |
+| POST | `/api/v1/engineering/reset?what=network` | engineering: reset the network settings (applies after 1 s); the factory reset is only on the maintenance page with the admin password |
 | GET | `/api/v1/hw/status` | board (`id`, `rev`, `model`, `pumps`), drivers and pumps of the board, RTC, EEPROM, UART statistics; fitting `fitted` (now), `fitted_next` (after the next restart) and `fitted_factory` (factory population, `provision.py --pumps`) |
 | POST | `/api/v1/hw/channels?pumps=1,2,3,4` | save the fitting (at least one pump), applies after a restart |
 | POST | `/api/v1/hw/pump/run?pump=1&steps=±N&sps=N` | raw run with the ramp of the driver configuration (optional `force=1`; `accel`/`vstart` are refused with 400 `invalid_param`, the ramp is set with `config`) |
@@ -846,7 +851,7 @@ analyser).
 | Last dose | End of the last dose of each pump that delivered something, whatever started it (plan, boost, by hand, API, MQTT). Priming, draining and calibration runs do not count, nor a dose that ended with 0 ml (e.g. a driver fault right at the start). In Home Assistant "Last dose", in the API `last_run` of the schedule status. Like the last run it is kept in RAM and at the start taken from the history again (the newest such dose of the pump), with the same limits. |
 | Storage | Settings in NVS (`dose`). Run state per pump in the EEPROM as A/B records (sequence number + CRC32, from 0x000), fallback to NVS without EEPROM. |
 
-Engineering defaults (super admin, global; retract additionally per pump): retract "default"
+Engineering defaults (global; retract additionally per pump): retract "default"
 ¼ rev (≈ 0.07 ml), calibration target 10 ml, tiers 100/200/300 rpm (≈ 27/54/81 ml/min),
 priming max. 60 s / heartbeat 500 ms, smallest dose 0.02 ml, tube life 1000 h, daily limit per
 calendar day. Changes need the engineering unlock (see [Access](#access)).
@@ -1046,7 +1051,7 @@ keyboard – so the device locks 15 min after the last real input.
 | Area | Content |
 |---|---|
 | A · Mechanics | Dosing physics for all pumps: retract "default", calibration target, three speed tiers (rpm with ml/min and steps/s). Drivers per pump: run and holding current, microsteps, full steps/rev, acceleration, start speed, direction; optionally for all fitted pumps. Fitting: which pumps are built in (at least one; on delivery and after a factory reset the factory population from `provision.py --pumps`, otherwise all pumps of the board); a pump not fitted is never addressed (no driver polling, no schedule, no alarm, dosing → 409 `pump_not_fitted`) and is hidden in the web UI and in Home Assistant; its settings are kept. Applies after a restart (saving restarts the device). |
-| B · Limits | Priming max. duration and dead-man timeout, smallest single dose, daily limit window, schedule grid, max. delay of a scheduled dose. |
+| B · Limits | Filling and emptying the tube: max. duration and dead-man timeout; smallest single dose, daily limit window, schedule grid, max. delay of a scheduled dose. |
 | C · Maintenance | Pump tube life, set/reset operating hours per pump. DS3231 temperature, aging offset: with a time server automatic trimming (measuring since, deviation now, last correction), without a time server input by hand, hint for a flat backup battery. History: recorded days and size, lost events, retention (30–90 days). |
 | D · Diagnostics | Raw stepper test (steps forward/back, frequency, stop/immediate stop, live position and StallGuard; bypassing container, schedule and history). Driver diagnostics: status flags (short circuit, over-temperature, open coil, standstill, StealthChop, current scale) and TMC2209 raw registers. System telemetry incl. UART statistics, stack reserve per task and EEPROM self-test. Danger zone: delete history, reset network (the factory reset is on the maintenance page). |
 | E · Firmware update | Update source (address of the release manifest, empty = none; saving checks at once) with module variant, allow unencrypted http (with warning); update from a URL with progress. |

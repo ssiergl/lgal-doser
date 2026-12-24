@@ -211,7 +211,7 @@ fill** and **Hold to empty** (see [6.7](#67-changing-the-pump-tube)).
 Without calibration the pump works with a nominal value that can differ considerably depending on
 the tube. **So calibrate every pump before use.**
 
-1. **Start calibration**. The wizard asks whether the tube is primed and offers filling right
+1. **Start calibration**. The wizard asks whether the tube is filled and offers filling right
    there.
 2. Hold the tube end into a measuring cup (ideally a syringe or measuring cylinder with 0.1 ml
    graduation). The pump delivers the target amount (default 10 ml).
@@ -405,7 +405,8 @@ The LED always shows the most important state:
 password. Settings, schedules and calibrations are kept.
 
 **Device unreachable after a network change:** hold the button for 3 seconds, connect to the
-setup Wi-Fi and open `http://192.168.4.1/network`.
+setup Wi-Fi, open `http://192.168.4.1/` and sign in. Then correct it under settings → network (in
+the pro view).
 
 **Web UI does not load:** the emergency page `http://<address>/recovery` (type it by hand)
 offers firmware upload, restart and log.
@@ -415,7 +416,7 @@ offers firmware upload, restart and log.
 | Device unreachable | LED blinking yellow = no network: check cable, router, Wi-Fi. Use the IP address from the router instead of `….local`. |
 | "No 24 V supply" (LED red) | Board v1.1 only: the power supply is not connected or has failed; pumps, LAN and clock module are off, the device opens its setup Wi-Fi. Connect the power supply, the device restarts by itself. "Too low" = check the power supply (24 V). |
 | Pump does not dose as planned | Mode "automatic"? Valid time? Daily limit or lock time? The history (pro) names the reason of every skipped dose. |
-| Amount is wrong | Tube primed? Calibrate again; always after a pump tube change. An old pump tube delivers less. |
+| Amount is wrong | Tube filled up to its end? Calibrate again; always after a pump tube change. An old pump tube delivers less. |
 | Pump hums but does not turn | Tube stuck or pump head blocked; set the pump to "off" and check. |
 | Time wrong after a power cut | Backup battery of the clock module flat (hint in settings → time) or no time server reachable. |
 | Update cannot be started | Is a pump running? Does the file match the module (message "wrong variant")? |
