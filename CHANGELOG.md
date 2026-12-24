@@ -23,6 +23,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   the Home Assistant integration have always sent valid values.
 - Web UI: a pump's name could not be taken away again. With the field emptied the page said
   "Settings saved", but the old name stayed; now the pump is called "Pump 1" again.
+- Engineering area: two fields named limits the device does not have. Full steps per revolution
+  above 1,000 were refused only after saving, and the hint for the counter of a pump tube ended at
+  65,535 hours although the device takes up to 100,000.
 - An address of the engineering area typed into a signed-in browser, e.g. `/api/v1/hw/status`,
   reloaded endlessly between the sign-in page and that address while the area was locked. It now
   answers that the engineering area is locked. Signed out, nothing changes: the sign-in comes first

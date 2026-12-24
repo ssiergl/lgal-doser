@@ -201,7 +201,7 @@ const kMicro = [1, 2, 4, 8, 16, 32, 64, 128, 256];
 const kDrv = [
   { k: 'run_ma', l: 'sv.run_ma', min: 50, max: 1500, u: 'mA' },
   { k: 'hold_ma', l: 'sv.hold_ma', min: 0, max: 1500, u: 'mA' },
-  { k: 'full_steps', l: 'sv.full', min: 1, max: 10000, u: '' },
+  { k: 'full_steps', l: 'sv.full', min: 1, max: 1000, u: '' },
   { k: 'accel', l: 'sv.accel', min: 1, max: 10000000, u: 'u.sps2' },
   { k: 'vstart', l: 'sv.vstart', min: 1, max: 1000000, u: 'u.sps' },
 ];
@@ -387,6 +387,7 @@ function ThresholdCard({ eng, reload }) {
 // C: tubes and clock module
 
 const kTube = { k: 'tube_life_h', l: 'sv.tube_life', min: 10, max: 65535, u: 'h' };
+const kTubeMax = 100000;  // counter set by hand (dose::kMaxTubeHours)
 
 function TubeCard({ eng, pumps, reload }) {
   const [d, setD] = useDraft({ tube_life_h: str(eng.tube_life_h) }, [eng]);
@@ -404,7 +405,7 @@ function TubeCard({ eng, pumps, reload }) {
       .catch(e => msg.err(e)).finally(() => setBusy(false));
   };
   const setTube = (n, h) => {
-    if (!(h >= 0 && Number.isInteger(h))) return msg.err(checkText({ l: 'sv.tube', min: 0, max: 65535 }));
+    if (!(h >= 0 && h <= kTubeMax && Number.isInteger(h))) return msg.err(checkText({ l: 'sv.tube.count', min: 0, max: kTubeMax }));
     setBusy(true);
     eapi('POST', 'api/v1/pumps/tube?' + qs({ pump: n, hours: h }))
       .then(() => { msg.ok(t('sv.tube.done', { n, h })); setHours(o => o.map((x, k) => (k === n - 1 ? '' : x))); reloadPumps(); })

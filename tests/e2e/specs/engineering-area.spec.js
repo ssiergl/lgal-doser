@@ -69,6 +69,11 @@ test('stepper driver: limits, hold not above run, a driver that does not answer'
   await c.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(c.getByRole('status')).toHaveText('Please check: Hold current (0 … 700)');
   await hold.fill('100');
+  const full = c.getByRole('textbox', { name: 'Full steps per revolution' });
+  await full.fill('1001');
+  await c.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(c.getByRole('status')).toHaveText('Please check: Full steps per revolution (1 … 1,000)');
+  await full.fill(String(before.full_steps));
   await save(c);
   expect((await hw(page)).pumps[1].config).toMatchObject({ run_ma: 700, hold_ma: 100 });
 
@@ -240,6 +245,9 @@ test('tubes: set and reset a counter, lifetime', async ({ page, cleanup }) => {
   const row = c.getByRole('row').filter({ hasText: 'KH' });
   const set = row.getByRole('button', { name: 'Set', exact: true });
   await expect(set).toBeDisabled();
+  await row.getByRole('textbox', { name: 'Set counter' }).fill('100001');
+  await set.click();
+  await expect(c.getByRole('status')).toHaveText('Please check: Set counter (0 … 100,000)');
   await row.getByRole('textbox', { name: 'Set counter' }).fill('100');
   await set.click();
   await expect(c.getByRole('status')).toHaveText('Pump 1: counter set to 100 h.');
