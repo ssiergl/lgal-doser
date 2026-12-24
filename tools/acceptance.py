@@ -319,7 +319,11 @@ def check_firmware(r, dev, expect_version=None):
     else:
         r.skip("24 V supply", f"board {info['device'].get('board')} rev {info.get('board_rev', '1.0')} measures none")
     ota = dev.json("/api/v1/ota/status")
-    r.check(ota.get("state") in ("idle", "done"), "no update running", ota.get("state"), ota.get("state"))
+    state = ota.get("state")
+    if state == "failed":  # since the start of the device, e.g. a download that broke off: nothing runs any more
+        r.warn("no update running", f"the last one failed: {ota.get('error')} {ota.get('detail') or ''}".rstrip())
+    else:
+        r.check(state == "idle", "no update running", state, state)
     return info
 
 

@@ -128,6 +128,20 @@ def test_update(device, tmp_path):
         assert r[name][0] == "PASS", (name, out)
 
 
+def test_failed_update_is_a_warning(device):
+    device.login()  # the update restarted the mock
+    assert device.call("POST", "/api/v1/auth/engineering", {"key": _key(r'ENGKEY = "([^"]+)"')})[0] == 200
+    assert device.call("POST", "/api/v1/ota/url", {"url": "https://example.com/gone"})[0] == 202
+    device.call("DELETE", "/api/v1/auth/engineering")
+    for _ in range(50):
+        if json.loads(device.call("GET", "/api/v1/ota/status")[2])["state"] == "failed":
+            break
+        time.sleep(0.1)
+    code, r, out = run(device)
+    assert code == 0, out
+    assert r["no update running"] == ("WARN", "the last one failed: http_status HTTP 404"), out
+
+
 def test_i2c_scan_from_the_log():
     import importlib.util
     spec = importlib.util.spec_from_file_location("acceptance", SCRIPT)
