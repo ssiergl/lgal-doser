@@ -120,7 +120,7 @@ of commit 8f85c67a and the upright main board with a separate I/O board):
    [`enclosure_v1.1.scad`](../../enclosure/v1.1/enclosure_v1.1.scad), about 282 × 90 × 65 mm: guide
    slots and lid tabs instead of screws, niche behind pump 3, RTC module in a pocket at the left
    side wall, DIN clips symmetric, removable front plate that carries the pumps. Renders cleanly; no collisions with the motors, the board and
-   its parts (also while sliding in) and the RTC module. Not yet printed, see the
+   its parts (also while sliding in) and the RTC module. Printed and assembled since, see the
    [enclosure README](../../enclosure/README.md).
 8. ~~Gerber and drill files.~~ Exported 2026-11-16 to [`gerber/`](gerber/) (4 copper layers, mask,
    silkscreen with soldermask subtracted, outline, PTH/NPTH drill files with maps), stackup

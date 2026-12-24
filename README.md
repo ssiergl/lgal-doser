@@ -89,7 +89,7 @@ German versions of the README and the guides are in [README.de.md](README.de.md)
 ## Project status
 
 The firmware is complete (milestones M0–M6) and tested with host tests, fuzzers and a device
-mock. Circuit board v1.0 (11/2026) is built, v1.1 is designed.
+mock. Circuit boards v1.0 (11/2026) and v1.1 (12/2026) are built, the firmware runs on both.
 
 You can try the web UI in the browser without a device:
 

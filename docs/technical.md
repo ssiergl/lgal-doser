@@ -141,7 +141,7 @@ for exactly one board; board and module variant (below) can be combined freely.
 
 | Board | Model | Pumps | Circuit board |
 |---|---|---|---|
-| `d5v1` | LGAL Doser 5 | 5 | v1.0 (11/2026) |
+| `d5v1` | LGAL Doser 5 | 5 | v1.0 (11/2026), v1.1 (12/2026) |
 
 Without an option `idf.py build` builds `d5v1`; another board: `idf.py -DBOARD=<id> build`. The
 ID reads d = doser, number of pumps, v = circuit board version.
@@ -1105,8 +1105,8 @@ bright. Off by default.
 - [x] **M5** Web UI (SPA, embedded in the firmware image)
 - [x] **M6** MQTT + Home Assistant discovery, history, backup, engineering mode
 
-All milestones are implemented and tested with host tests, fuzzers, the device mock and on board
-v1.0.
+All milestones are implemented and tested with host tests, fuzzers, the device mock and on boards
+v1.0 and v1.1.
 
 ## License
 

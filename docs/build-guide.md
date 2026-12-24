@@ -36,34 +36,40 @@ parts from other makers fit as well.
 
 ### Circuit board
 
-The circuit board LGAL Doser v1.0 carries 72 through-hole parts (resistors, capacitors, diodes,
-transistors, regulators, fuse, connectors and socket strips). The complete list with references,
-values, footprints and example part numbers is in
-[`hardware/d5v1/pcb/v1.0/bom.csv`](../hardware/d5v1/pcb/v1.0/bom.csv); the Gerber and drill files are in
-[`hardware/d5v1/pcb/v1.0/gerber/`](../hardware/d5v1/pcb/v1.0/gerber/).
+There are two versions, both run the same firmware. v1.1 is the newer one: it is smaller, needs
+no rework (v1.0 needs two extra wires, see [below](#tmc2209-drivers)) and measures its 24 V
+supply, so that the device can report a missing or too low one. Each version has its own
+enclosure. All parts (resistors, capacitors, diodes, transistors, regulators, fuse, connectors
+and socket strips) are through-hole; the bill of materials lists them with references, values,
+footprints and example part numbers:
+
+| Version | Parts | Bill of materials | Gerber and drill files | Enclosure |
+|---|---|---|---|---|
+| v1.1 (12/2026) | 70 | [`bom.csv`](../hardware/d5v1/pcb/v1.1/bom.csv) | [`gerber/`](../hardware/d5v1/pcb/v1.1/gerber/) | [`enclosure/v1.1/`](../hardware/d5v1/enclosure/v1.1/) |
+| v1.0 (11/2026) | 72 | [`bom.csv`](../hardware/d5v1/pcb/v1.0/bom.csv) | [`gerber/`](../hardware/d5v1/pcb/v1.0/gerber/) | [`enclosure/v1.0/`](../hardware/d5v1/enclosure/v1.0/) |
 
 On the board, among others: the 24 V input with barrel jack (5.5 × 2.1 mm, centre positive),
 fuse 3.15 A slow-blow, reverse-polarity protection and overvoltage protection, the regulators
 RECOM R-78E5.0 (5 V) and R-78E3.3 (3.3 V), the button Multimec 3FTH9 and the socket strips for
-all plug-in modules. The 3-pin headers J11–J15 (GPIO 7, 15–18) are optional: the board has
-them for later extensions, the firmware does not use them.
+the plug-in modules. The 3-pin headers J11–J15 (GPIO 7, 15–18) of board v1.0 are optional: they
+are there for later extensions, the firmware does not use them.
 
 ### Modules and device parts
 
 | Item | Qty | Part | Type / example | Note |
 |---|---|---|---|---|
-| 1 | 1 | Circuit board LGAL Doser v1.0 | with the parts from [`bom.csv`](../hardware/d5v1/pcb/v1.0/bom.csv) | [Gerber files](../hardware/d5v1/pcb/v1.0/gerber/) |
+| 1 | 1 | Circuit board LGAL Doser v1.1 or v1.0 | with the parts from its bill of materials | see [above](#circuit-board) |
 | 2 | 1 | ESP32-S3 board (U1) | Waveshare ESP32-S3-DEV-KIT-N16R8 | 16 MB flash, 8 MB PSRAM; flash before plugging in, the USB socket is not reachable in the enclosure. For N8R8 and N32R8 see the [technical docs](technical.md#module-variants) |
 | 3 | 5 | Stepper driver TMC2209 StepStick (U4–U8) | e.g. Ulegqin TMC2209 V2.0, with heat sink | orientation: EN on the square pad (marked "EN"); check the sense resistor (see [below](#tmc2209-drivers)) |
 | 4 | 1 | Ethernet module W5500 | USR-ES1 (e.g. Joy-IT SBC-USR-ES1) | check the row spacing of 20.32 mm |
-| 5 | 1 | Clock module DS3231 with AT24C32 EEPROM | any DS3231 module | mounted flat; solder a straight 1 × 4 pin header to its 4-pin row |
-| 6 | 1 | Pin header 1 × 4, 2.54 mm, straight | – | for the clock module |
+| 5 | 1 | Clock module DS3231 with AT24C32 EEPROM | any DS3231 module; for the enclosure of board v1.1 the ZS-042 type (about 38 × 22 mm) | board v1.1: stands in a pocket of the enclosure; board v1.0: plugged in flat |
+| 6 | 1 | Connection of the clock module | board v1.1: cable, JST-XH 4-pin plug to 2.54 mm sockets; board v1.0: straight pin header 1 × 4, 2.54 mm | v1.1: **wire it by the labels**, J10 has 3.3 V, SDA, SCL, GND in this order, the module another one; v1.0: solder the header to the 4-pin row of the module |
 | 7 | 1 | Backup battery for the clock module | LIR2032 (3.6 V, rechargeable) | a CR2032 **only after removing the charging diode** on the module, see [safety](#3-electrical-safety) |
 | 8 | 1 | RGB light, common anode, with plug | Mentor 2660.8302 | check the pin assignment of the plug before connecting; in the enclosure for board v1.1 its cable is too short, add a 2 × 2 extension (2.54 mm, socket to pins, about 10 cm) |
 | 9 | 5 | Peristaltic pump with stepper motor | Kamoer KPHM100-ST | 24 V, 1.0 A, 200 full steps/rev, no gearbox; cable with JST-XH 4-pin plug |
 | 10 | 1 | Power supply 24 V DC, safety extra-low voltage (SELV) | Mean Well GST60A24-P1J (24 V / 2.5 A / 60 W) | barrel plug 5.5 × 2.1 mm, centre positive |
 | 11 | 1 | Mains cable C13 | – | for the power supply |
-| 12 | 1 | Enclosure | STL files in [`hardware/d5v1/enclosure/`](../hardware/d5v1/enclosure/), one per board version | |
+| 12 | 1 | Enclosure | STL files in [`hardware/d5v1/enclosure/`](../hardware/d5v1/enclosure/), one per board version | screws, heat-set inserts and other small parts: see the [enclosure README](../hardware/d5v1/enclosure/README.md) |
 | 13 | – | Spare pump tube BPT 3 × 5 mm, dosing tubes, check valves, holders at the tank | – | check valve or tube end above the water level |
 | 14 | 1 | Sticker for the rating plate | – | device password and setup Wi-Fi name |
 
@@ -105,10 +111,10 @@ supply, water and salt:
 
 ## 4. Building and checking the board
 
-1. Assemble the board according to the [bill of materials](../hardware/d5v1/pcb/v1.0/bom.csv); the
-   references are printed on the board. Mind the polarity of the electrolytic capacitors and the
-   cathode of the diodes. Do **not** plug in the ESP board, StepSticks, Ethernet and RTC module
-   yet.
+1. Assemble the board according to the bill of materials of its version (see
+   [above](#circuit-board)); the references are printed on the board. Mind the polarity of the
+   electrolytic capacitors and the cathode of the diodes. Do **not** plug in the ESP board,
+   StepSticks, Ethernet and RTC module yet.
 2. **Visual check:** solder bridges, cold joints, polarity of the parts.
 3. **Measure without power:** no short between 24 V and GND, 5 V and GND, 3.3 V and GND.
 4. **First power without modules:** apply 24 V (ideally from a lab supply with current limit) and
@@ -148,7 +154,7 @@ key. There are two ways:
    ```
 
 2. Flash the firmware – from a release the complete file matching the board and module
-   (`d5v1` = LGAL Doser 5, circuit board v1.0):
+   (`d5v1` = LGAL Doser 5, circuit boards v1.0 and v1.1):
 
    ```bash
    python -m esptool --chip esp32s3 write-flash 0x0 lgal_doser-0.1.0-d5v1-N16R8-full.bin
@@ -162,9 +168,10 @@ key. There are two ways:
    python3 tools/provision.py -p /dev/cu.usbmodem*
    ```
 
-   With fewer pumps built in, add e.g. `--pumps 1,2,3`: the device then comes up with exactly
-   these pumps, also after a factory reset. For circuit board v1.1 add `--board-rev 1.1`;
-   without it the firmware treats the board as v1.0.
+   **For circuit board v1.1 add `--board-rev 1.1`;** without it the firmware treats the board as
+   v1.0 and does not measure the 24 V supply. With fewer pumps built in, add e.g.
+   `--pumps 1,2,3`: the device then comes up with exactly these pumps, also after a factory
+   reset.
 
    The values can be computed again from the MAC address at any time
    (`tools/ap_password.py <MAC> --engineering`).
@@ -193,8 +200,10 @@ Details and background: [technical docs, first start-up](technical.md#first-star
 ## 6. Assembly
 
 1. Power off. Plug in ESP board, StepSticks (the right way round, with heat sink), Ethernet and
-   RTC module (with battery).
-2. Fit board, pumps, button and LED into the enclosure.
+   RTC module (with battery). On board v1.1 the RTC module connects to J10 with its cable.
+2. Fit board, pumps, button and LED into the enclosure. The one for board v1.1 has a fixed
+   order: pumps onto the front plate first, the board last, see
+   [print and parts](../hardware/d5v1/enclosure/README.md#print-and-parts).
 3. **Connect the pumps:** seen from the front, pump 1 is the left one; plug each pump into the
    plug with its number on the board (the v1.0 enclosure also shows the numbers under the heads).
 4. Stick in the rating plate, plug in the LAN cable, the power supply last.
@@ -214,7 +223,9 @@ Details and background: [technical docs, first start-up](technical.md#first-star
    and check it with "Hold to fill" in the calibration wizard.
 7. **Clock:** settings → time shows the source "time server" and the clock module without a
    warning.
-8. **Calibrate all pumps**, see the [user guide](user-guide.md#64-calibrating).
+8. **24 V supply (board v1.1):** maintenance shows "Supply" with about 24 V. Without this line the
+   board was provisioned without `--board-rev 1.1`.
+9. **Calibrate all pumps**, see the [user guide](user-guide.md#64-calibrating).
 
 ## 8. Test run without animals
 

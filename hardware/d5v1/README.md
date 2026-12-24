@@ -3,10 +3,10 @@
 
 # d5v1 – LGAL Doser 5
 
-Five pumps, circuit boards v1.0 (11/2026, built) and v1.1; both have the
+Five pumps, circuit boards v1.0 (11/2026) and v1.1 (12/2026), both built; both have the
 same pin assignment and run the same firmware. Firmware board `d5v1`, release files
-`lgal_doser-d5v1-<module>.bin` (module variants N8R8, N16R8, N32R8). Fewer than five pumps can
-be fitted on this board, see the [build guide](../../docs/build-guide.md#5-flashing-and-provisioning-the-firmware)
+`lgal_doser-<version>-d5v1-<module>.bin` (module variants N8R8, N16R8, N32R8). Fewer than five
+pumps can be fitted on this board, see the [build guide](../../docs/build-guide.md#5-flashing-and-provisioning-the-firmware)
 (`provision.py --pumps`). Board v1.1 is provisioned with `provision.py --board-rev 1.1`.
 
 | Folder | Content |
