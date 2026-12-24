@@ -31,6 +31,8 @@ All notable changes to the LGAL Doser firmware. The format follows
   names both (`grid_min`, `pump`). The same goes for a schedule or lock time that cannot be saved
   because of another pump, e.g. one whose daily limit is below its schedule: "Pump 3: The planned
   amount exceeds the daily limit".
+- Web UI: the meaning of the LED colours in the settings now also names the 24 V supply (red: none,
+  yellow: too low), as the user guide does.
 - An address of the engineering area typed into a signed-in browser, e.g. `/api/v1/hw/status`,
   reloaded endlessly between the sign-in page and that address while the area was locked. It now
   answers that the engineering area is locked. Signed out, nothing changes: the sign-in comes first

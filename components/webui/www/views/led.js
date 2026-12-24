@@ -12,12 +12,12 @@ import { SaveBar, Seg, useMsg } from '../lib/ui.js';
 add({
   en: {
     'led.title': 'Status LED', 'led.now': 'Now', 'led.legend': 'What the colours mean',
-    'led.s.critical': 'Red, fast blinking – alarm: container empty, daily limit reached, driver or clock module fault',
+    'led.s.critical': 'Red, fast blinking – alarm: container empty, daily limit reached, driver or clock module fault, no 24 V supply',
     'led.s.ota': 'White, fast blinking – firmware update running, pumps locked',
     'led.s.service': 'Magenta pulsing – calibration, filling or emptying the tube',
     'led.s.dosing': 'Blue pulsing – a pump is dosing',
     'led.s.setup_ap': 'White, slow pulsing – setup Wi-Fi is on',
-    'led.s.warning': 'Yellow, slow blinking – warning: container almost empty (lasts fewer days than the alarm threshold, standard 4), pump tube worn, no network or no valid time',
+    'led.s.warning': 'Yellow, slow blinking – warning: container almost empty (lasts fewer days than the alarm threshold, standard 4), pump tube worn, no network, no valid time or 24 V supply too low',
     'led.s.idle': 'Green – ready, connected by LAN or Wi-Fi',
     'led.s.boot': 'White fading in – starting', 'led.s.button_ap': 'White – button held 3 s', 'led.s.button_reset': 'Red – button held 10 s',
     'led.s.off': 'Off',
