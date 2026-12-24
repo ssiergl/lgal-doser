@@ -43,7 +43,7 @@ add({
     'sv.invert': 'Reverse direction (GCONF.shaft)', 'sv.all': 'Apply to all 5 pumps',
     'sv.spr': '{spr} steps/rev · max. {sps} steps/s', 'sv.present': 'driver OK', 'sv.absent': 'driver not answering',
     'sv.absent.h': 'No answer on the UART bus: driver module not plugged in, wrong slot or no 24 V supply.',
-    'sv.lim': 'Timeouts, minimum dose and grid', 'sv.prime_max': 'Priming: max. duration', 'sv.prime_hb': 'Priming: dead-man timeout',
+    'sv.lim': 'Timeouts, minimum dose and grid', 'sv.prime_max': 'Filling and emptying: max. duration', 'sv.prime_hb': 'Filling and emptying: dead-man timeout',
     'sv.min_dose': 'Smallest single dose', 'sv.limit': 'Daily limit window', 'sv.limit.calendar_day': 'Calendar day', 'sv.limit.rolling_24h': 'Rolling 24 h',
     'sv.grid': 'Schedule grid', 'sv.delay': 'Max. delay of a scheduled dose',
     'sv.tube': 'Pump tubes', 'sv.tube_life': 'Pump tube lifetime (maintenance warning)', 'sv.tube.set': 'Set', 'sv.tube.reset': 'Reset',

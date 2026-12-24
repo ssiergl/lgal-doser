@@ -71,7 +71,7 @@ add({
     'pset.pro': 'Fine-tuning', 'pset.tier': 'Speed', 'pset.retract': 'Anti-drip retraction', 'pset.retract.def': 'Standard ({r} rev.)', 'pset.retract.off': 'Off',
     'pset.retract.hint': 'Pulls the liquid back a little after each dose so the tube end does not drip.',
     'pset.retract.own': 'Own value', 'pset.rev': 'revolutions', 'pset.limit': 'Daily limit', 'pset.limit.hint': '0 = no limit',
-    'pset.dir': 'Direction of rotation', 'pset.dir.cw': 'Clockwise (CW)', 'pset.dir.ccw': 'Counter-clockwise (CCW)', 'pset.dir.hint': 'Changes only while the pump stands still. Check the flow direction afterwards by priming briefly.', 'pset.save': 'Save', 'pset.ok': 'Settings saved',
+    'pset.dir': 'Direction of rotation', 'pset.dir.cw': 'Clockwise (CW)', 'pset.dir.ccw': 'Counter-clockwise (CCW)', 'pset.dir.hint': 'Changes only while the pump stands still. Check the flow direction afterwards by filling the tube briefly.', 'pset.save': 'Save', 'pset.ok': 'Settings saved',
     'pset.thr': 'Container lasts fewer than', 'pset.warn': 'Warning', 'pset.low': 'Alarm', 'pset.thr.def': 'standard', 'pset.days': 'days',
     'pset.thr.hint': 'Days of supply from the schedule. Empty = standard from the service menu. The alarm ("almost empty", yellow LED, MQTT) must not be above the warning.',
     'pset.prohint': 'Pro settings active: {list}',

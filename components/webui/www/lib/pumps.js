@@ -9,7 +9,7 @@ import { hm as clock } from './prefs.js';
 add({
   en: {
     'pump': 'Pump {n}',
-    'st.idle': 'Ready', 'st.dosing': 'Dosing', 'st.priming': 'Priming', 'st.calibrating': 'Calibrating', 'st.draining': 'Emptying',
+    'st.idle': 'Ready', 'st.dosing': 'Dosing', 'st.priming': 'Filling', 'st.calibrating': 'Calibrating', 'st.draining': 'Emptying',
     'st.disabled': 'Off', 'st.manual_only': 'Manual only', 'st.paused': 'Paused',
     'al.low': 'Container almost empty', 'al.empty': 'Container empty',
     'al.empty.pause': 'Container empty – the pump pauses until it is refilled', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day', 'al.lt1': 'Lasts less than 1 more day',

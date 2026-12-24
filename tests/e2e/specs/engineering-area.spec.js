@@ -190,7 +190,7 @@ test('limits, container thresholds and history: checked and saved', async ({ pag
   await lim.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(lim.getByRole('status')).toHaveText('Please check: Smallest single dose (0.01 … 10)');
   await lim.getByRole('textbox', { name: /^Smallest single dose/ }).fill(String(before.min_dose_ml));
-  await lim.getByRole('textbox', { name: /^Priming: max\. duration/ }).fill('120');
+  await lim.getByRole('textbox', { name: /^Filling and emptying: max\. duration/ }).fill('120');
   await lim.getByRole('textbox', { name: /^Max\. delay of a scheduled dose/ }).fill('90');
   await lim.getByRole('radio', { name: 'Rolling 24 h' }).click();
   await save(lim);
@@ -248,7 +248,7 @@ test('saving one card keeps what is typed in another', async ({ page, cleanup })
   const typed = String(before.warn_days + 3);
   await warn.fill(typed);
   const lim = card(page, 'Timeouts, minimum dose and grid');
-  await lim.getByRole('textbox', { name: /^Priming: max\. duration/ }).fill(String(before.prime_max_s + 10));
+  await lim.getByRole('textbox', { name: /^Filling and emptying: max\. duration/ }).fill(String(before.prime_max_s + 10));
   await save(lim);
   // the shared values came again: the typed threshold is still there and still to be saved
   await expect(warn).toHaveValue(typed);
