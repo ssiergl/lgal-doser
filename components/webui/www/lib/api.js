@@ -43,10 +43,11 @@ export async function api(method, path, body, type) {
   return j;
 }
 
-// Query string from an object, undefined/null members are left out
+// Query string from an object; undefined/null members are left out, an empty text is sent (it
+// clears the name of a pump)
 export function qs(o) {
   return Object.entries(o)
-    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .filter(([, v]) => v !== undefined && v !== null)
     .map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
 }
 

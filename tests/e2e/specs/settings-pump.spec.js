@@ -281,6 +281,16 @@ test('name and operation: off greys the pump out', async ({ page, cleanup }) => 
   expect((await pumpOf(page, 1)).mode).toBe('auto');
 });
 
+test('name: an emptied field takes the name away', async ({ page, cleanup }) => {
+  await open(page, '#/pump/1');
+  const restore = cleanup(await keep(page, 1));
+  await card(page, 'Settings').getByRole('textbox', { name: 'Name' }).fill('');
+  await saveSettings(page);
+  expect((await pumpOf(page, 1)).name).toBe('');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pump 1');
+  await restore();
+});
+
 test('manual only: the schedule and boosts pause, manual doses still run', async ({ page, cleanup }) => {
   await open(page, '#/pump/1');
   const restore = cleanup(await keep(page, 1));

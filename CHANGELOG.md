@@ -21,6 +21,8 @@ All notable changes to the LGAL Doser firmware. The format follows
   too large for their field were cut to another one (`run_ma=65836` set 300 mA). Each is now refused
   with 400 `invalid_param`, `message` says what is allowed, and nothing is changed. The web UI and
   the Home Assistant integration have always sent valid values.
+- Web UI: a pump's name could not be taken away again. With the field emptied the page said
+  "Settings saved", but the old name stayed; now the pump is called "Pump 1" again.
 - An address of the engineering area typed into a signed-in browser, e.g. `/api/v1/hw/status`,
   reloaded endlessly between the sign-in page and that address while the area was locked. It now
   answers that the engineering area is locked. Signed out, nothing changes: the sign-in comes first
