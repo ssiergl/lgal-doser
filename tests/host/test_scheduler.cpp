@@ -1113,6 +1113,78 @@ static void test_long_lock() {
     CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
 }
 
+// Slots that come due while one waits are skipped at its end, in one entry with what it waited for.
+// "missed" stays for a device that was off.
+static void test_skipped_behind() {
+    const auto last = [] { return sim::last_event(history::Kind::Skip, 4); };
+    // every hour from 08:00 to 13:00, lock time until 12:50
+    CHECK(scheduler::set_schedule(3, plan({single(480, 1000), single(540, 1000), single(600, 1000), single(660, 1000),
+                                           single(720, 1000), single(780, 1000)})) == nullptr);
+    next_day();
+    lock_3_4(300);
+    sim::run_until(at(7, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    uint64_t b = total(3);
+    sim::run_until(at(12, 50, 30));
+    CHECK(total(3) == b + 1000 && last() && is_code(last(), "collision_lock"));
+    CHECK(last()->value == 4 && last()->utc == uint32_t(at(12, 50, 1)));
+    auto st = scheduler::status(3);
+    CHECK(st.skipped == 4 && is(st.last_skip_reason, "collision_lock"));
+    sim::run_until(at(13, 0, 30));
+    CHECK(total(3) == b + 2000 && scheduler::status(3).skipped == 4);
+
+    // an update when a lock time ends does not change the reason
+    next_day();
+    lock_3_4(150);
+    sim::run_until(at(7, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    sim::run_until(at(10, 19, 30));
+    sim::locked = true;
+    sim::run_until(at(10, 20, 30));
+    sim::locked = false;
+    sim::run_for(30);
+    CHECK(last()->value == 2 && is_code(last(), "collision_lock") && last()->utc > at(10, 20));
+
+    // an update alone, then a long dose of the pump itself
+    CHECK(scheduler::set_schedule(3, plan({single(480, 1000), single(485, 1000)})) == nullptr);
+    next_day();
+    b = total(3);
+    sim::run_until(at(7, 59));
+    sim::locked = true;
+    sim::run_until(at(8, 9));
+    sim::locked = false;
+    sim::run_for(30);
+    CHECK(total(3) == b + 1000 && last()->value == 1 && is_code(last(), "locked"));
+    next_day();
+    sim::run_until(at(7, 59));
+    CHECK_STR(by_hand(3, 800000, 2), "started");  // about 10 min at the high speed
+    sim::run_until(at(8, 15));
+    CHECK(total(3) == b + 802000 && last()->value == 1 && is_code(last(), "pump_busy"));
+
+    // the device off for a day after that
+    next_day();
+    sim::set_utc(at(12, 0));
+    sim::run_for(3);
+    CHECK(last()->value == 2 && is_code(last(), "missed") && is(scheduler::status(3).last_skip_reason, "missed"));
+
+    // the same after a wait while the clock ran 30 days ahead
+    next_day();
+    sim::run_until(at(7, 59));
+    sim::utc_offset += 30 * 86400;
+    sim::locked = true;
+    sim::run_for(300);
+    CHECK(scheduler::status(3).delayed && is(scheduler::status(3).delay_reason, "locked"));
+    sim::locked = false;
+    sim::utc_offset -= 30 * 86400;
+    sim::run_for(3);
+    CHECK(!scheduler::status(3).delayed && sim::utc() > at(8, 0));
+    sim::set_utc(at(12, 0));  // off over the slot of 08:05
+    sim::run_for(3);
+    CHECK(last()->value == 1 && is_code(last(), "missed"));
+    CHECK(scheduler::set_schedule(3, sched::PumpSchedule{}) == nullptr);
+    CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
+}
+
 // A dose of the pump itself ends by itself as well: one that takes longer than max_delay_min does not
 // cost the slot that comes due meanwhile. Filling the tube is no dose: there the limit counts.
 static void test_long_dose() {
@@ -1303,6 +1375,8 @@ int main(int argc, char**) {
     test_queue_holds_slot();
     std::printf("Scheduler: lock time longer than the limit of a delay\n");
     test_long_lock();
+    std::printf("Scheduler: slots due behind a waiting one\n");
+    test_skipped_behind();
     std::printf("Scheduler: slot due during a long dose of the pump\n");
     test_long_dose();
     std::printf("Scheduler: queued dose without a valid clock\n");

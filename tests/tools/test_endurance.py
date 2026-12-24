@@ -61,6 +61,19 @@ def test_match_doses_too_late_is_missing():
     assert m["missing"] == [at("18 09:00:00")] and m["extra"] == 1
 
 
+def test_match_doses_behind_a_lock_time():
+    # 08:00 waited until 12:50 for a lock time, the next four came due meanwhile
+    plan = [(at(f"18 {h:02}:00:00"), 5.0) for h in range(8, 14)]
+    events = [ev("skip", "18 12:50:01", "collision_lock", count=4),
+              ev("dose", "18 12:50:09", "success", target_ml=5.0, done_ml=5.0),
+              ev("dose", "18 13:00:09", "success", target_ml=5.0, done_ml=5.0)]
+    m = endurance.match_doses(plan, events, at("18 07:00:00"), at("18 20:00:00"), 340 * 60)
+    assert (m["planned"], m["done"], m["skipped"], m["missing"], m["extra"]) == (6, 2, {"collision_lock": 4}, [], 0)
+    # skips count however long ago the slots were
+    m = endurance.match_doses(plan, events[:1], at("18 07:00:00"), at("18 20:00:00"), 10 * 60)
+    assert m["skipped"] == {"collision_lock": 4}
+
+
 class Answers:
     """A device with fixed answers, one per path"""
     eng_key = None

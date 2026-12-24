@@ -25,7 +25,7 @@
 // kinds: dose, prime, drain, calib_run, skip, container, calibration, tube, alarm, alarm_end,
 //        boost, mode, schedule, settings, locks, system (history_core.h)
 // codes: results (success, aborted, fault, locked, heartbeat_lost, ...), skip reasons (missed,
-//        daily_limit, delay_timeout, ...), changes (set, refilled, cleared, started, ...), alarms
+//        collision_lock, daily_limit, ...), changes (set, refilled, cleared, started, ...), alarms
 //        (container_low, tube_worn, rtc_fault, supply_missing, supply_low, ...) and events of the
 //        device (boot, updated, restored, ...); unknown: other
 

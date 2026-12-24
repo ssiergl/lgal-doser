@@ -170,6 +170,8 @@ test('events: the text of every kind', async ({ page }) => {
     [ev('drain', 4, 'manual', 'success', { target_ml: 0, done_ml: 6.2 }), 'Emptying · manual', '6.2 ml', 'done', 'mut'],
     [ev('calib_run', 1, 'manual', 'success', { target_ml: 10, done_ml: 10 }), 'Calibration run · manual', '10 ml', 'done', 'mut'],
     [ev('skip', 1, 'schedule', 'missed', { count: 3 }), 'Skipped', '3 doses', 'missed (device off)', 'warn'],
+    [ev('skip', 1, 'schedule', 'collision_lock', { count: 4 }), 'Skipped', '4 doses', 'lock time', 'warn'],
+    [ev('skip', 1, 'schedule', 'delay_timeout', { target_ml: 2, count: 1 }), 'Skipped', '2 ml', 'waited too long', 'warn'],
     [ev('skip', 2, 'schedule', 'daily_limit', { target_ml: 2, count: 1 }), 'Skipped', '2 ml', 'daily limit reached', 'warn'],
     [ev('skip', 5, 'schedule', 'container_empty', { target_ml: 2, count: 1 }), 'Skipped', '2 ml', 'container empty', 'warn'],
     [ev('container', 2, 'manual', 'set', { remaining_ml: 1500, capacity_ml: 2000 }), 'Container · manual', /^1,?500 of 2,?000 ml$/, 'changed', 'mut'],

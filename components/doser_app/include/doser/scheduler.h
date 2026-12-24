@@ -10,7 +10,8 @@
 //   * started             -> dosing::dose(), trigger "schedule" or "boost"
 //   * lock time           -> waits until it is over, and so behind a dose of the pump itself
 //   * busy otherwise      -> waits (update, filling ...), dropped after max_delay_min
-//   * missed (power loss) -> skipped or caught up (policy per pump)
+//   * missed (power loss) -> skipped or caught up (policy per pump); the same
+//                            while another slot waited, with what it waited for
 //   * rejected            -> skipped with reason (daily limit, empty, mode ...)
 // Without a valid clock nothing is scheduled.
 //
@@ -94,7 +95,7 @@ struct Status {
     int64_t queued_since;
     // statistics
     uint32_t skipped;  // slots skipped today
-    const char* last_skip_reason;  // "missed", "daily_limit", "delay_timeout", ...
+    const char* last_skip_reason;  // "missed", "collision_lock", "daily_limit", "delay_timeout", ...
     int64_t last_skip_at;
     // end of the last dose of the pump that delivered something, whatever
     // started it (dosing::Status::last_dose_at), 0 = unknown

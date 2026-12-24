@@ -164,3 +164,20 @@ test.describe('collisions', () => {
     expect(await locksOf(page)).toEqual(before);
   });
 });
+
+// A scheduled dose that cannot start yet: the note names the lock time only when it waits for one
+test('a waiting dose is shown with its reason', async ({ page }) => {
+  let reason = 'collision_lock';
+  await page.route('**/api/v1/schedule/status', async route => {
+    const res = await route.fetch();
+    const j = await res.json();
+    j.pumps[1].delayed = { reason, since: 1794000000, since_local: '2026-11-07 08:00', retry_at: null, retry_local: null };
+    await route.fulfill({ response: res, json: j });
+  });
+  await open(page, '#/pump/2');
+  const note = page.locator('section.notice.warn');
+  await expect(note.getByText('Dose waiting (lock time)', { exact: true })).toBeVisible();
+  reason = 'locked';
+  await page.reload();
+  await expect(note.getByText('Dose waiting', { exact: true })).toBeVisible();
+});

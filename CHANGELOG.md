@@ -58,6 +58,10 @@ All notable changes to the LGAL Doser firmware. The format follows
   time or a daily limit could stay blocked until that date: the lock time did not end, and the amount
   dosed meanwhile counted towards the limit of every day. Such a dose now counts as given at the
   moment the clock is right again.
+- History: doses that came due while another one of the pump waited, e.g. for a lock time, were
+  listed as "missed (device off)" although the device was running. They now have the reason of the
+  wait: lock time, pump busy or locked (update). The note at a waiting dose names the lock time only
+  when it waits for one.
 - API and Home Assistant: as long as the device has no valid time, the last run of a pump has no time
   (`at` 0, unknown in Home Assistant) instead of a date in 1970.
 - Web UI: showing the device log after the session has ended leads to the sign-in and back, as every

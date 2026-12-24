@@ -49,6 +49,7 @@ END_MARGIN_S = 15 * 60         # doses planned this close to the end are not che
 EARLY_S = 60                   # a dose event this much before its slot still belongs to it
 DEFAULT_MAX_DELAY_MIN = 30     # engineering/scheduler max_delay_min (factory value)
 BAD_ALARMS = {"fault", "driver_unavailable", "rtc_fault", "supply_missing"}
+LATE_SKIPS = {"missed", "collision_lock", "pump_busy", "locked"}  # written after an outage or behind a waiting dose
 
 
 def fmt_dur(s):
@@ -143,8 +144,8 @@ def match_doses(slots, events, start, end, late_max_s):
     start - late_max to end take part, but only those between start and end - END_MARGIN_S are
     reported: the others absorb the events that belong to them. An event belongs to the latest
     open slot before it (a dose may start up to late_max after its slot); a skip with "count"
-    covers that many slots, and a "missed" skip (written after an outage) any number of hours
-    after them. Returns {"planned", "done", "ml", "short", "skipped": {code: n},
+    covers that many slots, and one of LATE_SKIPS (written after an outage, or when a dose that
+    waited has started) any number of hours after them. Returns {"planned", "done", "ml", "short", "skipped": {code: n},
     "failed": {code: n}, "missing": [datetime], "extra": n}."""
     lo, hi = start - datetime.timedelta(seconds=late_max_s), end
     first, last = start, end - datetime.timedelta(seconds=END_MARGIN_S)
@@ -155,13 +156,13 @@ def match_doses(slots, events, start, end, late_max_s):
     early = datetime.timedelta(seconds=EARLY_S)
     late = datetime.timedelta(seconds=late_max_s)
     for e in evs:
-        missed = e["kind"] == "skip" and e["code"] == "missed"
+        behind = e["kind"] == "skip" and e["code"] in LATE_SKIPS
         for slot in reversed(plan):
             if not e["_left"]:
                 break
             if slot[1] is not None or slot[0] > e["_t"] + early:
                 continue
-            if e["_t"] - slot[0] > late and not missed:
+            if e["_t"] - slot[0] > late and not behind:
                 break
             slot[1] = e
             e["_left"] -= 1

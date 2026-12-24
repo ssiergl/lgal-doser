@@ -42,6 +42,9 @@ struct PumpRt {
     uint32_t share = 0;  // boost share taken for it
     int64_t pending_since = 0;
     Wait wait;
+    // what held up the last waiting slot, and until when: slots that came due meanwhile go by it
+    const char* held_by = nullptr;
+    int64_t held_until = 0;
     // queued manual dose (lock policy "queue")
     bool queued = false;
     uint32_t q_ul = 0;
@@ -135,6 +138,12 @@ void log_skip(int p, const char* reason, uint32_t ul, int count, int64_t now) {
     e.target_ul = ul;
     e.value = count;
     history::record(e);
+}
+
+// Why a slot that was due at `utc` did not run in time: another one of the pump waited then, or the
+// device was off ("missed")
+const char* late_reason(const PumpRt& r, int64_t utc) {
+    return r.held_by && utc <= r.held_until ? r.held_by : "missed";
 }
 
 void skip(int p, const char* reason, const sched::Due& d, int64_t now) {
@@ -235,6 +244,7 @@ bool restart_if_ahead(int p, int64_t now) {
         r.pending = false;
         r.wait = Wait{};
     }
+    r.held_by = nullptr;  // held_until is ahead as well
     r.run.cursor = sched::Cursor{now, UINT32_MAX};
     recount_boost(r);
     return true;
@@ -279,7 +289,13 @@ void try_start(int p, int64_t now) {
         return;
     }
     const char* before = r.wait.reason;
-    if (wait_on(p, r.wait, e, retry, now)) {
+    const bool waits = wait_on(p, r.wait, e, retry, now);
+    if (r.wait.reason) {
+        // an update or a dose at the end of a lock time: the lock time was the reason
+        if (!is(r.held_by, "collision_lock")) r.held_by = r.wait.reason;
+        r.held_until = now;
+    }
+    if (waits) {
         if (!is(before, r.wait.reason)) ESP_LOGI(TAG, "Pump %d: slot delayed (%s)", p + 1, r.wait.reason);
         return;
     }
@@ -333,16 +349,16 @@ void process(int p, int64_t now) {
             r.run.cursor = c;
             pass_boost(p, c.utc, n);
             count_skips(r, n, now);
-            r.last_skip_reason = "missed";
+            r.last_skip_reason = late_reason(r, c.utc);
             r.last_skip_at = now;
             save(p);
-            log_skip(p, "missed", 0, n, now);
-            ESP_LOGW(TAG, "Pump %d: %d missed slots skipped", p + 1, n);
+            log_skip(p, r.last_skip_reason, 0, n, now);
+            ESP_LOGW(TAG, "Pump %d: %d late slots skipped: %s", p + 1, n, r.last_skip_reason);
         }
     }
     if (!sched::next_due(r.sch, s_zone, s_cfg.grid_min, r.run.cursor, now, &d)) return;
     if (sched::on_due(r.sch, d, now) == sched::Action::SkipMissed) {
-        skip(p, "missed", d, now);
+        skip(p, late_reason(r, d.utc), d, now);
         return;
     }
     r.due = d;
@@ -350,6 +366,7 @@ void process(int p, int64_t now) {
     r.pending = true;
     r.pending_since = now;
     r.wait = Wait{nullptr, 0, now};
+    r.held_by = nullptr;
     try_start(p, now);
 }
 

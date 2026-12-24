@@ -305,10 +305,11 @@ and the card warns. A boost ends by itself and can be ended earlier. It needs a 
 | Daily limit reached | a dose was skipped → check schedule and limit |
 | Driver fault in the last run | check motor or cable; if it happens again: set the pump to "off" |
 | Dose waiting (lock time) | another pump has just dosed; the dose starts when the lock time is over → nothing to do |
+| Dose waiting | the pump is still dosing or being filled, or an update is running; the dose starts right after that → nothing to do |
 | Calibration missing / too old | calibrate the pump |
 | New pump tube – calibrate again | after "Pump tube replaced" |
 | Replace the pump tube | its lifetime is reached → replace it |
-| Skipped doses | e.g. after a power cut; the reason is in the history |
+| Skipped doses | e.g. after a power cut, or because they came due while another dose of the pump waited for a lock time; the reason is in the history |
 | No valid time | schedules pause; check network/time server or set the time |
 
 ### History

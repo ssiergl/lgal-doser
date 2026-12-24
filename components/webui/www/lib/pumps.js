@@ -15,7 +15,7 @@ add({
     'al.empty.pause': 'Container empty – the pump pauses until it is refilled', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day', 'al.lt1': 'Lasts less than 1 more day',
     'al.uncal': 'Not calibrated', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New pump tube – calibrate again', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the pump tube',
     'al.fault': 'Last run stopped: driver fault',
-    'al.delayed': 'Dose waiting (lock time)', 'al.skipped': '{n} doses skipped today', 'al.calib': 'Enter the measured amount',
+    'al.delayed': 'Dose waiting (lock time)', 'al.waiting': 'Dose waiting', 'al.skipped': '{n} doses skipped today', 'al.calib': 'Enter the measured amount',
     'day.tomorrow': 'tomorrow',
     'ct.untracked': 'not tracked',
     'ct.empty': 'Empty', 'ct.left': '{ml} ml left',
@@ -80,7 +80,7 @@ export function alerts(p, sp) {
   if (isEmpty(c)) out.push({ cls: 'err', text: t(c.on_empty === 'pause' ? 'al.empty.pause' : 'al.empty') });
   else if (dc === 'err') out.push({ cls: 'err', text: t('al.low') });
   else if (dc === 'warn') out.push({ cls: 'warn', text: lastsText(d) });
-  if (sp && sp.delayed) out.push({ cls: 'warn', text: t('al.delayed') });
+  if (sp && sp.delayed) out.push({ cls: 'warn', text: t(sp.delayed.reason === 'collision_lock' ? 'al.delayed' : 'al.waiting') });
   if (p.daily.limit_ml && p.daily.used_ml >= p.daily.limit_ml) out.push({ cls: 'warn', text: t('al.limit') });
   if (sp && sp.skipped) out.push({ cls: 'warn', text: t('al.skipped', { n: sp.skipped }) });
   if (!p.calibration.calibrated && p.mode !== 'disabled') out.push({ cls: 'warn', text: t('al.uncal') });
