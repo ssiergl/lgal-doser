@@ -47,6 +47,8 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Web UI: the meaning of the LED colours in the settings now also names the 24 V supply (red: none,
   yellow: too low), as the user guide does.
 - Web UI: filling the tube is called the same everywhere, "Filling", not "Priming" in some places.
+  Two texts named a "service menu" or "service area" that does not exist: the lock message now says
+  engineering area, and the hint on a pump's container thresholds just "Empty = standard".
 - An address of the engineering area typed into a signed-in browser, e.g. `/api/v1/hw/status`,
   reloaded endlessly between the sign-in page and that address while the area was locked. It now
   answers that the engineering area is locked. Signed out, nothing changes: the sign-in comes first

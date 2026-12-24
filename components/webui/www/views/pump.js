@@ -73,7 +73,7 @@ add({
     'pset.retract.own': 'Own value', 'pset.rev': 'revolutions', 'pset.limit': 'Daily limit', 'pset.limit.hint': '0 = no limit',
     'pset.dir': 'Direction of rotation', 'pset.dir.cw': 'Clockwise (CW)', 'pset.dir.ccw': 'Counter-clockwise (CCW)', 'pset.dir.hint': 'Changes only while the pump stands still. Check the flow direction afterwards by filling the tube briefly.', 'pset.save': 'Save', 'pset.ok': 'Settings saved',
     'pset.thr': 'Container lasts fewer than', 'pset.warn': 'Warning', 'pset.low': 'Alarm', 'pset.thr.def': 'standard', 'pset.days': 'days',
-    'pset.thr.hint': 'Days of supply from the schedule. Empty = standard from the service menu. The alarm ("almost empty", yellow LED, MQTT) must not be above the warning.',
+    'pset.thr.hint': 'Days of supply from the schedule. Empty = standard. The alarm ("almost empty", yellow LED, MQTT) must not be above the warning.',
     'pset.prohint': 'Pro settings active: {list}',
     'pset.empty': 'When the container is empty', 'pset.empty.continue': 'Keep dosing', 'pset.empty.pause': 'Pause',
     'pset.empty.hint.continue': 'The content is only calculated, there may be some left. What is dosed from then on is counted and can be made up after refilling.',

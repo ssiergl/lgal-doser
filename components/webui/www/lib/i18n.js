@@ -106,7 +106,7 @@ add({
     'err.collision_lock': 'Lock time running',
     'err.storage_error': 'Could not save',
     'err.unauthorized': 'Please log in again',
-    'err.engineering_locked': 'Service area is locked',
+    'err.engineering_locked': 'Engineering area is locked',
     'err.no_calibration_run': 'No calibration run to apply',
     'err.measured_out_of_range': 'Measured amount is implausible – please measure again',
     'err.speed_out_of_range': 'Speed not possible with this calibration',
