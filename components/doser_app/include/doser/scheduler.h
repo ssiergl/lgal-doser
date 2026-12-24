@@ -41,9 +41,10 @@ const char* set_schedule(int pump, const sched::PumpSchedule& s, SaveResult* r =
 sched::PumpSchedule schedule(int pump);
 const char* set_locks(const sched::Locks& l, SaveResult* r = nullptr, history::Source source = history::Source::None);
 sched::Locks locks();
-// All schedules and the lock rules at once (restore of a backup): checked
+// All schedules, the lock rules and the parameters at once (restore of a backup): checked
 // together, nothing is changed if they do not fit
-const char* set_all(const sched::PumpSchedule (&all)[kMaxPumps], const sched::Locks& l, SaveResult* r = nullptr);
+const char* set_all(const sched::PumpSchedule (&all)[kMaxPumps], const sched::Locks& l, const sched::Config& c,
+                    SaveResult* r = nullptr);
 // The saved plans must fit the new grid (reason in r), otherwise nothing is changed
 const char* set_config(const sched::Config& c, SaveResult* r = nullptr);
 sched::Config config();

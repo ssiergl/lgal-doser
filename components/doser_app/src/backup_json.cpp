@@ -434,4 +434,26 @@ bool parse(const JsonValue& v, const Data& base, int32_t today, Data* out, Error
     return true;
 }
 
+bool fits(const Data& base, const Data& d, uint8_t parts, int32_t today, Error* err, sched::Validation* v,
+          sched::Conflict* out, int max_out) {
+    if (!(parts & (kPumps | kEngineering))) return true;
+    const Data& pumps = parts & kPumps ? d : base;
+    const Data& eng = parts & kEngineering ? d : base;
+    sched::Context ctx;
+    ctx.min_dose_ul = eng.dosing.min_dose_ul;
+    ctx.grid_min = eng.scheduler.grid_min;
+    ctx.today = today < 0 ? 0 : today;
+    for (int i = 0; i < kMaxPumps; ++i) {
+        const dose::PumpSettings& p = pumps.pumps[i];
+        const motion::PumpConfig& hw = eng.hw[i];
+        // refused with the settings of a pump, not with the service values
+        if ((parts & kPumps) && dose::low_days(p, eng.dosing) > dose::warn_days(p, eng.dosing))
+            return failf(err, "pumps[%d].%s", i, "low_days");
+        ctx.run[i] = sched::run_params(p, eng.dosing, hw.accel_or_default(), hw.steps_per_rev());
+        ctx.daily_limit_ul[i] = p.daily_limit_ul;
+    }
+    *v = sched::validate(pumps.schedules, pumps.locks, ctx, out, max_out);
+    return !v->error;
+}
+
 }  // namespace doser::backup

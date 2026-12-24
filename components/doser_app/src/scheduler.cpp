@@ -538,18 +538,20 @@ sched::Locks locks() {
     return s_locks;
 }
 
-const char* set_all(const sched::PumpSchedule (&all)[kN], const sched::Locks& l, SaveResult* r) {
+const char* set_all(const sched::PumpSchedule (&all)[kN], const sched::Locks& l, const sched::Config& c,
+                    SaveResult* r) {
     if (!s_mx) return "invalid_param";
-    if (l.manual > sched::ManualDuringLock::Ask) return "invalid_param";
+    if (l.manual > sched::ManualDuringLock::Ask || sched::validate(c)) return "invalid_param";
     sched::Context ctx = make_context();
     const auto ts = lgal::timesync::status();
     Guard g;
     ctx.today = ts.valid ? local_day(ts.utc) : 0;
     for (int q = 0; q < kN; ++q) s_all[q] = all[q];
-    if (const char* e = check_all(l, s_cfg, ctx, r)) return e;
+    if (const char* e = check_all(l, c, ctx, r)) return e;
     for (int q = 0; q < kN; ++q)
         if (schedule_store::save_schedule(q, all[q]) != ESP_OK) return "storage_error";
-    if (schedule_store::save_locks(l) != ESP_OK) return "storage_error";
+    if (schedule_store::save_locks(l) != ESP_OK || schedule_store::save_config(c) != ESP_OK) return "storage_error";
+    s_cfg = c;
     for (int q = 0; q < kN; ++q) adopt(q, all[q], ts);
     s_locks = l;
     dosing::set_locks(l);

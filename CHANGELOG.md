@@ -31,6 +31,12 @@ All notable changes to the LGAL Doser firmware. The format follows
   names both (`grid_min`, `pump`). The same goes for a schedule or lock time that cannot be saved
   because of another pump, e.g. one whose daily limit is below its schedule: "Pump 3: The planned
   amount exceeds the daily limit".
+- Restoring a backup: the device now checks the state after the restore as a whole before it changes
+  anything: time grid, pump speeds, schedules, lock times and daily limits together, for parts that
+  are not chosen with the current values. Until now a backup with another time grid was refused
+  because of the schedules on the device, which it replaces anyway, and a refused restore had
+  already changed some of the values. Now nothing is changed when the schedules would not fit, and
+  the message says which pump and why. A dose that comes due during a restore starts right after it.
 - Web UI: the meaning of the LED colours in the settings now also names the 24 V supply (red: none,
   yellow: too low), as the user guide does.
 - An address of the engineering area typed into a signed-in browser, e.g. `/api/v1/hw/status`,

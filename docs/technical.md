@@ -759,7 +759,7 @@ the sign-in, setup and `/recovery` pages and in the settings of the web UI.
 | GET / POST | `/api/v1/history/settings?keep_days=30` | retention `keep_days` (30–90, 90 by default; a shorter time from an older firmware or backup is raised to 30); changing only with engineering unlock |
 | DELETE | `/api/v1/history` | delete the history and reset today's amounts and skipped doses (engineering) |
 | GET | `/api/v1/backup?secrets=0\|1` | backup of the whole configuration (engineering, see [Backup](#backup-m6)) |
-| POST | `/api/v1/backup?parts=system,network,pumps,engineering,mqtt,auth` | restore a backup (engineering); everything checked first, then the chosen parts applied; 409 `pump_busy` while a pump runs |
+| POST | `/api/v1/backup?parts=system,network,pumps,engineering,mqtt,auth` | restore a backup (engineering); everything checked first, then the chosen parts applied; 409 `pump_busy` while a pump runs, 409 with the reason when the schedules would not fit afterwards (see [Backup](#backup-m6)) |
 | GET / PUT | `/api/v1/mqtt` | MQTT settings (without password, `password_set`), base topic and port in use, `name_topic` (base topic with the current host name), connection status `disabled\|connecting\|connected` with the last error, CA info; PUT partial, leave out the password = keep, `""` = delete |
 | PUT / DELETE | `/api/v1/mqtt/ca` | CA certificate(s) as PEM text in the body (max. 8 KB, checked) or remove (409 `ca_in_use` while TLS "own CA certificate" is active) |
 | GET / POST | `/api/v1/engineering/dosing?…` | super admin: `retract_rev`, `calib_ml`, `tier1_rpm`…`tier3_rpm`, `prime_max_s`, `prime_heartbeat_ms`, `min_dose_ml`, `tube_life_h`, `limit_mode=calendar_day\|rolling_24h`, `warn_days` (warning when the container lasts fewer days, default 7), `low_days` (alarm "almost empty", default 4; 0 = off each, alarm at most equal to warning) |
@@ -1028,8 +1028,13 @@ part of it. Selectable on export:
 On restore the page shows device, firmware and date of the backup and lets you choose the parts;
 network and credentials are deselected beforehand. The firmware checks the whole document
 (format, version, every value like the individual endpoints) before applying anything, and
-rejects it while a pump runs. Credentials sign everyone out; a new network applies 2 s after the
-response. The engineering key (manufacturer) is never part of the backup.
+rejects it while a pump runs. It checks the state after the restore as well, as on every save of
+a schedule: time grid, run times (speed, calibration, drivers), schedules, lock times and daily
+limits together, for parts that are not chosen with the current values. If they do not fit,
+nothing is changed and the answer is a 409 with the reason (`pump`, `entry`, `conflicts`,
+`grid_min` as in [Schedule](#schedule-m3)). A dose that comes due during a restore starts right
+after it. Credentials sign everyone out; a new network applies 2 s after the response. The
+engineering key (manufacturer) is never part of the backup.
 
 ## Engineering menu (M6)
 

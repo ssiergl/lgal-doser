@@ -42,6 +42,9 @@ void t_backup(const Bytes& b) {
     if (bk::parse(doc.root(), g_base, 20764, d.get(), &err)) {
         lgal::Json j;  // a parsed document must write again
         bk::write(j, *d, {"1.0.0", "doser", 0});
+        sched::Validation v;
+        sched::Conflict cf[4];
+        if (!bk::fits(g_base, *d, d->parts, 20764, &err, &v, cf, 4) && !err.code && !v.error) std::abort();
     } else if (!err.code) {
         std::abort();  // a rejection always names its reason
     }
@@ -106,6 +109,17 @@ std::string backup_seed() {
         d.pumps[i].ul_per_rev = 340.5f;
         d.hw[i] = motion::PumpConfig{};
     }
+    d.schedules[0].kind = sched::Kind::Spread;
+    d.schedules[0].start_min = 480;
+    d.schedules[0].end_min = 1200;
+    d.schedules[0].count = 12;
+    d.schedules[0].amount_ul = 60000;
+    d.schedules[1].kind = sched::Kind::Times;
+    d.schedules[1].time_count = 2;
+    d.schedules[1].times[0] = {510, 0, 5000};
+    d.schedules[1].times[1] = {1230, 0, 2500};
+    d.locks.count = 1;
+    d.locks.rules[0] = {0, 1, 5};
     d.fitted = 0x0F;
     d.history_keep_days = 90;
     lgal::Json j;

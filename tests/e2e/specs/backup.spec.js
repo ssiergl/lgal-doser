@@ -107,6 +107,32 @@ test('restore: wrong files, chosen parts, asks first', async ({ page, cleanup },
   await expect(restore).toBeHidden();
 });
 
+// The device checks the state after the restore as a whole and says what does not fit
+test.describe('schedules that would not fit', () => {
+  test.use({ allowErrors: /status of 409 .*\/api\/v1\/backup/ });
+
+  test('nothing is restored, the reason names the pump, the grid and the doses', async ({ page, cleanup }) => {
+    await unlockEngineering(page, cleanup);
+    const c = card(page);
+    let error;
+    await page.route('**/api/v1/backup?parts=*', r => r.fulfill({ status: 409, json: { error } }));
+    const { file } = await download(page, c);
+    await load(c, file);
+    const refused = async (body, text) => {
+      error = body;
+      await c.getByRole('button', { name: 'Restore' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
+      await expect(c.getByRole('status')).toHaveText('Nothing was restored, the schedules would not fit afterwards: ' + text);
+      await expect(c.getByRole('button', { name: 'Restore' })).toBeEnabled();  // the file stays for another try
+    };
+    await refused({ code: 'off_grid', pump: 1, entry: 1, grid_min: 15 }, 'Pump 1: Times must be on the 15-minute grid');
+    await refused({
+      code: 'conflict', grid_min: 5,
+      conflicts: [{ code: 'collision_lock', first: { pump: 1, time: '08:00' }, second: { pump: 2, time: '08:10' }, next_day: false, gap_min: 5 }],
+    }, 'Pump 1 08:00 and pump 2 08:10: lock time 5 min');
+  });
+});
+
 test.describe('signed out', () => {
   // WebKit reports the requests that the move to the sign-in page cuts off
   test.use({ allowErrors: /access control checks|Load failed|NetworkError when attempting|network connection was lost/ });

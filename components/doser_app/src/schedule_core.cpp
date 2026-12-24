@@ -231,6 +231,16 @@ int plan_day_doses(const PumpSchedule& s) {
 }
 
 // ---------------------------------------------------------------------------
+RunParams run_params(const dose::PumpSettings& p, const dose::Engineering& e, uint32_t accel, uint32_t steps_per_rev) {
+    RunParams r;
+    r.ul_per_rev = dose::ul_per_rev(p);
+    r.rpm = e.tier_rpm[p.speed_tier < dose::kTiers ? p.speed_tier : 1];
+    r.retract_mrev = dose::retract_mrev(p, e);
+    const uint32_t rpm_s = steps_per_rev ? accel * 60 / steps_per_rev : 600;
+    r.accel_rpm_s = static_cast<uint16_t>(rpm_s < 1 ? 1 : rpm_s > 60000 ? 60000 : rpm_s);
+    return r;
+}
+
 uint32_t run_seconds(uint32_t ul, const RunParams& p) {
     const double rps = (p.rpm ? p.rpm : 1) / 60.0;
     const double accel = (p.accel_rpm_s ? p.accel_rpm_s : 600) / 60.0;

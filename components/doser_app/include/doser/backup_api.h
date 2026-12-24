@@ -11,11 +11,15 @@
 //                                       JSON body = a backup document. Restores the
 //                                       chosen parts that the document contains
 //                                       (default: all of them). Everything is
-//                                       validated first; 409 pump_busy while a pump
-//                                       runs. Response {"status":"ok","applied":[..],
-//                                       "network_changed","signed_out"}; on a failure
-//                                       while applying the error names "part" and
-//                                       lists what was "applied" before.
+//                                       validated first, also that the schedules fit
+//                                       the state after the restore: 409 with the
+//                                       reason as for a refused schedule
+//                                       (schedule_api.h), nothing is changed then. 409
+//                                       pump_busy while a pump runs. Response
+//                                       {"status":"ok","applied":[..],
+//                                       "network_changed","signed_out"}; on a storage
+//                                       error while applying the error names "part"
+//                                       and lists what was "applied" before.
 //
 // Restoring "auth" replaces the admin password and API keys and signs out every
 // session (also the one that restored). "network" is applied 2 s after the

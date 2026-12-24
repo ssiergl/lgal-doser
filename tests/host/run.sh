@@ -108,10 +108,17 @@ $CXX \
     components/doser_app/src/scheduler.cpp \
     components/doser_app/src/history_core.cpp \
     components/doser_app/src/schedule_core.cpp \
+    components/doser_app/src/schedule_json.cpp \
+    components/doser_app/src/backup_json.cpp \
     components/doser_app/src/dosing.cpp \
     components/doser_app/src/dosing_core.cpp \
     components/doser_hal/src/posix_tz.cpp \
     components/doser_hal/src/tmc2209_proto.cpp \
+    components/lgal_core/src/device_name.cpp \
+    components/lgal_core/src/mqtt_config.cpp \
+    components/lgal_core/src/net_config.cpp \
+    components/lgal_core/src/json.cpp \
+    components/lgal_core/src/json_reader.cpp \
     -o "$OUT/scheduler"
 "$OUT/scheduler" $1
 

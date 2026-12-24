@@ -320,11 +320,96 @@ static void test_errors() {
                  "ca_missing", "mqtt.tls");
 }
 
+static sched::PumpSchedule single(uint16_t minute, uint32_t ul) {
+    sched::PumpSchedule s;
+    s.kind = sched::Kind::Times;
+    s.time_count = 1;
+    s.times[0] = {minute, 0, ul};
+    return s;
+}
+
+// The state after the restore is checked as a whole before anything changes
+static void test_fits() {
+    std::printf("State after the restore\n");
+    static bk::Data base, d;
+    bk::Error err;
+    sched::Validation v;
+    sched::Conflict cf[4];
+    const auto fits = [&](uint8_t parts) {
+        err = {};
+        v = {};
+        return bk::fits(base, d, parts, kToday, &err, &v, cf, 4);
+    };
+    const uint8_t both = bk::kPumps | bk::kEngineering;
+    base = {};
+    sample(&d);
+    CHECK(fits(bk::kAllParts));
+
+    // the plans on the device do not fit the grid of the backup, but it brings its own
+    base.schedules[0] = single(8 * 60 + 5, 1000);
+    d = {};
+    d.schedules[0] = single(8 * 60 + 15, 1000);
+    d.scheduler.grid_min = 15;
+    CHECK(fits(both));
+    CHECK(fits(bk::kPumps));  // 08:15 on the grid of 5 min
+    CHECK(!fits(bk::kEngineering) && !err.code && v.pump == 0 && v.entry == 0 && !std::strcmp(v.error, "off_grid"));
+    CHECK(!bk::fits(base, d, bk::kEngineering, -1, &err, &v, cf, 4));  // without a valid clock as well
+    // a backup that does not fit itself
+    d.schedules[0] = single(8 * 60 + 5, 1000);
+    CHECK(!fits(both) && !std::strcmp(v.error, "off_grid"));
+    // the other parts do not depend on it
+    CHECK(fits(bk::kSystem | bk::kNetwork | bk::kMqtt | bk::kAuth));
+
+    // slower pumps: 100 ml take 9 min instead of 2, too long for the next dose of the device
+    base = {};
+    base.schedules[1] = single(8 * 60, 100000);
+    base.schedules[2] = single(8 * 60 + 10, 1000);
+    base.locks.count = 1;
+    base.locks.rules[0] = {1, 2, 5};
+    d = {};
+    CHECK(fits(bk::kEngineering));
+    for (auto& rpm : d.dosing.tier_rpm) rpm = 40;
+    CHECK(!fits(bk::kEngineering) && v.conflicts == 1 && !std::strcmp(v.error, "conflict"));
+    CHECK(cf[0].first.pump == 1 && cf[0].second.pump == 2 && !std::strcmp(cf[0].code, "collision_lock"));
+    CHECK(fits(both));  // the plans are replaced as well (none in the backup)
+
+    // drivers with a slow ramp: the first dose is not over when the next one starts
+    base = {};
+    base.scheduler.grid_min = 1;
+    base.schedules[0] = single(8 * 60, 10000);
+    base.schedules[0].time_count = 2;
+    base.schedules[0].times[1] = {8 * 60 + 1, 0, 10000};
+    d = base;
+    d.hw[0].accel = 100;
+    CHECK(fits(bk::kPumps));  // the drivers stay as they are
+    CHECK(!fits(bk::kEngineering) && v.conflicts == 1 && !std::strcmp(cf[0].code, "overlap"));
+    CHECK(!fits(both) && v.conflicts == 1);
+
+    // daily limit, smallest dose
+    base = {};
+    d = {};
+    d.schedules[3] = single(12 * 60, 5000);
+    d.pumps[3].daily_limit_ul = 4000;
+    CHECK(!fits(bk::kPumps) && v.pump == 3 && !std::strcmp(v.error, "exceeds_daily_limit"));
+    d.pumps[3].daily_limit_ul = 5000;
+    CHECK(fits(bk::kPumps));
+    base.dosing.min_dose_ul = 6000;
+    CHECK(!fits(bk::kPumps) && v.pump == 3 && !std::strcmp(v.error, "dose_too_small"));
+    CHECK(fits(both));
+
+    // alarm threshold of the service values above the warning threshold of a pump
+    d.pumps[2].warn_days = 3;
+    CHECK(!fits(both) && err.code && !std::strcmp(err.code, "invalid_param") && !std::strcmp(err.field, "pumps[2].low_days"));
+    d.dosing.low_days = 3;
+    CHECK(fits(both));
+}
+
 int main() {
     test_round_trip();
     test_parts_and_secrets();
     test_errors();
     test_without_names();
+    test_fits();
     std::printf("%d checks, %d failures\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -32,6 +32,7 @@ bool g_log_verbose = false;
         }                                                                                                   \
     } while (0)
 
+#include "doser/backup_json.h"
 #include "doser/civil_time.h"
 #include "doser/schedule_store.h"
 #include "doser/scheduler.h"
@@ -425,22 +426,139 @@ static void test_set_all() {
     l.count = 1;
     l.rules[0] = sched::LockRule{3, 4, 10};
     scheduler::SaveResult r;
-    CHECK_STR(scheduler::set_all(all, l, &r), "conflict");
+    const sched::Config old_cfg = scheduler::config();
+    CHECK_STR(scheduler::set_all(all, l, old_cfg, &r), "conflict");
     CHECK(r.validation.conflicts >= 1);
     for (int q = 0; q < 5; ++q) CHECK(std::memcmp(&store::sch[q], &before[q], sizeof(before[q])) == 0);
     CHECK(scheduler::schedule(4).kind == before[4].kind);
     CHECK(scheduler::locks().count == old_locks.count);  // nothing changed
     // valid set: replaced together
     all[3] = plan({single(500, 1000)});
-    CHECK(scheduler::set_all(all, l) == nullptr);
+    CHECK(scheduler::set_all(all, l, old_cfg) == nullptr);
     CHECK(scheduler::schedule(4).kind == sched::Kind::Times && scheduler::schedule(4).times[0].minute == 480);
     CHECK(scheduler::schedule(3).times[0].minute == 500);
     CHECK(scheduler::locks().count == 1 && store::locks.rules[0].gap_min == 10);
     CHECK(store::sch[4].kind == sched::Kind::Times);
     CHECK(scheduler::status(4).has_next);
+    // with a new grid: the plans on the device do not fit it, but they are replaced as well
+    sched::Config grid = old_cfg;
+    grid.grid_min = 15;
+    CHECK_STR(scheduler::set_config(grid), "off_grid");  // 08:20 of pump 4
+    for (int q = 0; q < 3; ++q) all[q] = sched::PumpSchedule{};
+    CHECK_STR(scheduler::set_all(all, l, grid, &r), "off_grid");
+    CHECK(r.grid_min == 15 && r.validation.pump == 3 && r.validation.entry == 0);
+    CHECK(scheduler::config().grid_min == old_cfg.grid_min && store::cfg.grid_min == old_cfg.grid_min);
+    all[3] = plan({single(495, 1000)});
+    CHECK(scheduler::set_all(all, l, grid) == nullptr);
+    CHECK(scheduler::config().grid_min == 15 && store::cfg.grid_min == 15 && scheduler::schedule(3).times[0].minute == 495);
+    grid.grid_min = 7;
+    CHECK_STR(scheduler::set_all(all, l, grid), "invalid_param");
+    // a dose that comes due while a backup is restored starts when that is done
+    const uint64_t t4 = total(4);
+    sim::run_until(scheduler::status(4).next_utc - 1);
+    {
+        const dosing::Hold hold;
+        CHECK(hold);
+        sim::run_for(5);
+        CHECK(total(4) == t4 && scheduler::status(4).delayed);
+        CHECK_STR(scheduler::status(4).delay_reason, "locked");
+    }
+    sim::run_for(10);
+    CHECK(total(4) == t4 + 1000 && !scheduler::status(4).delayed);
     // back to the previous state
-    CHECK(scheduler::set_all(before, old_locks) == nullptr);
+    CHECK(scheduler::set_all(before, old_locks, old_cfg) == nullptr);
     CHECK(scheduler::schedule(4).kind == before[4].kind);
+}
+
+// Pump settings, plans, lock times, service values and drivers of the device
+static void collect(backup::Data* d) {
+    for (int q = 0; q < 5; ++q) {
+        d->pumps[q] = dosing::settings(q);
+        d->schedules[q] = scheduler::schedule(q);
+        d->hw[q] = motion::config(q);
+    }
+    d->locks = scheduler::locks();
+    d->dosing = dosing::engineering();
+    d->scheduler = scheduler::config();
+}
+
+// Puts parts of a backup on the device in the order of backup_api; nullptr or the first error
+static const char* restore(const backup::Data& d, uint8_t parts, scheduler::SaveResult* r) {
+    if (parts & backup::kEngineering) {
+        if (const char* e = dosing::set_engineering(d.dosing)) return e;
+        for (int q = 0; q < 5; ++q)
+            if (const char* e = dosing::set_pump_config(q, d.hw[q])) return e;
+    }
+    const sched::Config c = parts & backup::kEngineering ? d.scheduler : scheduler::config();
+    if (!(parts & backup::kPumps)) return scheduler::set_config(c, r);
+    for (int q = 0; q < 5; ++q)
+        if (const char* e = dosing::set_settings(q, d.pumps[q])) return e;
+    return scheduler::set_all(d.schedules, d.locks, c, r);
+}
+
+// backup::fits() tells before a restore what the device would say to the restored values. Random
+// states, each restored onto what the one before left behind: both must come to the same answer.
+static void test_backup_fits() {
+    static backup::Data old, base, d;
+    collect(&old);
+    uint32_t rnd = 1;
+    const auto pick = [&rnd](uint32_t n) { return (rnd = rnd * 1103515245 + 12345) / 65536 % n; };
+    int good = 0, bad = 0, thresholds = 0;
+    for (int round = 0; round < 600; ++round) {
+        collect(&base);
+        d = backup::Data{};
+        const uint16_t grids[] = {5, 5, 10, 15};
+        d.scheduler.grid_min = grids[pick(4)];
+        const uint16_t grid = pick(4) ? d.scheduler.grid_min : 5;  // some plans are off the grid
+        uint32_t rpm = 20;
+        for (auto& tier : d.dosing.tier_rpm) tier = static_cast<uint16_t>(rpm += pick(90));  // ascending
+        d.dosing.min_dose_ul = pick(8) ? 100 : 5000;
+        d.dosing.retract_mrev = static_cast<uint16_t>(pick(3) * 500);
+        for (int q = 0; q < 5; ++q) {
+            d.pumps[q].speed_tier = static_cast<uint8_t>(pick(3));
+            d.pumps[q].ul_per_rev = pick(2) ? 0.0f : 150.0f + pick(400);
+            d.pumps[q].daily_limit_ul = pick(6) ? 0 : 20000 + pick(80000);
+            if (!pick(40)) d.pumps[q].warn_days = 1;  // below the alarm threshold of the service values
+            d.hw[q].accel = pick(3) ? 0 : 500 + pick(20000);
+            d.hw[q].driver.microsteps = pick(4) ? 16 : 8;
+            const uint32_t kind = pick(4);
+            if (kind == 0) continue;
+            const auto at = [&] { return static_cast<uint16_t>(pick(1380 / grid) * grid); };
+            if (kind == 1) d.schedules[q] = spread(at() / 2 / grid * grid, 1380 / grid * grid, 1 + pick(6), 20000 + pick(60000));
+            else d.schedules[q] = plan({single(at(), 1000 + pick(60000))});
+        }
+        d.locks.count = static_cast<uint8_t>(pick(3));
+        for (int k = 0; k < d.locks.count; ++k)
+            d.locks.rules[k] = sched::LockRule{static_cast<uint8_t>(k), static_cast<uint8_t>(k + 1), static_cast<uint16_t>(1 + pick(60))};
+        const uint8_t kinds[] = {backup::kPumps, backup::kEngineering, backup::kPumps | backup::kEngineering};
+        const uint8_t parts = kinds[pick(3)];
+
+        backup::Error err;
+        scheduler::SaveResult want, got;
+        const bool fits = backup::fits(base, d, parts, scheduler::today(), &err, &want.validation, want.conflicts,
+                                       scheduler::kMaxConflicts);
+        const char* e = restore(d, parts, &got);
+        if (fits) {
+            ++good;
+            CHECK(!e);
+        } else if (err.code) {
+            ++thresholds;
+            CHECK_STR(e, err.code);
+        } else {
+            ++bad;
+            CHECK_STR(e, want.validation.error);
+            const auto &a = want.validation, &b = got.validation;
+            CHECK(a.pump == b.pump && a.entry == b.entry && a.rule == b.rule && a.conflicts == b.conflicts);
+            for (int k = 0; k < b.conflicts; ++k) {
+                const auto &x = want.conflicts[k], &y = got.conflicts[k];
+                CHECK(!std::strcmp(x.code, y.code) && x.first.pump == y.first.pump && x.first.minute == y.first.minute &&
+                      x.second.pump == y.second.pump && x.second.minute == y.second.minute && x.gap_min == y.gap_min);
+            }
+        }
+    }
+    CHECK(good > 100 && bad > 100 && thresholds > 10);
+    std::printf("  %d restored, %d refused, %d with a threshold too high\n", good, bad, thresholds);
+    CHECK(restore(old, backup::kPumps | backup::kEngineering, nullptr) == nullptr);
 }
 
 static void test_not_fitted() {
@@ -979,6 +1097,8 @@ int main(int argc, char**) {
     test_queue_and_clock_jump();
     std::printf("Scheduler: replace all\n");
     test_set_all();
+    std::printf("Scheduler: backup checked before it is restored\n");
+    test_backup_fits();
     std::printf("Scheduler: pump not fitted\n");
     test_not_fitted();
     std::printf("Scheduler: history events\n");

@@ -93,13 +93,48 @@ void write_applied(Json& j, uint8_t applied) {
     j.end();
 }
 
+// Everything is checked before the first part is applied, so this is a storage error
 esp_err_t apply_failed(httpd_req_t* req, bk::Part part, const char* code, uint8_t applied) {
     ESP_LOGE(TAG, "Restore of %s failed: %s", bk::part_str(part), code);
     Json j;
     j.obj().obj("error").kv("code", code).kv("message", "Restore failed while applying").kv("part", bk::part_str(part));
     write_applied(j, applied);
     j.end().end();
-    return http::send_json(req, j.c_str(), std::strcmp(code, "conflict") == 0 ? "409 Conflict" : "500 Internal Server Error");
+    return http::send_json(req, j.c_str(), "500 Internal Server Error");
+}
+
+// A value of the document is not usable
+esp_err_t rejected(httpd_req_t* req, const char* code, const char* field) {
+    Json j;
+    j.obj().obj("error").kv("code", code).kv("message", "Backup document rejected").kv("field", field).end().end();
+    return http::send_json(req, j.c_str(), "400 Bad Request");
+}
+
+// The values are fine, but the schedules would not fit together with them afterwards
+esp_err_t misfit(httpd_req_t* req, const scheduler::SaveResult& r) {
+    Json j;
+    j.obj().obj("error").kv("code", r.validation.error);
+    j.kv("message", "Nothing restored: the schedules would not fit afterwards");
+    sched_json::write_misfit(j, r.validation, r.conflicts, r.grid_min);
+    j.end().end();
+    return http::send_json(req, j.c_str(), "409 Conflict");
+}
+
+// Values of the parts `todo` that only the device can check; nullptr or the field and *code
+const char* bad_value(const bk::Data& d, const bk::Data& base, uint8_t todo, const lgal::JsonValue& root, const char** code) {
+    *code = "invalid_param";
+    if (todo & bk::kSystem) {
+        if (!lgal::settings::language_supported(d.language)) return "system.language";
+        if (!lgal::timesync::timezone_valid(d.timezone)) return "system.timezone";
+        if (d.ntp_server[0] && !lgal::timesync::ntp_server_valid(d.ntp_server)) return "system.ntp_server";
+    }
+    if ((todo & bk::kMqtt) && !d.mqtt_ca.empty() && d.mqtt_ca != base.mqtt_ca &&
+        !lgal::mqtt::ca_valid(d.mqtt_ca.data(), d.mqtt_ca.size())) {
+        *code = "invalid_certificate";
+        return "mqtt.ca_pem";
+    }
+    if ((todo & bk::kAuth) && !lgal::auth::secrets_valid(root["auth"])) return "auth";
+    return nullptr;
 }
 
 esp_err_t post_backup(httpd_req_t* req) {
@@ -110,7 +145,9 @@ esp_err_t post_backup(httpd_req_t* req) {
     if (!http::optional_str(req, "parts", parts, sizeof(parts), &given)) return ESP_OK;
     if (given && !bk::parse_parts(parts, &want))
         return http::send_error(req, "400 Bad Request", "invalid_param", "parts");
-    if (dosing::busy()) return http::send_error(req, "409 Conflict", "pump_busy", "A pump is running");
+    // a raw move of the engineering area, too: it would refuse the driver values half way
+    const auto pump_busy = [req] { return http::send_error(req, "409 Conflict", "pump_busy", "A pump is running"); };
+    if (dosing::busy() || motion::any_running()) return pump_busy();
 
     std::string text;
     lgal::JsonReader doc;
@@ -121,32 +158,26 @@ esp_err_t post_backup(httpd_req_t* req) {
     if (!http::read_json(req, kMaxBody, &text, &doc, tokens.get(), kMaxTokens)) return ESP_OK;
 
     collect(base.get());
+    // Everything is checked before anything changes, so a restore is done completely or not at all
     bk::Error err;
-    if (!bk::parse(doc.root(), *base, scheduler::today(), d.get(), &err)) {
-        Json j;
-        j.obj().obj("error").kv("code", err.code).kv("message", "Backup document rejected").kv("field", err.field).end().end();
-        return http::send_json(req, j.c_str(), "400 Bad Request");
-    }
+    if (!bk::parse(doc.root(), *base, scheduler::today(), d.get(), &err)) return rejected(req, err.code, err.field);
     const uint8_t todo = d->parts & want;
     if (!todo) return http::send_error(req, "400 Bad Request", "nothing_to_restore", "No selected part in the document");
-    // values only the device can check
-    if (todo & bk::kSystem) {
-        const char* field = !lgal::settings::language_supported(d->language)       ? "system.language"
-                            : !lgal::timesync::timezone_valid(d->timezone)         ? "system.timezone"
-                            : d->ntp_server[0] && !lgal::timesync::ntp_server_valid(d->ntp_server) ? "system.ntp_server"
-                                                                                   : nullptr;
-        if (field) {
-            Json j;
-            j.obj().obj("error").kv("code", "invalid_param").kv("message", "Backup document rejected").kv("field", field).end().end();
-            return http::send_json(req, j.c_str(), "400 Bad Request");
-        }
-    }
+    // a backup of a board with more pumps: only the drivers of this board
+    for (int i = hwconfig::board_pumps(); i < kMaxPumps; ++i) d->hw[i] = base->hw[i];
+    const char* code = nullptr;
+    if (const char* field = bad_value(*d, *base, todo, doc.root(), &code)) return rejected(req, code, field);
+    const sched::Config& cfg = (todo & bk::kEngineering ? *d : *base).scheduler;
+    scheduler::SaveResult r;
+    r.grid_min = cfg.grid_min;
+    if (!bk::fits(*base, *d, todo, scheduler::today(), &err, &r.validation, r.conflicts, scheduler::kMaxConflicts))
+        return err.code ? rejected(req, err.code, err.field) : misfit(req, r);
 
+    const dosing::Hold hold;  // a dose that comes due waits until all of it is in effect
+    if (!hold) return pump_busy();
     uint8_t applied = 0;
     if (todo & bk::kEngineering) {
         if (const char* e = dosing::set_engineering(d->dosing)) return apply_failed(req, bk::kEngineering, e, applied);
-        if (const char* e = scheduler::set_config(d->scheduler)) return apply_failed(req, bk::kEngineering, e, applied);
-        // a backup of a board with more pumps: only the pumps of this board
         for (int i = 0; i < hwconfig::board_pumps(); ++i) {
             // saved also when the driver does not answer
             if (const char* e = dosing::set_pump_config(i, d->hw[i])) return apply_failed(req, bk::kEngineering, e, applied);
@@ -158,8 +189,17 @@ esp_err_t post_backup(httpd_req_t* req) {
             return apply_failed(req, bk::kEngineering, "storage_error", applied);
         if (d->history_keep_days && history::set_keep_days(d->history_keep_days) != ESP_OK)
             return apply_failed(req, bk::kEngineering, "storage_error", applied);
-        applied |= bk::kEngineering;
     }
+    // The plans, the lock times and the grid only fit together, so they change in one step. The
+    // plans on the device do not matter when the backup replaces them.
+    if (todo & bk::kPumps) {
+        for (int i = 0; i < kMaxPumps; ++i)
+            if (const char* e = dosing::set_settings(i, d->pumps[i])) return apply_failed(req, bk::kPumps, e, applied);
+        if (const char* e = scheduler::set_all(d->schedules, d->locks, cfg)) return apply_failed(req, bk::kPumps, e, applied);
+    } else if (todo & bk::kEngineering) {
+        if (const char* e = scheduler::set_config(cfg)) return apply_failed(req, bk::kEngineering, e, applied);
+    }
+    applied |= todo & (bk::kEngineering | bk::kPumps);
     if (todo & bk::kSystem) {
         if (lgal::settings::set_language(d->language) != ESP_OK || lgal::timesync::set_timezone(d->timezone) != ESP_OK ||
             lgal::timesync::set_ntp_server(d->ntp_server) != ESP_OK || lgal::settings::set_led_night(d->led) != ESP_OK ||
@@ -167,13 +207,6 @@ esp_err_t post_backup(httpd_req_t* req) {
             return apply_failed(req, bk::kSystem, "storage_error", applied);
         if (d->names) lgal::net::apply_hostname();
         applied |= bk::kSystem;
-    }
-    if (todo & bk::kPumps) {
-        for (int i = 0; i < kMaxPumps; ++i)
-            if (const char* e = dosing::set_settings(i, d->pumps[i])) return apply_failed(req, bk::kPumps, e, applied);
-        // schedules and lock rules are checked together; on a conflict they stay as they were
-        if (const char* e = scheduler::set_all(d->schedules, d->locks)) return apply_failed(req, bk::kPumps, e, applied);
-        applied |= bk::kPumps;
     }
     bool net_changed = false;
     if (todo & bk::kNetwork) {

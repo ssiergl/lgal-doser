@@ -101,7 +101,14 @@ struct Error {
 // Parses and validates every part present in the document. `base` supplies
 // values the document does not carry (current configuration), `today` the
 // local day for schedules (-1 without a valid clock). The auth part is only
-// checked for presence (kAuth in parts); auth::restore_secrets validates it.
+// checked for presence (kAuth in parts); auth::secrets_valid() checks it.
 bool parse(const lgal::JsonValue& v, const Data& base, int32_t today, Data* out, Error* err);
+
+// Whether the device can run as it would be after the restore: `parts` from `d`, everything else
+// as in `base` (today). Plans, lock times, time grid, run times and daily limits are checked
+// together, as on every save. false: `err` names a value of a pump, or, with err->code null, `v`
+// says which plan or lock rule does not fit (up to max_out conflicts in `out`).
+bool fits(const Data& base, const Data& d, uint8_t parts, int32_t today, Error* err, sched::Validation* v,
+          sched::Conflict* out, int max_out);
 
 }  // namespace doser::backup

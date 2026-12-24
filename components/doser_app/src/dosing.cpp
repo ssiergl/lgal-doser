@@ -206,6 +206,7 @@ int tier_or_default(const Pump& p, int tier) {
     return (tier >= 0 && tier < dose::kTiers) ? tier : p.set.speed_tier;
 }
 
+bool s_hold = false;  // Hold: no new job
 const char* (*s_guard)() = nullptr;
 const char* guard_reason() { return s_guard ? s_guard() : nullptr; }
 
@@ -236,7 +237,7 @@ const char* precheck(int i) {
     if (p.set.mode == dose::Mode::Disabled) return "pump_disabled";
     if (p.job.act != Activity::Idle || motion::status(i).running) return "pump_busy";
     if (const char* e = guard_reason()) return e;
-    if (motion::locked()) return "locked";
+    if (s_hold || motion::locked()) return "locked";
     return nullptr;
 }
 
@@ -753,18 +754,10 @@ void set_locks(const sched::Locks& l) {
 }
 
 sched::RunParams run_params(int pump) {
-    sched::RunParams r;
-    if (!valid_pump(pump)) return r;
+    if (!valid_pump(pump)) return {};
     Guard g;
-    const Pump& p = s_p[pump];
     const auto cfg = motion::config(pump);
-    const uint32_t spr = cfg.steps_per_rev();
-    r.ul_per_rev = dose::ul_per_rev(p.set);
-    r.rpm = s_eng.tier_rpm[p.set.speed_tier < dose::kTiers ? p.set.speed_tier : 1];
-    r.retract_mrev = dose::retract_mrev(p.set, s_eng);
-    const uint32_t accel = spr ? cfg.accel_or_default() * 60 / spr : 600;
-    r.accel_rpm_s = static_cast<uint16_t>(accel < 1 ? 1 : accel > 60000 ? 60000 : accel);
-    return r;
+    return sched::run_params(s_p[pump].set, s_eng, cfg.accel_or_default(), cfg.steps_per_rev());
 }
 
 const char* set_engineering(const dose::Engineering& e) {
@@ -885,6 +878,21 @@ bool busy() {
     for (const auto& p : s_p)
         if (p.job.act != Activity::Idle) return true;
     return false;
+}
+
+Hold::Hold() {
+    if (!s_mx) return;
+    Guard g;
+    for (const auto& p : s_p)
+        if (p.job.act != Activity::Idle) return;
+    if (s_hold) return;
+    s_hold = held_ = true;
+}
+
+Hold::~Hold() {
+    if (!held_) return;
+    Guard g;
+    s_hold = false;
 }
 
 bool service() {

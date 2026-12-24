@@ -10,6 +10,7 @@ import { add, errText, getLang, t } from '../lib/i18n.js';
 import { hourCycle } from '../lib/prefs.js';
 import { reloadAll } from '../lib/store.js';
 import { ask, useMsg } from '../lib/ui.js';
+import { errorText } from './schedule.js';
 
 add({
   en: {
@@ -28,6 +29,7 @@ add({
     'bk.restore': 'Restore', 'bk.cancel': 'Cancel', 'bk.ask': 'Restore the chosen parts now? Current values are overwritten.',
     'bk.done': 'Restored: {list}.', 'bk.relogin': 'Please sign in again.',
     'bk.bad': 'This file is not a backup of this device type.', 'bk.newer': 'This backup is from a newer firmware and cannot be read.',
+    'bk.misfit': 'Nothing was restored, the schedules would not fit afterwards:',
     'bk.rejected': 'The backup was rejected: {f} ({e})', 'bk.failed': 'Restoring “{p}” failed ({e}). Already restored: {list}',
     'err.nothing_to_restore': 'None of the chosen parts is in the file',
   },
@@ -95,6 +97,7 @@ export function BackupSection() {
         const er = (e.body && e.body.error) || {};
         if (er.part) msg.err(t('bk.failed', { p: partName(er.part), e: errText(e), list: listOf(er.applied) }));
         else if (er.field) msg.err(t('bk.rejected', { f: er.field, e: errText(e) }));
+        else if (er.grid_min) msg.err(t('bk.misfit') + '\n' + errorText(e));
         else msg.err(errText(e));
       })
       .finally(() => setBusy(false));

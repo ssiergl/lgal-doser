@@ -693,6 +693,33 @@ static void test_start_guard() {
     sim::locked = false;
 }
 
+// A restored backup: no job starts until all of it is in effect
+static void test_hold() {
+    sim::reset();
+    sim::now_us += 600 * 1000000LL;
+    {
+        const dosing::Hold hold;
+        CHECK(hold);
+        CHECK_STR(dosing::dose(0, 1000, dosing::Trigger::Manual), "locked");
+        CHECK_STR(dosing::prime_start(1), "locked");
+        CHECK_STR(dosing::calibrate_start(2), "locked");
+        CHECK(!dosing::busy());
+        CHECK(dosing::set_settings(0, dosing::settings(0)) == nullptr);  // the settings may change
+        {
+            const dosing::Hold second;
+            CHECK(!second);
+        }
+        CHECK_STR(dosing::dose(0, 1000, dosing::Trigger::Manual), "locked");  // still held by the first
+    }
+    CHECK(dosing::dose(0, 1000, dosing::Trigger::Manual) == nullptr);
+    {
+        const dosing::Hold hold;  // a job runs: nothing is held
+        CHECK(!hold);
+        CHECK(dosing::dose(1, 1000, dosing::Trigger::Manual) == nullptr);
+    }
+    CHECK(sim::run_until_idle(0) && sim::run_until_idle(1));
+}
+
 static void test_engineering() {
     sim::reset();
     auto e = dosing::engineering();
@@ -1087,6 +1114,8 @@ int main(int argc, char**) {
     test_interface();
     std::printf("Start guard (24 V supply)\n");
     test_start_guard();
+    std::printf("Hold while a backup is restored\n");
+    test_hold();
     std::printf("Engineering parameters\n");
     test_engineering();
     std::printf("Retraction off\n");

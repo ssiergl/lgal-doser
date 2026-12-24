@@ -125,6 +125,8 @@ struct RunParams {
     uint16_t retract_mrev = 250;
     uint16_t accel_rpm_s = 600;
 };
+// of a pump with these settings; accel [steps/s²] and steps per revolution from its driver configuration
+RunParams run_params(const dose::PumpSettings& p, const dose::Engineering& e, uint32_t accel, uint32_t steps_per_rev);
 constexpr uint32_t kRunMarginS = 2;  // driver enable, task ticks, StealthChop tuning
 uint32_t run_seconds(uint32_t ul, const RunParams& p);
 

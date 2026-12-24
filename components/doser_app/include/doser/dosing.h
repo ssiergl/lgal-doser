@@ -158,4 +158,19 @@ Status status(int pump);
 bool busy();     // any job active (OTA lock)
 bool service();  // calibration, priming or draining active (LED)
 
+// No job starts while it lives ("locked", as during an update; a scheduled dose that comes due
+// waits), so that a restored backup is in effect completely before the next dose. false: a job
+// was running, nothing is held.
+class Hold {
+public:
+    Hold();
+    ~Hold();
+    Hold(const Hold&) = delete;
+    Hold& operator=(const Hold&) = delete;
+    explicit operator bool() const { return held_; }
+
+private:
+    bool held_ = false;
+};
+
 }  // namespace doser::dosing
