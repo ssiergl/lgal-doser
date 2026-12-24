@@ -49,7 +49,6 @@ TaskHandle_t s_task = nullptr;
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 // shared with the MQTT task (s_mux)
 bool s_resend = false;  // after a connect or a Home Assistant restart
-bool s_dirty = false;   // command executed: send states now
 uint32_t s_amount_ul[ha::kPumps] = {1000, 1000, 1000, 1000, 1000};
 ha::DeviceState s_alarms;
 // MQTT task only (set in on_connect); no lgal::mqtt calls that lock there
@@ -57,10 +56,10 @@ bool s_control = false;
 std::string s_base;
 std::string s_ha_status;  // "<prefix>/status"
 
-void wake(bool resend, bool dirty) {
+// The task sends what has changed at once, with `resend` everything again
+void wake(bool resend = false) {
     portENTER_CRITICAL(&s_mux);
     s_resend |= resend;
-    s_dirty |= dirty;
     portEXIT_CRITICAL(&s_mux);
     if (s_task) xTaskNotifyGive(s_task);
 }
@@ -84,7 +83,7 @@ void on_connect(lgal::mqtt::Session& s) {
         s.subscribe(s_base + "/pump/+/+/set");
         s.subscribe(s_base + "/update/set");
     }
-    wake(true, false);
+    wake(true);
 }
 
 void execute(const ha::Command& c) {
@@ -136,7 +135,7 @@ void execute(const ha::Command& c) {
 
 void on_data(const char* topic, int topic_len, const char* data, int data_len, bool retained) {
     if (topic_len == int(s_ha_status.size()) && std::memcmp(topic, s_ha_status.data(), s_ha_status.size()) == 0) {
-        if (data_len == 6 && std::memcmp(data, "online", 6) == 0) wake(true, false);
+        if (data_len == 6 && std::memcmp(data, "online", 6) == 0) wake(true);
         return;
     }
     ha::Command c;
@@ -146,7 +145,7 @@ void on_data(const char* topic, int topic_len, const char* data, int data_len, b
         return;
     }
     execute(c);
-    wake(false, true);
+    wake();
 }
 
 // --- publishing task ---------------------------------------------------------
@@ -315,7 +314,6 @@ void task(void*) {
         portENTER_CRITICAL(&s_mux);
         const bool resend = s_resend;
         s_resend = false;
-        s_dirty = false;
         const ha::DeviceState alarms = s_alarms;
         portEXIT_CRITICAL(&s_mux);
         const int64_t now = esp_timer_get_time() / 1000;
@@ -368,7 +366,7 @@ void init() {
     if (xTaskCreate(task, "mqtt_ha", 6144, nullptr, 3, &s_task) != pdPASS) ESP_LOGE(TAG, "Task not started");
 }
 
-void update_changed() { wake(false, true); }
+void update_changed() { wake(); }
 
 void set_alarms(bool critical, bool warning, uint32_t conditions) {
     portENTER_CRITICAL(&s_mux);
