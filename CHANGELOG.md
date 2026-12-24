@@ -44,6 +44,8 @@ All notable changes to the LGAL Doser firmware. The format follows
   (`at` 0, unknown in Home Assistant) instead of a date in 1970.
 - Web UI: showing the device log after the session has ended leads to the sign-in and back, as every
   other action does, instead of showing an error.
+- Web UI: a tab tapped within a few milliseconds after the page has appeared opens its page. Until
+  now only the address changed, and tapping the same tab again did nothing.
 - Web UI: the meaning of the LED colours in the settings now also names the 24 V supply (red: none,
   yellow: too low), as the user guide does.
 - Web UI: filling the tube is called the same everywhere, "Filling", not "Priming" in some places.

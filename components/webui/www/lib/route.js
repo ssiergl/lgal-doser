@@ -8,20 +8,22 @@
 // Safari on the iPhone turned a plain hash link into a full page load after the address had
 // been typed in: every change of page dropped the live connection and built the page anew.
 // Back and forward (popstate) and a hash typed into the address bar (hashchange) still work.
+import { hub } from './hub.js';
 
-const subs = new Set();
+const changes = hub();
 let last = location.hash;
 
 function notify() {
   if (location.hash === last) return;  // back/forward fire popstate and hashchange
   last = location.hash;
-  subs.forEach(f => f());
+  changes.emit();
+  window.scrollTo(0, 0);
 }
 
-// Called when the #/route changes; returns the unsubscribe function
-export function onRoute(f) {
-  subs.add(f);
-  return () => subs.delete(f);
+// The #/route of the address ("#/settings"); renders the calling component again when it changes
+export function useHash() {
+  changes.use();
+  return location.hash;
 }
 
 // Go to a #/route ("#/settings") as a new history entry

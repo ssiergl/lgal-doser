@@ -3,12 +3,12 @@
 
 // LG Aquatic Life web UI: layout, hash router, start-up.
 import { render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { html } from './lib/html.js';
 import { add, initLang, num, ready, t, useLang } from './lib/i18n.js';
 import { setMode, usePrefs } from './lib/prefs.js';
 import { drawReef } from './lib/reef.js';
-import { onRoute } from './lib/route.js';
+import { useHash } from './lib/route.js';
 import { start, useStore } from './lib/store.js';
 import { DialogHost } from './lib/ui.js';
 import { Dashboard } from './views/dashboard.js';
@@ -37,15 +37,9 @@ add({
 // Router: #/, #/pump/3, #/history[/3], #/settings, #/maintenance, #/engineering
 // (#/schedule/3 opens the pump)
 
-function parse() {
-  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  return { name: parts[0] || 'home', arg: parts[1] };
-}
-
 function useRoute() {
-  const [r, set] = useState(parse());
-  useEffect(() => onRoute(() => { set(parse()); window.scrollTo(0, 0); }), []);
-  return r;
+  const parts = useHash().replace(/^#\/?/, '').split('/').filter(Boolean);
+  return { name: parts[0] || 'home', arg: parts[1] };
 }
 
 const icons = {

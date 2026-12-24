@@ -32,6 +32,19 @@ test('main navigation reaches every page', async ({ page }) => {
   await expect(page.getByText('Page not found')).toBeVisible();
 });
 
+// The tap comes right after the first rendering, before the page has begun to listen to its address
+test('a tab tapped while the web UI starts opens its page', async ({ page }) => {
+  await page.addInitScript(() => new MutationObserver((_, start) => {
+    const tab = document.querySelector('header nav a[href="#/settings"]');
+    if (!tab) return;
+    start.disconnect();
+    tab.click();
+  }).observe(document, { childList: true, subtree: true }));
+  await open(page);
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+});
+
 // Every page renders without errors in both views (the fixture fails on page errors)
 for (const pro of [false, true]) {
   test(`all pages render (${pro ? 'pro' : 'simple'} view)`, async ({ page }) => {
