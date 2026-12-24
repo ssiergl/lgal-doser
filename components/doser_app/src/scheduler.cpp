@@ -25,6 +25,13 @@ constexpr int kTickMs = 1000;
 // Every plan has a slot within this time if it has one at all ("every 30 days")
 constexpr int64_t kLookAhead = int64_t(sched::kMaxInterval + 1) * 86400;
 
+// What holds up a dose: the slot that is due, or the manual dose queued for the end of a lock time
+struct Wait {
+    const char* reason = nullptr;  // nullptr = nothing so far
+    int64_t retry_at = 0;          // end of the lock time, INT64_MAX = the other pump is still running
+    int64_t from = 0;              // max_delay_min counts from here
+};
+
 struct PumpRt {
     sched::PumpSchedule sch;
     sched::RunState run;
@@ -34,14 +41,14 @@ struct PumpRt {
     sched::Due due{};
     uint32_t share = 0;  // boost share taken for it
     int64_t pending_since = 0;
-    int64_t retry_at = 0;
-    const char* delay_reason = nullptr;
+    Wait wait;
     // queued manual dose (lock policy "queue")
     bool queued = false;
     uint32_t q_ul = 0;
     dosing::Trigger q_trigger = dosing::Trigger::Manual;
     int q_tier = -1;
     int64_t q_since = 0;
+    Wait q_wait;
     // last skip (RAM, at the start from the history: restore_last_skips)
     const char* last_skip_reason = nullptr;
     int64_t last_skip_at = 0;
@@ -226,7 +233,7 @@ bool restart_if_ahead(int p, int64_t now) {
     if (r.pending) {
         sched::boost_refund(r.run.boost, r.share);
         r.pending = false;
-        r.delay_reason = nullptr;
+        r.wait = Wait{};
     }
     r.run.cursor = sched::Cursor{now, UINT32_MAX};
     recount_boost(r);
@@ -243,9 +250,21 @@ void init_cursors(int64_t now) {
     s_ready = true;
 }
 
+// A dose could not start (e): does it go on waiting? A lock time and a dose of the pump itself end by
+// themselves, so it waits for them however long they take, and max_delay_min only counts from their
+// end. The 24 V supply matters once the lock time is over: a dip before that does not cost the dose.
+bool wait_on(int p, Wait& w, const char* e, int64_t retry, int64_t now) {
+    if (w.retry_at > now && w.retry_at != INT64_MAX && (is(e, "supply_low") || is(e, "supply_missing"))) return true;
+    if (!is_wait(e)) return false;
+    const bool lock = is(e, "collision_lock");
+    if (lock || dosing::status(p).activity == dosing::Activity::Dosing) w.from = now;
+    w.reason = e;
+    w.retry_at = lock ? retry : 0;
+    return now - w.from <= int64_t(s_cfg.max_delay_min) * 60;
+}
+
 void try_start(int p, int64_t now) {
     PumpRt& r = s_rt[p];
-    if (r.retry_at > now && r.retry_at != INT64_MAX && is(r.delay_reason, "collision_lock")) return;
     int64_t retry = 0;
     const uint32_t ul = r.due.ul + r.share;
     const char* e = dosing::dose(p, ul, r.share ? dosing::Trigger::Boost : dosing::Trigger::Schedule, -1, &retry);
@@ -253,28 +272,20 @@ void try_start(int p, int64_t now) {
         r.run.cursor = sched::cursor_of(r.due);
         pass_boost(p, r.due.utc, 1);
         r.pending = false;
-        r.delay_reason = nullptr;
+        r.wait = Wait{};
         save(p);
         if (now - r.pending_since > 1)
             ESP_LOGI(TAG, "Pump %d: delayed slot started after %" PRId64 " s", p + 1, now - r.pending_since);
         return;
     }
-    if (is_wait(e)) {
-        if (now - r.pending_since > int64_t(s_cfg.max_delay_min) * 60) {
-            sched::boost_refund(r.run.boost, r.share);
-            r.pending = false;
-            r.delay_reason = nullptr;
-            skip(p, "delay_timeout", r.due, now);
-            return;
-        }
-        if (!is(r.delay_reason, e)) ESP_LOGI(TAG, "Pump %d: slot delayed (%s)", p + 1, e);
-        r.delay_reason = e;
-        r.retry_at = is(e, "collision_lock") ? retry : 0;
+    const char* before = r.wait.reason;
+    if (wait_on(p, r.wait, e, retry, now)) {
+        if (!is(before, r.wait.reason)) ESP_LOGI(TAG, "Pump %d: slot delayed (%s)", p + 1, r.wait.reason);
         return;
     }
     sched::boost_refund(r.run.boost, r.share);
     r.pending = false;
-    r.delay_reason = nullptr;
+    r.wait = Wait{};
     if (is(e, "pump_manual_only") || is(e, "pump_disabled")) {
         // deliberate mode, not a fault: no statistics, no warning
         r.run.cursor = sched::cursor_of(r.due);
@@ -284,29 +295,27 @@ void try_start(int p, int64_t now) {
     }
     // paused at an empty container: the aquarium misses the planned amount
     if (is(e, "container_empty")) dosing::count_missed(p, r.due.ul);
-    skip(p, e, r.due, now);
+    skip(p, is_wait(e) ? "delay_timeout" : e, r.due, now);
+}
+
+// The queued manual dose is tried every second, before a slot that waits as well. While it waits the
+// plan goes on: a slot that comes due waits behind it instead of counting as missed afterwards.
+// Returns true when it has started or was given up; the plan goes on a second later then.
+bool run_queue(int p, int64_t now) {
+    PumpRt& r = s_rt[p];
+    if (!r.queued) return false;
+    int64_t retry = 0;
+    const char* e = dosing::dose(p, r.q_ul, r.q_trigger, r.q_tier, &retry);
+    if (e && wait_on(p, r.q_wait, e, retry, now)) return false;
+    r.queued = false;
+    if (e) ESP_LOGW(TAG, "Pump %d: queued dose dropped: %s", p + 1, is_wait(e) ? "delay_timeout" : e);
+    else ESP_LOGI(TAG, "Pump %d: queued dose started", p + 1);
+    return true;
 }
 
 void process(int p, int64_t now) {
     PumpRt& r = s_rt[p];
     if (restart_if_ahead(p, now)) save(p);  // the clock was set back by days while running
-    if (r.queued) {
-        if (now - r.q_since > int64_t(s_cfg.max_delay_min) * 60) {
-            r.queued = false;
-            ESP_LOGW(TAG, "Pump %d: queued dose dropped (lock time did not end)", p + 1);
-        } else {
-            // Tried first every second, so it starts before a slot that waits as well. While it
-            // waits the plan goes on: a slot that comes due waits behind it (at most
-            // max_delay_min, as any delayed slot) instead of counting as missed afterwards.
-            const char* e = dosing::dose(p, r.q_ul, r.q_trigger, r.q_tier, nullptr);
-            if (!is_wait(e)) {
-                r.queued = false;
-                if (e) ESP_LOGW(TAG, "Pump %d: queued dose failed: %s", p + 1, e);
-                else ESP_LOGI(TAG, "Pump %d: queued dose started", p + 1);
-                return;
-            }
-        }
-    }
     if (r.pending) {
         try_start(p, now);
         return;
@@ -340,19 +349,23 @@ void process(int p, int64_t now) {
     r.share = take_boost(p, d.utc);
     r.pending = true;
     r.pending_since = now;
-    r.delay_reason = nullptr;
-    r.retry_at = 0;
+    r.wait = Wait{nullptr, 0, now};
     try_start(p, now);
 }
 
 void tick() {
     const auto ts = lgal::timesync::status();
-    if (!ts.valid) return;
     Guard g;
-    refresh_zone();
-    if (!s_ready) init_cursors(ts.utc);
-    for (int p = 0; p < kN; ++p)
-        if (hwconfig::fitted(p)) process(p, ts.utc);
+    if (ts.valid) {
+        refresh_zone();
+        if (!s_ready) init_cursors(ts.utc);
+    }
+    for (int p = 0; p < kN; ++p) {
+        if (!hwconfig::fitted(p)) continue;
+        // without a valid clock too: only a running dose of the other pump holds it then
+        const bool done = run_queue(p, ts.utc);
+        if (ts.valid && !done) process(p, ts.utc);
+    }
 }
 
 void task(void*) {
@@ -641,8 +654,10 @@ const char* manual_dose(int pump, uint32_t ul, dosing::Trigger trigger, int tier
     if (queued) *queued = false;
     if (!valid_pump(pump)) return "invalid_param";
     if (choice != LockChoice::Policy && locks().manual != sched::ManualDuringLock::Ask) return "invalid_param";
-    const char* e = dosing::dose(pump, ul, trigger, tier, retry_at, lock_pump, choice == LockChoice::Override);
+    int64_t retry = 0;
+    const char* e = dosing::dose(pump, ul, trigger, tier, &retry, lock_pump, choice == LockChoice::Override);
     if (!is(e, "collision_lock")) return e;
+    if (retry_at) *retry_at = retry;
     Guard g;
     const bool queue = choice == LockChoice::Queue ||
                        (choice == LockChoice::Policy && s_locks.manual == sched::ManualDuringLock::Queue);
@@ -654,6 +669,7 @@ const char* manual_dose(int pump, uint32_t ul, dosing::Trigger trigger, int tier
     r.q_trigger = trigger;
     r.q_tier = tier;
     r.q_since = lgal::timesync::status().utc;
+    r.q_wait = Wait{e, retry, r.q_since};
     if (queued) *queued = true;
     ESP_LOGI(TAG, "Pump %d: dose of %" PRIu32 " ul queued until the lock time ends", pump + 1, ul);
     return nullptr;
@@ -712,10 +728,10 @@ Status status(int pump) {
     Guard g;
     const PumpRt& r = s_rt[pump];
     s.clock_valid = ts.valid;
-    s.delayed = r.pending && r.delay_reason;
+    s.delayed = r.pending && r.wait.reason;
     s.delayed_since = r.pending ? r.pending_since : 0;
-    s.retry_at = r.retry_at;
-    s.delay_reason = r.delay_reason;
+    s.retry_at = r.wait.retry_at;
+    s.delay_reason = r.wait.reason;
     s.queued = r.queued;
     s.queued_ul = r.q_ul;
     s.queued_since = r.q_since;

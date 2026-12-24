@@ -8,7 +8,8 @@
 // slot itself is computed from the schedule; nothing runs every second).
 // Every slot is processed exactly once (cursor in EEPROM):
 //   * started             -> dosing::dose(), trigger "schedule" or "boost"
-//   * lock time / busy    -> delayed and retried, dropped after max_delay_min
+//   * lock time           -> waits until it is over, and so behind a dose of the pump itself
+//   * busy otherwise      -> waits (update, filling ...), dropped after max_delay_min
 //   * missed (power loss) -> skipped or caught up (policy per pump)
 //   * rejected            -> skipped with reason (daily limit, empty, mode ...)
 // Without a valid clock nothing is scheduled.
@@ -65,8 +66,9 @@ const char* boost_preview(int pump, uint16_t days, uint16_t doses, BoostPreview*
 
 // Manual dose with the lock-time policy: Reject -> "collision_lock" with
 // *retry_at and *lock_pump; Queue -> *queued = true, started as soon as the
-// lock ends; Ask -> like Reject unless the caller chose (choice Queue or
-// Override). A choice is only accepted with the policy Ask ("invalid_param").
+// lock ends (it waits like a scheduled dose); Ask -> like Reject unless the
+// caller chose (choice Queue or Override). A choice is only accepted with the
+// policy Ask ("invalid_param").
 enum class LockChoice : uint8_t { Policy, Queue, Override };
 const char* manual_dose(int pump, uint32_t ul, dosing::Trigger trigger, int tier, int64_t* retry_at, bool* queued,
                         LockChoice choice = LockChoice::Policy, int* lock_pump = nullptr);

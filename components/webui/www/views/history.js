@@ -34,7 +34,7 @@ add({
     'hc.success': 'done', 'hc.aborted': 'stopped', 'hc.fault': 'driver fault', 'hc.locked': 'locked (update)',
     'hc.heartbeat_lost': 'stopped (connection)', 'hc.max_duration': 'stopped (max. time)',
     'hc.missed': 'missed (device off)', 'hc.daily_limit': 'daily limit reached',
-    'hc.delay_timeout': 'lock time too long', 'hc.pump_disabled': 'pump off', 'hc.pump_manual_only': 'manual only',
+    'hc.delay_timeout': 'waited too long', 'hc.pump_disabled': 'pump off', 'hc.pump_manual_only': 'manual only',
     'hc.driver_unavailable': 'driver not reachable', 'hc.time_invalid': 'no valid time', 'hc.dose_too_small': 'dose too small',
     'hc.dose_too_large': 'dose too large', 'hc.pump_busy': 'pump busy', 'hc.collision_lock': 'lock time',
     'hc.container_low': 'container almost empty', 'hc.container_empty': 'container empty', 'hc.tube_worn': 'replace the pump tube',

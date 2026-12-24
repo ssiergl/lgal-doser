@@ -46,6 +46,7 @@ add({
     'sv.lim': 'Timeouts, minimum dose and grid', 'sv.prime_max': 'Filling and emptying: max. duration', 'sv.prime_hb': 'Filling and emptying: dead-man timeout',
     'sv.min_dose': 'Smallest single dose', 'sv.limit': 'Daily limit window', 'sv.limit.calendar_day': 'Calendar day', 'sv.limit.rolling_24h': 'Rolling 24 h',
     'sv.grid': 'Schedule grid', 'sv.delay': 'Max. delay of a scheduled dose',
+    'sv.delay.h': 'Lock times and a running dose of the pump do not count.',
     'sv.tube': 'Pump tubes', 'sv.tube_life': 'Pump tube lifetime (maintenance warning)', 'sv.tube.set': 'Set', 'sv.tube.reset': 'Reset',
     'sv.tube.run': 'Run time', 'sv.tube.wear': 'Wear', 'sv.tube.count': 'Set counter',
     'sv.tube.done': 'Pump {n}: counter set to {h} h.',
@@ -344,7 +345,7 @@ function LimitsCard({ eng, sch, reload }) {
       <label class="field">${t('sv.grid')}
         <select value=${d.grid_min} onChange=${e => set({ grid_min: +e.target.value })}>
           ${kGrids.map(g => html`<option value=${g}>${g} min</option>`)}</select></label>
-      ${kSch.map(f => html`<${Num} f=${f} d=${d} set=${set} bad=${bad === f}/>`)}
+      ${kSch.map(f => html`<${Num} f=${f} d=${d} set=${set} hint=${t('sv.delay.h')} bad=${bad === f}/>`)}
     </div>
     <div class="field"><span class="lbl">${t('sv.limit')}</span>
       <${Seg} value=${d.limit_mode} onChange=${v => set({ limit_mode: v })}

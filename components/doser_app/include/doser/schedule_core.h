@@ -33,7 +33,9 @@ constexpr int64_t kOnTimeTolerance = 120;  // a slot started this late is not "m
 // Scheduler parameters (engineering area, functional spec 11.2)
 struct Config {
     uint16_t grid_min = 5;        // smallest scheduling grid
-    uint16_t max_delay_min = 120;  // a delayed slot (lock time, pump busy) is dropped after this
+    // A dose that cannot start (update, filling ...) is dropped after this. A lock time and a dose of
+    // the pump itself do not count: they end by themselves, and it waits for them.
+    uint16_t max_delay_min = 120;
 };
 // nullptr = valid, otherwise name of the invalid field
 const char* validate(const Config& c);

@@ -109,6 +109,8 @@ static sched::PumpSchedule spread(uint16_t from, uint16_t to, uint16_t n, uint32
 
 static uint64_t total(int p) { return dosing::status(p).state.total_ul; }
 
+static bool is(const char* a, const char* b) { return a && std::strcmp(a, b) == 0; }
+
 static void test_basic() {
     // Friday 6 November, 13:30 local
     CHECK_STR(scheduler::set_schedule(0, plan({single(1440, 1000)})), "invalid_time");
@@ -707,7 +709,7 @@ static void test_error_paths() {
     for (int p : {2, 3}) CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
     sched::Locks l;
     l.count = 1;
-    l.rules[0] = sched::LockRule{2, 3, 180};  // longer than the 120 min a dose may wait
+    l.rules[0] = sched::LockRule{2, 3, 180};  // longer than a dose may wait for anything else
     l.manual = sched::ManualDuringLock::Queue;
     CHECK(scheduler::set_locks(l) == nullptr);
     bool queued = false;
@@ -715,16 +717,12 @@ static void test_error_paths() {
     const uint64_t b3 = total(3);
     CHECK(scheduler::manual_dose(2, 1000, dosing::Trigger::Api, -1, &retry, &queued) == nullptr && !queued);
     sim::run_for(30);
-    // the lock time does not end in time: the queued dose is dropped
-    CHECK(scheduler::manual_dose(3, 500, dosing::Trigger::Api, -1, &retry, &queued) == nullptr && queued);
-    sim::run_for(121 * 60);
-    CHECK(!scheduler::status(3).queued && total(3) == b3);
     // cancelled by the user
     CHECK(scheduler::manual_dose(3, 500, dosing::Trigger::Api, -1, &retry, &queued) == nullptr && queued);
     scheduler::cancel_queued(3);
     scheduler::cancel_queued(9);
     CHECK(!scheduler::status(3).queued);
-    sim::run_for(61 * 60);  // lock time over
+    sim::run_for(181 * 60);  // lock time over
     CHECK(total(3) == b3);
     // the pump is switched off while the dose waits: it fails and is not kept
     CHECK(scheduler::manual_dose(2, 1000, dosing::Trigger::Api, -1, &retry, &queued) == nullptr && !queued);
@@ -987,6 +985,195 @@ static void test_queue_holds_slot() {
     CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
 }
 
+// The day of a test: the next one after those before it
+static int32_t g_day = 0;
+static void next_day() { g_day = scheduler::today() + 1; }
+static int64_t at(int h, int m, int s = 0) { return tz::to_utc(g_zone, int64_t(g_day) * 86400 + h * 3600 + m * 60 + s); }
+
+static void lock_3_4(uint16_t gap_min) {
+    sched::Locks l;
+    l.count = 1;
+    l.rules[0] = sched::LockRule{2, 3, gap_min};
+    l.manual = sched::ManualDuringLock::Queue;
+    CHECK(scheduler::set_locks(l) == nullptr);
+}
+
+// A dose by hand: "started", "queued" or the error
+static const char* by_hand(int p, uint32_t ul, int tier = -1) {
+    int64_t retry = 0;
+    bool queued = false;
+    const char* e = scheduler::manual_dose(p, ul, dosing::Trigger::Manual, tier, &retry, &queued);
+    return e ? e : queued ? "queued" : "started";
+}
+
+static bool waits(int p, const char* reason) {
+    const auto st = scheduler::status(p);
+    return st.delayed && is(st.delay_reason, reason);
+}
+
+// Skipped slots of a pump in the history since event n0
+static int skips(int p, size_t n0) {
+    int n = 0;
+    for (size_t k = n0; k < sim::events.size(); ++k)
+        if (sim::events[k].kind == history::Kind::Skip && sim::events[k].pump == p + 1) n += sim::events[k].value;
+    return n;
+}
+
+// A lock time ends by itself: a dose waits for it, however long it takes, also when the other pump
+// doses again meanwhile. max_delay_min only counts what holds it up besides.
+static void test_long_lock() {
+    CHECK(scheduler::config().max_delay_min < 150);
+    const auto low = []() -> const char* { return "supply_low"; };
+    CHECK(scheduler::set_schedule(3, plan({single(480, 1000), single(1080, 1000)})) == nullptr);  // 08:00, 18:00
+
+    // lock time until 12:50, then until 17:00
+    next_day();
+    lock_3_4(300);
+    sim::run_until(at(7, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    const uint64_t b = total(3);
+    const size_t e0 = sim::events.size();
+    sim::run_until(at(8, 1));
+    CHECK(waits(3, "collision_lock") && scheduler::status(3).retry_at == at(12, 50));
+    CHECK(scheduler::status(3).delayed_since == at(8, 0));
+    // the 24 V supply dips for a moment, for the waiting dose and for one by hand behind it
+    CHECK_STR(by_hand(3, 300), "queued");
+    dosing::set_start_guard(low);
+    sim::run_for(5);
+    CHECK(waits(3, "collision_lock") && scheduler::status(3).queued);
+    dosing::set_start_guard(nullptr);
+    sim::run_until(at(12, 0));
+    CHECK_STR(by_hand(2, 1000), "started");  // the pump that holds the lock doses again
+    sim::run_until(at(16, 59, 58));
+    CHECK(waits(3, "collision_lock") && scheduler::status(3).queued && total(3) == b);
+    // the dose by hand first, then the one of 08:00, on time the one of 18:00
+    sim::run_until(at(17, 0, 30));
+    CHECK(!scheduler::status(3).queued && !scheduler::status(3).delayed && total(3) == b + 300 + 1000);
+    sim::run_until(at(18, 0, 30));
+    CHECK(total(3) == b + 300 + 2000 && skips(3, e0) == 0);
+
+    // an update just when a lock time longer than the limit ends: the dose starts after it
+    CHECK(scheduler::set_schedule(3, plan({single(480, 1000)})) == nullptr);  // 08:00 only
+    next_day();
+    lock_3_4(150);
+    sim::run_until(at(7, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    sim::run_until(at(10, 19, 30));
+    CHECK(waits(3, "collision_lock") && total(3) == b + 2300);
+    sim::locked = true;
+    sim::run_until(at(10, 20, 30));
+    CHECK(waits(3, "locked") && scheduler::status(3).retry_at == 0);
+    sim::locked = false;
+    sim::run_until(at(10, 21));
+    CHECK(total(3) == b + 3300 && skips(3, e0) == 0);
+
+    // locked without end: dropped, and so is a dose by hand
+    next_day();
+    sim::run_until(at(7, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    sim::run_until(at(10, 10));
+    CHECK_STR(by_hand(3, 300), "queued");
+    sim::run_until(at(10, 15));
+    sim::locked = true;
+    const int64_t end = at(10, 15) + scheduler::config().max_delay_min * 60;
+    sim::run_until(end - 1);
+    CHECK(waits(3, "locked") && scheduler::status(3).queued);
+    sim::run_until(end + 2);
+    CHECK(!scheduler::status(3).delayed && !scheduler::status(3).queued && skips(3, e0) == 1);
+    CHECK_STR(scheduler::status(3).last_skip_reason, "delay_timeout");
+    sim::locked = false;
+    sim::run_until(at(17, 0));
+    CHECK(total(3) == b + 3300);
+
+    // the rule is shortened, then deleted: the waiting dose goes by the new one at once
+    next_day();
+    sim::run_until(at(7, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    sim::run_until(at(8, 10));
+    CHECK(waits(3, "collision_lock") && scheduler::status(3).retry_at == at(10, 20));
+    lock_3_4(60);
+    sim::run_for(2);
+    CHECK(waits(3, "collision_lock") && scheduler::status(3).retry_at == at(8, 50));
+    CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
+    sim::run_for(10);
+    CHECK(total(3) == b + 4300 && !scheduler::status(3).delayed);
+
+    // switched off while its dose waits: the plan rests, nothing waits any more
+    next_day();
+    lock_3_4(300);
+    sim::run_until(at(7, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    sim::run_until(at(8, 10));
+    CHECK(waits(3, "collision_lock"));
+    auto set = dosing::settings(3);
+    set.mode = dose::Mode::ManualOnly;
+    CHECK(dosing::set_settings(3, set) == nullptr);
+    sim::run_for(2);
+    CHECK(!scheduler::status(3).delayed && skips(3, e0) == 1);
+    set.mode = dose::Mode::Auto;
+    CHECK(dosing::set_settings(3, set) == nullptr);
+    sim::run_until(at(13, 0));
+    CHECK(total(3) == b + 4300);
+    CHECK(scheduler::set_schedule(3, sched::PumpSchedule{}) == nullptr);
+    CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
+}
+
+// A dose of the pump itself ends by itself as well: one that takes longer than max_delay_min does not
+// cost the slot that comes due meanwhile. Filling the tube is no dose: there the limit counts.
+static void test_long_dose() {
+    const auto old = scheduler::config();
+    auto c = old;
+    c.max_delay_min = 2;
+    CHECK(scheduler::set_config(c) == nullptr);
+    CHECK(scheduler::set_schedule(3, plan({single(480, 1000)})) == nullptr);
+    next_day();
+    sim::run_until(at(7, 59));
+    const uint64_t b = total(3);
+    const size_t e0 = sim::events.size();
+    CHECK_STR(by_hand(3, 150000, 0), "started");  // 5 to 6 min at the slow speed
+    sim::run_until(at(8, 3));
+    CHECK(waits(3, "pump_busy") && dosing::status(3).activity == dosing::Activity::Dosing);
+    sim::run_until(at(8, 8));
+    CHECK(total(3) == b + 151000 && skips(3, e0) == 0);
+    const auto old_eng = dosing::engineering();
+    auto eng = old_eng;
+    eng.prime_max_s = 600;
+    CHECK(dosing::set_engineering(eng) == nullptr);
+    next_day();
+    sim::run_until(at(7, 59));
+    CHECK(dosing::prime_start(3) == nullptr);
+    const auto fill_until = [](int64_t t) {
+        while (sim::utc() < t && dosing::prime_beat(3) == nullptr) sim::run_for(0.2);
+    };
+    fill_until(at(8, 1, 59));
+    CHECK(waits(3, "pump_busy"));
+    fill_until(at(8, 2, 3));
+    CHECK(!scheduler::status(3).delayed && skips(3, e0) == 1);
+    CHECK_STR(scheduler::status(3).last_skip_reason, "delay_timeout");
+    CHECK(dosing::prime_stop(3) == nullptr);
+    sim::run_for(10);
+    CHECK(total(3) == b + 151000);
+    CHECK(dosing::set_engineering(old_eng) == nullptr);
+    CHECK(scheduler::set_schedule(3, sched::PumpSchedule{}) == nullptr);
+    CHECK(scheduler::set_config(old) == nullptr);
+}
+
+// Without a valid clock only a running dose of the other pump holds a dose: queued behind it, it
+// starts when that one ends, not only once the clock is set
+static void test_queue_without_clock() {
+    lock_3_4(300);
+    sim::run_for(301 * 60);
+    sim::time_valid = false;
+    const uint64_t b = total(3);
+    CHECK_STR(by_hand(2, 1000), "started");
+    CHECK_STR(by_hand(3, 500), "queued");
+    CHECK(scheduler::status(3).queued);
+    sim::run_for(20);
+    CHECK(!scheduler::status(3).queued && total(3) == b + 500);
+    sim::time_valid = true;
+    CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
+}
+
 // The pump pauses at an empty container: the slot is skipped and its amount
 // counts as since empty, like a dose from the empty container
 static void test_pause_when_empty() {
@@ -1119,6 +1306,12 @@ int main(int argc, char**) {
     test_limit_window();
     std::printf("Scheduler: slot due behind a queued dose\n");
     test_queue_holds_slot();
+    std::printf("Scheduler: lock time longer than the limit of a delay\n");
+    test_long_lock();
+    std::printf("Scheduler: slot due during a long dose of the pump\n");
+    test_long_dose();
+    std::printf("Scheduler: queued dose without a valid clock\n");
+    test_queue_without_clock();
     std::printf("Scheduler: pause at an empty container\n");
     test_pause_when_empty();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);

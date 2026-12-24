@@ -207,6 +207,7 @@ class Run:
         self.temps = []
         self.dropped = []            # history_dropped values
         self.max_delay_min = DEFAULT_MAX_DELAY_MIN
+        self.lock_min = {}           # pump -> longest lock time to another pump seen
         self.slow_at = 0.0
         self.writer = None
         if log:
@@ -289,6 +290,9 @@ class Run:
                     self.slots[(p["pump"], today["date"])] = [
                         (datetime.datetime.strptime(f"{today['date']} {x['time']}", "%Y-%m-%d %H:%M"), x["ml"])
                         for x in today.get("slots", [])]
+            for rule in self.dev.json("/api/v1/schedule/locks").get("rules", []):
+                for p in rule["pumps"]:
+                    self.lock_min[p] = max(self.lock_min.get(p, 0), rule["gap_min"])
             if not self.dev.eng_key:
                 return
             self.max_delay_min = self.dev.json("/api/v1/engineering/scheduler").get("max_delay_min",
@@ -452,9 +456,9 @@ class Run:
         except (OSError, ApiError, ValueError) as e:
             r.fail("history", str(e))
             return
-        late = (self.max_delay_min + 10) * 60
         for pump in self.fitted:
             name = f"pump {pump}"
+            late = (self.lock_min.get(pump, 0) + self.max_delay_min + 10) * 60  # a dose waits for a lock time
             modes = self.modes.get(pump, set())
             if modes != {"auto"}:
                 r.skip(name, "mode changed during the run" if len(modes) > 1 else f"mode {', '.join(modes)}: no schedule")

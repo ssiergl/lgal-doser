@@ -9,6 +9,16 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ## Unreleased – 0.1.6
 
+### Changed
+
+- Lock times: a dose now waits until the lock time to the other pump is over, however long it takes.
+  Until now the lock time used up the longest delay of a dose (120 minutes): a dose by hand waiting
+  for its end was dropped after that without a word, and a scheduled dose was skipped when anything
+  else held it up for a moment right after a longer lock time, e.g. an update or another dose of
+  the other pump. Now only what else holds a dose up counts, e.g. an update or filling the tube, and
+  a long dose of the pump itself does not count either. A lock time that is shortened or deleted
+  counts for a waiting dose at once.
+
 ### Fixed
 
 - Time zones: Vancouver, Edmonton and Winnipeg have stayed on summer time for good since 2026, but

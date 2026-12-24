@@ -304,6 +304,7 @@ and the card warns. A boost ends by itself and can be ended earlier. It needs a 
 | Container empty | the tracked content is 0 ml (red LED); the pump keeps dosing to its schedule (the content is calculated, not measured) or pauses, as set in the pump settings → refill, press "Refilled" and make up the missing amount if needed |
 | Daily limit reached | a dose was skipped → check schedule and limit |
 | Driver fault in the last run | check motor or cable; if it happens again: set the pump to "off" |
+| Dose waiting (lock time) | another pump has just dosed; the dose starts when the lock time is over → nothing to do |
 | Calibration missing / too old | calibrate the pump |
 | New pump tube – calibrate again | after "Pump tube replaced" |
 | Replace the pump tube | its lifetime is reached → replace it |
@@ -331,7 +332,7 @@ export.
 | Device | device name (e.g. "Reef tank"); the address follows from it, e.g. `reef-tank.local` |
 | Time | device time and source, time zone, take the time from the browser; in pro time server and time by hand |
 | Status LED | meaning of the colours, **night mode**: dim the ready light in a time window or switch it off (alarms stay visible) |
-| Lock times (pro) | minimum gap between two pumps, e.g. alkalinity and calcium at least 30 min apart; plus whether a manual dose during a lock time is rejected, waits or asks |
+| Lock times (pro) | minimum gap between two pumps, e.g. alkalinity and calcium at least 30 min apart; a scheduled dose waits until the lock time is over; plus whether a manual dose during a lock time is rejected, waits too or asks |
 | Network | status; in pro LAN/Wi-Fi, static addresses, scan and test Wi-Fi |
 | MQTT (pro) | connection to Home Assistant or another MQTT broker, optionally with control from Home Assistant |
 | Sign-in | change password, sign out, sign out everywhere; in pro API keys for apps and scripts |

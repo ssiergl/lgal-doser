@@ -61,6 +61,48 @@ def test_match_doses_too_late_is_missing():
     assert m["missing"] == [at("18 09:00:00")] and m["extra"] == 1
 
 
+class Answers:
+    """A device with fixed answers, one per path"""
+    eng_key = None
+
+    def __init__(self, answers):
+        self.answers = answers
+
+    def json(self, path):
+        return self.answers[path.split("?")[0]]
+
+
+class Lines(endurance.Report):
+    """Keeps the lines of the report"""
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+
+    def line(self, kind, name, detail=""):
+        self.lines.append((kind, name, detail))
+
+
+def test_a_dose_may_wait_for_a_lock_time():
+    run = endurance.Run(Answers({
+        "/api/v1/pumps": {"pumps": [{"pump": 1, "fitted": True, "mode": "auto"}]},
+        "/api/v1/pumps/schedule": {"today": {"date": "2026-11-18", "slots": [{"time": "08:00", "ml": 5.0}]}},
+        "/api/v1/schedule/locks": {"manual": "queue", "rules": [{"pumps": [2, 3], "gap_min": 900},
+                                                                {"pumps": [1, 2], "gap_min": 300}]},
+        "/api/v1/history": {"events": [ev("dose", "18 12:50:02", "success", target_ml=5.0, done_ml=5.0)]},
+    }))
+    run.slow({})
+    assert run.lock_min == {1: 300, 2: 900, 3: 900}
+    ends = [{"time_valid": True, "utc": 0, "local": f"2026-11-18 {t}"} for t in ("07:00:00", "20:00:00")]
+    r = Lines()
+    run.evaluate_doses(r, ends)
+    assert r.lines[0] == ("PASS", "pump 1", "1 of 1 doses, 5.00 ml")
+    # longer than the lock time and the limit of a delay: not the dose of 08:00 any more
+    run.dev.answers["/api/v1/history"] = {"events": [ev("dose", "18 17:00:00", "success", target_ml=5.0, done_ml=5.0)]}
+    r = Lines()
+    run.evaluate_doses(r, ends)
+    assert r.lines[0][:2] == ("FAIL", "pump 1") and r.lines[0][2].startswith("0 of 1 doses"), r.lines
+
+
 def test_live_watch_pings(monkeypatch):
     sent = []
 
