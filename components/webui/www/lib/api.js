@@ -12,36 +12,44 @@ export class ApiError extends Error {
   }
 }
 
-function toLogin() {
+// The session is gone: to the sign-in, which leads back to this page
+export function toLogin() {
   location.href = 'login?next=' + encodeURIComponent(location.hash);
 }
 
-// method, path, optional JSON body -> parsed JSON; throws ApiError.
-// With a content type the body is sent as it is (text, file).
-export async function api(method, path, body, type) {
-  const opt = { method, cache: 'no-store', headers: {} };
-  if (body !== undefined) {
-    opt.headers['Content-Type'] = type || 'application/json';
-    opt.body = type ? body : JSON.stringify(body);
-  }
+// Response of the device; throws ApiError when it refuses or does not answer
+async function request(path, opt) {
   let r;
   try {
-    r = await fetch(path, opt);
+    r = await fetch(path, { cache: 'no-store', ...opt });
   } catch (e) {
     throw new ApiError('network', e.message, 0);
   }
+  if (r.ok) return r;
   let j = null;
   try { j = await r.json(); } catch (e) { /* empty body */ }
   if (r.status === 401) {
     toLogin();
     throw new ApiError('unauthorized', 'Login required', 401, j);
   }
-  if (!r.ok) {
-    const e = (j && j.error) || {};
-    throw new ApiError(e.code || 'http_' + r.status, e.message, r.status, j);
-  }
-  return j;
+  const e = (j && j.error) || {};
+  throw new ApiError(e.code || 'http_' + r.status, e.message, r.status, j);
 }
+
+// method, path, optional JSON body -> parsed JSON (null for an empty answer); throws ApiError.
+// With a content type the body is sent as it is (text, file).
+export async function api(method, path, body, type) {
+  const opt = { method, headers: {} };
+  if (body !== undefined) {
+    opt.headers['Content-Type'] = type || 'application/json';
+    opt.body = type ? body : JSON.stringify(body);
+  }
+  const r = await request(path, opt);
+  try { return await r.json(); } catch (e) { return null; }
+}
+
+// Plain text of the device (its log); throws ApiError like api()
+export const apiText = async path => (await request(path)).text();
 
 // Query string from an object; undefined/null members are left out, an empty text is sent (it
 // clears the name of a pump)

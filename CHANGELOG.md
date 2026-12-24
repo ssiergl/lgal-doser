@@ -42,6 +42,8 @@ All notable changes to the LGAL Doser firmware. The format follows
   the device still made up for it.
 - API and Home Assistant: as long as the device has no valid time, the last run of a pump has no time
   (`at` 0, unknown in Home Assistant) instead of a date in 1970.
+- Web UI: showing the device log after the session has ended leads to the sign-in and back, as every
+  other action does, instead of showing an error.
 - Web UI: the meaning of the LED colours in the settings now also names the 24 V supply (red: none,
   yellow: too low), as the user guide does.
 - An address of the engineering area typed into a signed-in browser, e.g. `/api/v1/hw/status`,

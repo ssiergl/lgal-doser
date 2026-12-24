@@ -7,7 +7,7 @@
 // update from a URL and the http option are exported for the engineering area.
 // The emergency page /recovery is deliberately not linked (operating manual only).
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api, ApiError } from '../lib/api.js';
+import { api, ApiError, apiText, toLogin } from '../lib/api.js';
 import { html } from '../lib/html.js';
 import { add, errText, getLang, num, t } from '../lib/i18n.js';
 import { hourCycle, usePrefs } from '../lib/prefs.js';
@@ -120,7 +120,7 @@ function upload(file, onProgress) {
     x.onload = () => {
       let j = null;
       try { j = JSON.parse(x.responseText); } catch (e) { /* no JSON */ }
-      if (x.status === 401) { location.href = 'login?next=' + encodeURIComponent(location.hash); return; }
+      if (x.status === 401) { toLogin(); return; }
       if (x.status >= 200 && x.status < 300) { ok(j); return; }
       const e = (j && j.error) || {};
       fail(new ApiError(e.code || 'http_' + x.status, e.message, x.status, j));
@@ -391,8 +391,7 @@ function DiagCard({ info }) {
   const [log, setLog] = useState(null);
   const msg = useMsg();
   const pre = useRef(null);
-  const loadLog = () => fetch('api/v1/system/log', { cache: 'no-store' })
-    .then(r => (r.ok ? r.text() : Promise.reject(new ApiError('http_' + r.status, 'HTTP ' + r.status, r.status))))
+  const loadLog = () => apiText('api/v1/system/log')
     .then(txt => { setLog(txt); setTimeout(() => { if (pre.current) pre.current.scrollTop = pre.current.scrollHeight; }, 0); })
     .catch(e => msg.err(e));
   const delCore = () => api('DELETE', 'api/v1/system/coredump').then(() => { msg.ok(t('mt.core.deleted')); reloadInfo(); }).catch(e => msg.err(e));

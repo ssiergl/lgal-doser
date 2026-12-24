@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { adminPassword, expect, open, test } from './fixtures.js';
+import { adminPassword, expect, open, proMode, test } from './fixtures.js';
 
 // Safari reports the dropped connection in the console
 test.use({ allowErrors: /WebSocket connection to .* failed/ });
@@ -55,6 +55,19 @@ test.describe('expired session', () => {
     await expect(page).toHaveURL(/\/#\/pump\/2$/);
     await expect(page.getByRole('heading', { name: 'Calcium', level: 1 })).toBeVisible();
     expect(await activity(page, 2)).toBe('idle');  // the dose was not run without a session
+  });
+
+  test('the device log leads there as well', async ({ page }) => {
+    await open(page, '#/maintenance');
+    await proMode(page);
+    await page.request.post('/api/v1/auth/logout');
+    await page.getByRole('button', { name: 'Show log' }).click();
+    await expect(page).toHaveURL(/\/login\?next=/);
+    await page.locator('#l_pw').fill(adminPassword);
+    await page.locator('#f_login button').click();
+    await expect(page).toHaveURL(/\/#\/maintenance$/);
+    await page.getByRole('button', { name: 'Show log' }).click();
+    await expect(page.locator('pre.log')).toContainText('net: LAN up');
   });
 });
 
