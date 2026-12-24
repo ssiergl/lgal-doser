@@ -7,6 +7,23 @@ All notable changes to the LGAL Doser firmware. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The current version is in `version.txt`.
 
+## Unreleased – 0.1.6
+
+### Fixed
+
+- An address of the engineering area typed into a signed-in browser, e.g. `/api/v1/hw/status`,
+  reloaded endlessly between the sign-in page and that address while the area was locked. It now
+  answers that the engineering area is locked. Signed out, nothing changes: the sign-in comes first
+  and leads back to the page that was open.
+- Maintenance page: left open until the session had ended, it kept showing old values and its
+  buttons did nothing. It now leads to the sign-in and back to itself, like the web UI, and a log
+  that could not be loaded or a restart that was refused is shown next to the buttons.
+- MQTT: a client that could not be started (out of memory) showed "connecting" for ever; the
+  status now names the error.
+- A time set by hand over the API may not lie after the year 2099 any more; no clock can show it.
+- These come with [LGAL Core
+  3.0.0](https://github.com/ssiergl/lgal-core/blob/v3.0.0/CHANGELOG.md).
+
 ## 0.1.5 – 2026-12-20
 
 ### Fixed

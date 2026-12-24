@@ -36,9 +36,10 @@ def _read(paths):
     return "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in paths)
 
 
-# Firmware sources without the web files (they are the other side of the contract)
+# Firmware sources without the web files (they are the other side of the contract) and without the
+# tests of the core (its build check has a route of its own)
 FIRMWARE = _read(p for d in ("components", "main") for p in sorted((ROOT / d).rglob("*"))
-                 if p.suffix in (".cpp", ".h", ".c") and "www" not in p.parts)
+                 if p.suffix in (".cpp", ".h", ".c") and not {"www", "tests"} & set(p.relative_to(ROOT).parts))
 PAGES = _read(p for d in ("components/webui/www", "components/lgal_core/www")
               for p in sorted((ROOT / d).rglob("*"))
               if p.suffix in (".js", ".html") and "vendor" not in p.parts)

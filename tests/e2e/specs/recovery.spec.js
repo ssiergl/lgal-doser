@@ -4,7 +4,7 @@
 // Emergency page (/recovery): plain HTML without the app, the way back when the web interface
 // does not start. In the enclosure it is the last way to load a firmware. /mock/firmware puts the
 // firmware back after each test.
-import { expect, test } from './fixtures.js';
+import { adminPassword, expect, test } from './fixtures.js';
 
 // While the device restarts, requests fail
 test.use({ allowErrors: /ERR_|network connection was lost|Connection terminated unexpectedly|Could not connect|Load failed|NetworkError when attempting|access control checks|status of 400 .*\/api\/v1\/ota\/firmware/ });
@@ -73,9 +73,45 @@ test('reboot asks first', async ({ page, cleanup }) => {
   page.once('dialog', d => { asked.push(d.message()); d.dismiss(); });
   await page.getByRole('button', { name: 'Reboot' }).click();
   await expect.poll(() => asked).toEqual(['Reboot the device?']);
-  await expect(page.locator('#upmsg')).toBeEmpty();
+  await expect(page.locator('#dmsg')).toBeEmpty();
 
   page.once('dialog', d => d.accept());
   await page.getByRole('button', { name: 'Reboot' }).click();
-  await expect(page.locator('#upmsg')).toHaveText('Rebooting …');
+  await expect(page.locator('#dmsg')).toHaveText('Rebooting …');
+});
+
+test.describe('errors', () => {
+  test.use({ allowErrors: /status of (401|500|503)|ERR_FAILED|Load failed|NetworkError when attempting|access control checks/ });
+
+  test('a failed log or reboot is shown', async ({ page }) => {
+    await page.goto('/recovery');
+    await expect(info(page, 'Firmware')).toBeVisible();
+    const msg = page.locator('#dmsg');
+    await page.route('**/api/v1/system/log', r => r.fulfill({ status: 503, contentType: 'application/json',
+      body: '{"error":{"code":"low_memory","message":"Not enough memory"}}' }));
+    await page.getByRole('button', { name: 'Show log' }).click();
+    await expect(msg).toHaveText('Not enough memory');
+    await expect(page.locator('#log')).toBeHidden();
+    await page.unroute('**/api/v1/system/log');
+    await page.getByRole('button', { name: 'Show log' }).click();
+    await expect(page.locator('#log')).toContainText('net: LAN up');
+    await expect(msg).toBeEmpty();
+
+    await page.route('**/api/v1/system/reboot', r => r.abort());
+    page.once('dialog', d => d.accept());
+    await page.getByRole('button', { name: 'Reboot' }).click();
+    await expect(msg).toHaveText('Connection lost.');
+  });
+
+  test('a page left open leads to the sign-in and back', async ({ page }) => {
+    await page.goto('/recovery');
+    await expect(info(page, 'Firmware')).toBeVisible();
+    await page.request.post('/api/v1/auth/logout');
+    await page.getByRole('button', { name: 'Show log' }).click();
+    await expect(page).toHaveURL(/\/login\?next=recovery$/);
+    await page.locator('#l_pw').fill(adminPassword);
+    await page.locator('#f_login button').click();
+    await expect(page).toHaveURL(/\/recovery$/);
+    await expect(info(page, 'Firmware')).toBeVisible();
+  });
 });
