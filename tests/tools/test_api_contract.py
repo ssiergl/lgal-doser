@@ -76,6 +76,17 @@ def test_pages_use_relative_paths():
     assert absolute == []
 
 
+def test_time_zones_match_the_setup_wizard():
+    """The settings page and the setup wizard of the core offer the same time zones; the page finds
+    the entry of a rule and of the browser's zone, so each stands in the list once"""
+    row = re.compile(r"\['([^']+)',\s*'([^']+)',\s*\[([^\]]*)\]\]")
+    own = row.findall((ROOT / "components/webui/www/lib/zones.js").read_text(encoding="utf-8"))
+    wizard = row.findall((ROOT / "components/lgal_core/www/setup.html").read_text(encoding="utf-8"))
+    assert len(own) > 25 and own == wizard
+    names = [n for _, _, iana in own for n in iana.split(",")]
+    assert len(set(names)) == len(names) and len({rule for _, rule, _ in own}) == len(own)
+
+
 def test_mock_paths_exist_in_firmware():
     found = {(name, p) for name, text in MOCKS.items()
              for p in re.findall(r'"(/api/v1/[^"?\s]*)', text)}

@@ -11,6 +11,11 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ### Fixed
 
+- Time zones: Vancouver, Edmonton and Winnipeg have stayed on summer time for good since 2026, but
+  the device still gave them the rules of Los Angeles, Denver and Chicago, so since 1 November its
+  clock was one hour behind and every dose came an hour late. They have their own rules now, in the
+  settings and in the setup wizard. **A device set up there before keeps the old rule: choose the
+  time zone again in the settings (card "Time").**
 - An address of the engineering area typed into a signed-in browser, e.g. `/api/v1/hw/status`,
   reloaded endlessly between the sign-in page and that address while the area was locked. It now
   answers that the engineering area is locked. Signed out, nothing changes: the sign-in comes first
