@@ -7,6 +7,13 @@ All notable changes to the LGAL Doser firmware. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The current version is in `version.txt`.
 
+## Unreleased – 0.1.7
+
+### Fixed
+
+- mDNS 1.16.1: when a network connection goes down, e.g. on the way from LAN to Wi-Fi, the device
+  leaves the multicast groups of its `.local` name there.
+
 ## 0.1.6 – 2026-12-24
 
 ### Changed
