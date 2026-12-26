@@ -356,6 +356,8 @@ module front_plate() {
         for (c = cols_plate) translate([c[0], c[1], z_top - ins_h]) cylinder(d = ins_d, h = ins_h + 1);
         // inserts for the screws from below
         for (c = cols_plate) translate([c[0], c[1], plate_ins_z - 0.01]) cylinder(d = ins_d, h = ins_h + 0.01);
+        // clearance for these screws below the inserts: the floor groove (2.4 mm) is narrower than M3
+        for (c = cols_plate) translate([c[0], c[1], floor_t - 1]) cylinder(d = scr_d, h = plate_ins_z - floor_t + 1);
     }
 }
 
