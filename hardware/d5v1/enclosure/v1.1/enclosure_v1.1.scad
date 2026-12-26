@@ -451,8 +451,8 @@ module lid_rim() {
 }
 module plug() {   // plug for the button hole, TPU
     cylinder(d = btn_cb_d - 0.2, h = btn_cb_h);                         // head, flush in the counterbore
-    translate([0,0,-1.2]) cylinder(d = btn_hole_d + plug_fit, h = 1.21); // pin, press fit
-    translate([0,0,-1.2]) cylinder(d1 = btn_hole_d - 0.6, d2 = btn_hole_d + plug_fit, h = 0.4);
+    translate([0,0,-0.81]) cylinder(d = btn_hole_d + plug_fit, h = 0.82); // pin, press fit
+    translate([0,0,-1.2]) cylinder(d1 = btn_hole_d - 0.6, d2 = btn_hole_d + plug_fit, h = 0.4); // lead-in at its tip
 }
 
 // ---------- Preview ----------
