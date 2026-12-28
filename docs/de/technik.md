@@ -449,6 +449,7 @@ In der Weboberfläche unter **Einstellungen → Netzwerk** (Status für alle, Ei
 |---|---|
 | Schnittstelle | `auto` (Standard): LAN hat Vorrang. Ist das LAN 30 s ohne Adresse (Kabel weg, kein DHCP), startet der WLAN-Client; sobald das LAN wieder eine Adresse hat, geht das WLAN-Funkmodul aus. `lan`: nur LAN, WLAN bleibt aus. `wlan`: nur WLAN, Ethernet wird abgeschaltet. |
 | Adressen | LAN und WLAN getrennt: DHCP oder fest (IP, Maske /8–/30, Gateway, DNS 1/2). Die DNS-Server folgen der aktiven Schnittstelle. |
+| IPv6 | LAN und WLAN haben zusätzlich je eine verbindungslokale IPv6-Adresse (`fe80::…`), damit der `.local`-Name sofort öffnet: Browser, die nach beiden Adressarten fragen, warten sonst 5 s auf eine Antwort. Sie gilt nur im eigenen Netz und braucht keine Einstellung. Eine weltweit gültige IPv6-Adresse gibt es nicht, aus dem Internet ist das Gerät darüber nicht erreichbar. Das Setup-WLAN hat nur IPv4. |
 | WLAN | WPA2 oder neuer (Passwort 8–63 Zeichen) oder offen. Wiederverbindung mit Wartezeit 2 s, verdoppelt bis 60 s. Kein Stromsparen (das Gerät hängt am Netz): Der Funk bleibt wach, Antworten warten also nicht bis zu einem Beacon-Intervall (~100 ms). |
 | Übernahme | Gespeichert sofort (NVS `net`), angewendet 1 s nach der Antwort – sonst erreicht die Antwort bei einer neuen IP den Browser nicht mehr. |
 | Verbindungstest | Prüft SSID/Passwort/Adressen ohne zu speichern (max. 25 s); danach gelten wieder die gespeicherten Einstellungen. |
