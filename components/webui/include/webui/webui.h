@@ -2,14 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
-// Web UI (M5): single page application embedded in the firmware image
-// (www/, packed and gzip-compressed by pack.py at build time).
-//
-//   GET /        the app (login required; factory state -> /setup, see sysapi)
-//   GET /ui/...  its files (no login: code only, no device data). ETag +
-//                "Cache-Control: no-cache", unchanged files answer 304.
-//
-// The maintenance page stays reachable at /recovery.
+// Web UI (M5): single page application embedded in the firmware image. The core packs and serves
+// its files (lgal/webfiles.h): the pages of the doser from www/, the frame around them from
+// components/lgal_core/www/. The maintenance page stays reachable at /recovery.
 
 #include "esp_err.h"
 #include "esp_http_server.h"

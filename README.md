@@ -3,7 +3,7 @@
 
 <p align="center"><a href="https://github.com/ssiergl/lgal-brand"><img src="https://raw.githubusercontent.com/ssiergl/lgal-brand/main/logo/lgal-plaque.svg" width="200" alt="LG Aquatic Life"></a></p>
 
-# <img src="components/webui/www/icon.svg" width="36" height="36" align="top" alt=""> LGAL Doser
+# <img src="https://raw.githubusercontent.com/ssiergl/lgal-core/main/www/icon.svg" width="36" height="36" align="top" alt=""> LGAL Doser
 
 *English · [Deutsch](README.de.md)*
 

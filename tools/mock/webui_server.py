@@ -5,11 +5,11 @@
 #
 #   python3 tools/mock/webui_server.py [project dir] [port]   -> http://localhost:8767/
 #
-# Serves components/webui/www straight from the working tree (reload the page
-# after an edit) and simulates the REST API and the WebSocket /api/v1/ws with
-# in-memory state: pumps, dosing, priming and draining (dead-man heartbeat), schedules,
-# history, network, auth, MQTT, backup and the engineering area. Test values
-# only: admin password "test-admin-pw", engineering key "test-eng-key".
+# Serves components/webui/www and the shared part of the web UI in components/lgal_core/www
+# straight from the working tree (reload the page after an edit) and simulates the REST API and
+# the WebSocket /api/v1/ws with in-memory state: pumps, dosing, priming and draining (dead-man
+# heartbeat), schedules, history, network, auth, MQTT, backup and the engineering area. Test
+# values only: admin password "test-admin-pw", engineering key "test-eng-key".
 # Modules: sys_mock (time, network, auth, system), hist_mock (history, backup),
 # mqtt_mock (MQTT), eng_mock (engineering, hardware test endpoints), params (query parameters).
 import base64, hashlib, itertools, json, os, socket, struct, sys, threading, time
@@ -593,6 +593,12 @@ OPEN = {("GET", "/login"), ("GET", "/setup"), ("GET", "/i18n.js"), ("GET", "/fla
 # address from the root fails (tests/e2e/specs/proxy.spec.js)
 PREFIX = os.environ.get("MOCK_PREFIX", "")
 
+def web_file(path):
+    """The file behind an address below /ui/, as CMakeLists.txt of the core packs them"""
+    if path.startswith("core/"): return ROOT + "/components/lgal_core/www/ui/" + path[5:]
+    if path in ("icon.svg", "apple-touch-icon.png"): return ROOT + "/components/lgal_core/www/" + path
+    return ROOT + "/components/webui/www/" + path
+
 def checked(handler):
     """A parameter refused anywhere in the handler: 400 invalid_param (like lgal::http::optional_int)"""
     def run(self):
@@ -650,11 +656,11 @@ class H(BaseHTTPRequestHandler):
         if p in ("/login", "/setup", "/recovery"): return self.send(200, open(ROOT + "/components/lgal_core/www" + p + ".html", "rb").read(), "text/html; charset=utf-8")
         if p == "/" and not sys_mock.SETUP["completed"]:  # factory state: the start page is the setup
             self.send_response(302); self.send_header("Location", "setup"); self.send_header("Content-Length", "0"); self.end_headers(); return
-        if p == "/": return self.send(200, open(ROOT + "/components/webui/www/index.html", "rb").read(), "text/html; charset=utf-8")
-        if p == "/favicon.ico":  # as webui.cpp: browsers ask for it on their own
+        if p == "/": return self.send(200, open(ROOT + "/components/lgal_core/www/index.html", "rb").read(), "text/html; charset=utf-8")
+        if p == "/favicon.ico":  # as webfiles.cpp of the core: browsers ask for it on their own
             self.send_response(301); self.send_header("Location", "ui/icon.svg"); self.send_header("Content-Length", "0"); self.end_headers(); return
-        if p in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):  # as webui.cpp: Safari asks for them on its own
-            return self.send(200, open(ROOT + "/components/webui/www/apple-touch-icon.png", "rb").read(), "image/png")
+        if p in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):  # as webfiles.cpp: Safari asks for them on its own
+            return self.send(200, open(ROOT + "/components/lgal_core/www/apple-touch-icon.png", "rb").read(), "image/png")
         if p in ("/ui/licenses/gpl-3.0.txt", "/ui/licenses/third-party.txt"):
             return self.send(200, open(ROOT + ("/LICENSE" if "gpl" in p else "/THIRD-PARTY-NOTICES.txt"), "rb").read(), "text/plain; charset=utf-8")
         if p == "/ui/logo.svg":  # from the brand submodule, as in the firmware
@@ -666,7 +672,7 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/ui/"):
             ext = p.rsplit(".", 1)[-1]
             ct = {"js": "text/javascript", "mjs": "text/javascript", "css": "text/css", "svg": "image/svg+xml", "html": "text/html", "json": "application/json", "png": "image/png"}.get(ext, "application/octet-stream")
-            try: return self.send(200, open(ROOT + "/components/webui/www/" + p[4:], "rb").read(), ct + "; charset=utf-8")
+            try: return self.send(200, open(web_file(p[4:]), "rb").read(), ct + "; charset=utf-8")
             except OSError: return self.send(404, {"error": {"code": "not_found", "message": "x"}})
         if p == "/api/v1/pumps/schedule":
             return self.send(200, sched_json(int(self.path.split("pump=")[1][0]) - 1))

@@ -18,7 +18,7 @@ Framework: **ESP-IDF v6.1.1**, C++ (gnu++2b), FreeRTOS.
 components/lgal_core/   LG Aquatic Life core as Git submodule (lgal-core, shared by all devices): network, HTTP, OTA, clock, LED, button, supply voltage, settings, log
 components/doser_hal/   pin assignment, safe start, TMC2209 UART, step clocks, pumps, EEPROM
 components/doser_app/   device logic: hardware diagnostics, dosing engine, scheduler, engineering and their REST APIs
-components/webui/       web UI (M5): www/ (Preact + htm, no build), pack.py embeds it gzip-compressed
+components/webui/       web UI (M5): www/ (Preact + htm, no build), packed and served by the core
 brand/                  brand repository as Git submodule: the logo (not GPL, see TRADEMARKS.md) and web/, the shared design of the pages (GPL)
 main/                   wiring of the components (app_main)
 tools/                  provision.py, ap_password.py, ota_upload.py, release.sh, third_party_notices.py (they start those of the core, components/lgal_core/tools/),
@@ -258,12 +258,11 @@ python components/lgal_core/tools/sbom.py build-d5v1-N16R8 lgal_doser-0.1.0-d5v1
 ```
 
 The `sbom.yml` files describe what esp-idf-sbom cannot know: the project root and every own
-component (supplier, GPL-3.0-or-later), `components/webui/sbom_preact.yml` and `sbom_htm.yml`
-the vendored libraries. After an update of Preact or htm raise the version there too. The own
-components get the firmware version; the shared core `components/lgal_core` keeps its own
-version from its `idf_component.yml` (changes in its `CHANGELOG.md`), and its package URL names
-its commit. The CI creates the SBOM of every build, so an invalid `sbom.yml` fails before a
-release.
+component (supplier, GPL-3.0-or-later); the core has those of Preact and htm beside its copies of
+them (`www/ui/vendor/`). The own components get the firmware version; the shared core
+`components/lgal_core` keeps its own version from its `idf_component.yml` (changes in its
+`CHANGELOG.md`), and its package URL names its commit. The CI creates the SBOM of every build, so
+an invalid `sbom.yml` fails before a release.
 
 Known vulnerabilities of the packages (NVD, by CPE) are listed by:
 
@@ -472,11 +471,12 @@ and REST without it.
 ## Web UI (M5)
 
 `http://lgal-doser-xxxx.local/` opens the UI (sign-in as under [Access](#access)). It is
-embedded in the firmware: `pack.py` gzip-compresses `components/webui/www/` and, from `brand/`,
+embedded in the firmware: the core gzip-compresses `components/webui/www/`
+(`CONFIG_LGAL_WEB_UI_DIR`), its own files for it (`components/lgal_core/www/`) and, from `brand/`,
 the logo and the shared design at build time (≈ 350 KB with all languages and the license texts),
 and it is updated with the firmware over OTA – UI and API thus always match, and the rollback
-covers the UI as well. Preact and htm sit unchanged in `www/vendor/` (versions and
-checksums in the README there); there is no Node build, `idf.py build` is enough.
+covers the UI as well. Preact and htm sit unchanged in `components/lgal_core/www/ui/vendor/`
+(versions and checksums in the README there); there is no Node build, `idf.py build` is enough.
 
 The look every LG Aquatic Life device shares comes from the brand repository (`brand/web/`, GPL):
 `lgal.css` (colour tokens of both themes, cards, buttons, forms, switches, dialogs, top bar,
@@ -519,8 +519,8 @@ python3 tools/mock/webui_server.py
 ```
 
 Then open `http://localhost:8767/` (optional: project folder and port as arguments). The pages
-come straight from `components/webui/www/`; after a change a reload is enough. REST API and
-WebSocket run with state in memory: pumps with dosing, priming and draining (dead-man) and calibration,
+come straight from `components/webui/www/` and `components/lgal_core/www/`; after a change a reload
+is enough. REST API and WebSocket run with state in memory: pumps with dosing, priming and draining (dead-man) and calibration,
 schedules, history, network, sign-in, MQTT, backup and engineering menu, plus setup wizard
 (`/setup`), sign-in page and emergency page (`/recovery`). Test values: admin password
 `test-admin-pw`, engineering key `test-eng-key`. It starts signed in; after signing out it

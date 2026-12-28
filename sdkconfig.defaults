@@ -36,6 +36,8 @@ CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 CONFIG_LGAL_DEVICE_TYPE="doser"
 CONFIG_LGAL_PRODUCT_NAME="LG Aquatic Life Doser"
 CONFIG_LGAL_LED_ACTIVE_NAME="dosing"
+# Folder of the pages the doser adds to the web UI of the core
+CONFIG_LGAL_WEB_UI_DIR="components/webui/www"
 
 # OTA: rollback on failed boot (bootloader feature!)
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

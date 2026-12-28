@@ -9,7 +9,6 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['components/webui/www/vendor/**'] },
   {
     files: ['components/webui/www/**/*.js'],
     languageOptions: {
