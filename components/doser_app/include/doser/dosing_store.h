@@ -11,7 +11,7 @@
 //    (A/B) with sequence number and CRC32. The older slot is always written,
 //    a power loss while writing leaves the other slot intact.
 //      0x000 + pump * 320 + slot * 160   (used up to 0x63F)
-//      0xFE0..0xFFF                      self test (i2c_devices)
+//      0xFE0..0xFFF                      self test (eeprom.h)
 //    Without EEPROM (or on write error) the state goes to NVS ("s0".."s4").
 //    On load the valid record with the highest sequence number wins.
 

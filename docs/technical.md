@@ -15,8 +15,8 @@ Framework: **ESP-IDF v6.1.1**, C++ (gnu++2b), FreeRTOS.
 ## Structure
 
 ```
-components/lgal_core/   LG Aquatic Life core as Git submodule (lgal-core, shared by all devices): network, HTTP, OTA, LED, button, settings, log
-components/doser_hal/   pin assignment, safe start, TMC2209 UART, step clocks, pumps, RTC/EEPROM
+components/lgal_core/   LG Aquatic Life core as Git submodule (lgal-core, shared by all devices): network, HTTP, OTA, clock, LED, button, supply voltage, settings, log
+components/doser_hal/   pin assignment, safe start, TMC2209 UART, step clocks, pumps, EEPROM
 components/doser_app/   device logic: hardware diagnostics, dosing engine, scheduler, engineering and their REST APIs
 components/webui/       web UI (M5): www/ (Preact + htm, no build), pack.py embeds it gzip-compressed
 brand/                  brand repository as Git submodule: the logo (not GPL, see TRADEMARKS.md) and web/, the shared design of the pages (GPL)
@@ -85,9 +85,9 @@ SAN=1 tests/host/run.sh
 ```
 
 The core tests its own parts (JSON, sign-in, network and MQTT settings, DNS answers, names,
-WebSocket, update manifest, calendar and time zones, supply voltage) in its repository, with host
-tests, a fuzzer, cppcheck and a build check of a minimal device (`components/lgal_core/tests`, see
-its README); its CI runs them.
+WebSocket, update manifest, calendar and time zones, clock module, supply voltage) in its
+repository, with host tests, a fuzzer, cppcheck and a build check of a minimal device
+(`components/lgal_core/tests`, see its README); its CI runs them.
 
 A fuzzer for the doser's parsers of external input: API bodies (backup, schedule, locks) and
 query values (times, dates, history kinds, backup parts). The core fuzzes its own (JSON, network,

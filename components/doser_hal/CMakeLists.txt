@@ -9,7 +9,7 @@ idf_component_register(
         "src/ramp.cpp"
         "src/stepgen.cpp"
         "src/motion.cpp"
-        "src/i2c_devices.cpp"
+        "src/eeprom.cpp"
     INCLUDE_DIRS "include"
     REQUIRES
         lgal_core

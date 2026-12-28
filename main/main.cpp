@@ -16,12 +16,12 @@
 #include "doser/backup_api.h"
 #include "doser/dosing.h"
 #include "doser/dosing_api.h"
+#include "doser/eeprom.h"
 #include "doser/engineering_api.h"
 #include "doser/history.h"
 #include "doser/history_api.h"
 #include "doser/hwconfig.h"
 #include "doser/hwtest_api.h"
-#include "doser/i2c_devices.h"
 #include "doser/motion.h"
 #include "doser/mqtt_ha.h"
 #include "doser/pins.h"
@@ -43,6 +43,7 @@
 #include "lgal/entropy.h"
 #include "lgal/events.h"
 #include "lgal/http.h"
+#include "lgal/i2c_bus.h"
 #include "lgal/led.h"
 #include "lgal/logbuf.h"
 #include "lgal/mqtt.h"
@@ -50,6 +51,7 @@
 #include "lgal/netapi.h"
 #include "lgal/ota.h"
 #include "lgal/ota_manifest.h"
+#include "lgal/rtc.h"
 #include "lgal/settings.h"
 #include "lgal/setup.h"
 #include "lgal/supply.h"
@@ -300,7 +302,11 @@ void init_hardware(bool powered) {
 
     if (powered) {
         // I²C: RTC + EEPROM (absence does not abort startup)
-        doser::rtc::init();
+        lgal::i2c::Config bus;
+        bus.sda = doser::pins::kI2cSda;
+        bus.scl = doser::pins::kI2cScl;
+        lgal::i2c::init(bus);
+        lgal::rtc::init();
         doser::eeprom::init();
 
         const esp_err_t err = doser::motion::init(pumps, doser::hwconfig::fitted_mask());
@@ -315,11 +321,11 @@ void init_time() {
     lgal::timesync::RtcHooks hooks;
     hooks.read = [](int64_t* utc) {
         bool lost = true;
-        return doser::rtc::present() && doser::rtc::read(utc, &lost) == ESP_OK && !lost;
+        return lgal::rtc::present() && lgal::rtc::read(utc, &lost) == ESP_OK && !lost;
     };
     // writes go through the trim module (in phase, keeps its drift measurement)
     hooks.write = [](int64_t, bool ntp) {
-        if (!doser::rtc::present()) return false;
+        if (!lgal::rtc::present()) return false;
         if (ntp) doser::rtc_trim::on_ntp();
         else doser::rtc_trim::on_manual();
         return true;

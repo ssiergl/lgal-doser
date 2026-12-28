@@ -156,7 +156,7 @@ def test_i2c_scan_from_the_log():
             assert (method, path) == ("GET", "/api/v1/system/log")
             return self.answer
 
-    log = b"I (812) i2c: Bus scan: 1 device(s) at 0x68\nW (815) i2c: AT24C32 (0x57) not found\n"
+    log = b"I (812) i2c: Bus scan: 1 device(s) at 0x68\nW (815) eeprom: AT24C32 (0x57) not found\n"
     assert acc.i2c_scan(Dev(200, log)) == "at the last start: Bus scan: 1 device(s) at 0x68"
     assert acc.i2c_scan(Dev(200, b"I (9) app: running\n")) == "the bus scan of the start is no longer in the log"
     assert acc.i2c_scan(Dev(401, b"")) == "the bus scan of the start is no longer in the log"

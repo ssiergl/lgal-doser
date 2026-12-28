@@ -51,7 +51,8 @@ $CXX -pthread \
     -I components/doser_hal/include \
     -I components/lgal_core/include \
     tests/host/test_eeprom.cpp \
-    components/doser_hal/src/i2c_devices.cpp \
+    components/doser_hal/src/eeprom.cpp \
+    components/lgal_core/src/i2c_bus.cpp \
     -o "$OUT/eeprom"
 "$OUT/eeprom" $1
 

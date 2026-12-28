@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Host test of the EEPROM driver (components/doser_hal/src/i2c_devices.cpp)
-// against a simulated AT24C32, with real threads: the factory reset erases
-// the EEPROM while another task may be in the middle of a record, and nothing
-// written afterwards may bring an old state back.
+// Host test of the EEPROM driver (components/doser_hal/src/eeprom.cpp) at the
+// I²C bus of the core, against a simulated AT24C32, with real threads: the
+// factory reset erases the EEPROM while another task may be in the middle of a
+// record, and nothing written afterwards may bring an old state back.
 
 #include <atomic>
 #include <chrono>
@@ -14,8 +14,9 @@
 #include <mutex>
 #include <thread>
 
-#include "doser/i2c_devices.h"
+#include "doser/eeprom.h"
 #include "driver/i2c_master.h"
+#include "lgal/i2c_bus.h"
 
 static int g_fail = 0;
 static int g_checks = 0;
@@ -118,7 +119,8 @@ esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t dev, const uint8_t
 // ---------------------------------------------------------------------------
 static void test_read_write() {
     std::memset(g_mem, 0xA5, sizeof(g_mem));  // content from before
-    CHECK(eeprom::init() == ESP_OK && eeprom::present());
+    CHECK(eeprom::init() == ESP_ERR_NOT_FOUND && !eeprom::present());  // the bus is not started
+    CHECK(lgal::i2c::init({}) == ESP_OK && eeprom::init() == ESP_OK && eeprom::present());
     uint8_t out[40], in[40];
     fill(out, sizeof(out), 1);
     CHECK(eeprom::write(30, out, sizeof(out)) == ESP_OK);  // across a page boundary

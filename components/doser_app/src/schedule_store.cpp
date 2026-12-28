@@ -6,7 +6,7 @@
 #include <cinttypes>
 #include <cstdio>
 
-#include "doser/i2c_devices.h"
+#include "doser/eeprom.h"
 #include "esp_log.h"
 #include "lgal/nvs_blob.h"
 

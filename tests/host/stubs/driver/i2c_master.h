@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
-// Host stub: the I²C master calls of doser/i2c_devices.cpp; the bus and its
-// devices are simulated in the test (tests/host/test_eeprom.cpp)
+// Host stub: the I²C master calls of doser/eeprom.cpp and lgal/i2c_bus.cpp; the
+// bus and its devices are simulated in the test (tests/host/test_eeprom.cpp)
 #include <cstddef>
 #include <cstdint>
 

@@ -8,9 +8,9 @@
 #include <memory>
 #include <new>
 
+#include "doser/eeprom.h"
 #include "doser/event_source.h"
 #include "doser/history.h"
-#include "doser/i2c_devices.h"
 #include "doser/motion.h"
 #include "driver/temperature_sensor.h"
 #include "esp_heap_caps.h"
