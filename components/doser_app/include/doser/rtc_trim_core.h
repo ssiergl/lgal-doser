@@ -41,6 +41,10 @@ struct State {
     int8_t trim_to = 0;
 };
 
+// RTC and system time agree. Any value is allowed: an RTC that started again in
+// the year 2000 is reported with the smallest int32, which has no absolute value.
+constexpr bool in_phase(int32_t offset_ms) { return offset_ms > -kSetOffsetMs && offset_ms < kSetOffsetMs; }
+
 struct Decision {
     bool set_rtc = false;    // write the RTC (in phase) before anchoring
     bool anchor = false;     // take a new anchor

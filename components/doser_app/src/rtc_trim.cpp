@@ -6,7 +6,6 @@
 #include <sys/time.h>
 
 #include <atomic>
-#include <cstdlib>
 
 #include "doser/i2c_devices.h"
 #include "doser/nvs_blob.h"
@@ -75,7 +74,7 @@ void handle_ntp() {
     int64_t rtc_utc = 0;
     bool stopped = false;
     if (rtc::read(&rtc_utc, &stopped) != ESP_OK) return;
-    if (stopped && std::abs(off) < kSetOffsetMs && s_battery.exchange(false)) {
+    if (stopped && in_phase(off) && s_battery.exchange(false)) {
         // the stop flag is set, but the time is right: the oscillator kept running
         ESP_LOGI(TAG, "RTC kept its time (%+ld ms off) although its stop flag was set", static_cast<long>(off));
     }

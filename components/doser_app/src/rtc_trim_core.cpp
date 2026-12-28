@@ -5,23 +5,22 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 
 namespace doser::rtc_trim {
 
 Decision decide(const State& s, int64_t now, int32_t offset_ms, int8_t aging, bool stopped) {
     Decision d;
     d.aging = aging;
-    const bool far = std::abs(offset_ms) >= kSetOffsetMs;
     // a set stop flag is only cleared by a write; until then every start
     // distrusts the RTC time
-    d.set_rtc = far || !s.ever_set || stopped;
+    d.set_rtc = !in_phase(offset_ms) || !s.ever_set || stopped;
     if (stopped) {  // stopped in between: the drift since the anchor means nothing
         d.anchor = true;
         return d;
     }
     // no anchor yet, aging changed by hand or the RTC was set meanwhile: start over
-    if (!s.anchored || s.aging != aging || std::abs(offset_ms - s.anchor_ms) > kJumpMs || now < s.anchor_utc) {
+    const int64_t change = int64_t{offset_ms} - s.anchor_ms;
+    if (!s.anchored || s.aging != aging || change > kJumpMs || change < -kJumpMs || now < s.anchor_utc) {
         d.anchor = true;
         return d;
     }
@@ -31,7 +30,7 @@ Decision decide(const State& s, int64_t now, int32_t offset_ms, int8_t aging, bo
         return d;
     }
     d.anchor = true;
-    d.ppm = static_cast<float>(offset_ms - s.anchor_ms) * 1000.0f / static_cast<float>(span);
+    d.ppm = static_cast<float>(change) * 1000.0f / static_cast<float>(span);
     if (std::fabs(d.ppm) > kMaxPpm) return d;  // implausible: only start over
     const int step = std::clamp(static_cast<int>(std::lround(d.ppm / kPpmPerStep)), -kMaxStep, kMaxStep);
     d.trim = true;

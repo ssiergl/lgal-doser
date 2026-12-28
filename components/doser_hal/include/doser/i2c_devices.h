@@ -35,7 +35,8 @@ esp_err_t set_aging(int8_t offset);  // drift fine adjustment, ~0.1 ppm/LSB
 // the device was off); write() clears the flag in the chip, not this value
 bool lost_at_boot();
 // Waits for the next RTC second (max. 1.5 s) and returns RTC time minus
-// system time at that edge in ms (resolution about 1 ms)
+// system time at that edge in ms (resolution about 1 ms). An RTC that is off
+// by more than 24 days is reported with the limits of int32.
 esp_err_t edge_offset(int32_t* offset_ms);
 // Writes the system time exactly at the start of a system second, so the
 // RTC second runs in phase with it (blocks up to 1 s)

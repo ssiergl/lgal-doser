@@ -13,6 +13,11 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 - mDNS 1.16.1: when a network connection goes down, e.g. on the way from LAN to Wi-Fi, the device
   leaves the multicast groups of its `.local` name there.
+- Clock module: a time more than 24 days behind counted as right when the time server answered. The
+  warning about a flat backup battery therefore went away seconds after the start, because a module
+  that lost all power starts again in the year 2000. And a module that was that far behind for
+  another reason, e.g. a wrong date set by hand, was never corrected: the device went back to that
+  date after a restart or after two hours without the time server.
 
 ## 0.1.6 – 2026-12-24
 

@@ -3,7 +3,9 @@
 
 // Host test of the automatic RTC aging trim (doser/rtc_trim_core.h)
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 
 #include "doser/rtc_trim_core.h"
 
@@ -100,11 +102,30 @@ static void test_stop_flag() {
     CHECK(d.set_rtc && d.anchor && !d.trim);
 }
 
+// An RTC that lost its supply starts again on 2000-01-01, more ms away than an int32 holds: the
+// driver reports the limit, which must not pass for "in phase" nor overflow against the anchor
+static void test_far_off() {
+    std::printf("RTC far off\n");
+    CHECK(in_phase(0) && in_phase(499) && in_phase(-499));
+    CHECK(!in_phase(500) && !in_phase(-500) && !in_phase(INT32_MIN) && !in_phase(INT32_MAX));
+    for (const int32_t off : {INT32_MIN, INT32_MAX}) {
+        for (const int32_t anchor : {-400, 5, 400}) {
+            State s;
+            apply(&s, decide(s, T0, anchor, 0), T0, anchor, 0);
+            for (const int64_t later : {3600, 86400}) {
+                const auto d = decide(s, T0 + later, off, 0);
+                CHECK(d.set_rtc && d.anchor && !d.trim);
+            }
+        }
+    }
+}
+
 int main() {
     test_first_sync();
     test_trim();
     test_restart_cases();
     test_stop_flag();
+    test_far_off();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }
