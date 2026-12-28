@@ -21,7 +21,7 @@ components/doser_app/   device logic: hardware diagnostics, dosing engine, sched
 components/webui/       web UI (M5): www/ (Preact + htm, no build), pack.py embeds it gzip-compressed
 brand/                  brand repository as Git submodule: the logo (not GPL, see TRADEMARKS.md) and web/, the shared design of the pages (GPL)
 main/                   wiring of the components (app_main)
-tools/                  provision.py, ap_password.py, ota_upload.py, acceptance.py, endurance.py, release.sh, make_manifest.py, channel_manifest.py, release_notes.py, third_party_notices.py, sbom.py, mock/ (device mock for the web UI)
+tools/                  provision.py, ap_password.py, ota_upload.py (they start those of the core), acceptance.py, endurance.py, release.sh, make_manifest.py, channel_manifest.py, release_notes.py, third_party_notices.py, sbom.py, mock/ (device mock for the web UI)
 tests/host/             host tests (TMC protocol, current, ramp, dosing and schedule logic and their JSON, LED alarms, history, backup, MQTT/Home Assistant),
                         the clock trim taken over from older firmware, the pump lock while a move starts and the EEPROM erased during a write (real threads),
                         simulation of dosing engine and scheduler (`tests/host/run.sh`);
@@ -88,7 +88,8 @@ SAN=1 tests/host/run.sh
 The core tests its own parts (JSON, sign-in, network and MQTT settings, DNS answers, names,
 WebSocket, update manifest, calendar and time zones, clock module and its trim, supply voltage) in
 its repository, with host tests, a fuzzer, cppcheck and a build check of a minimal device
-(`components/lgal_core/tests`, see its README); its CI runs them.
+(`components/lgal_core/tests`, see its README), also its tools for provisioning, passwords and
+updates over the network; its CI runs them.
 
 A fuzzer for the doser's parsers of external input: API bodies (backup, schedule, locks) and
 query values (times, dates, history kinds, backup parts). The core fuzzes its own (JSON, network,
@@ -114,7 +115,7 @@ The CI also runs these checks; locally from the repository root:
 | Check | Command | Fails when |
 |---|---|---|
 | Translations | `python3 tests/i18n/check_translations.py` | a `lang/*.json` misses a key, has an unknown one or other placeholders (`{n}` …) than English; the code calls `t('…')` with a key English does not define |
-| Python tools | `python3 -m pytest tests/tools` | manifest, beta channel, release text, passwords or provisioning values are wrong; the acceptance script (`tools/acceptance.py`) no longer finds against the mock what it should (locked API, a stored crash, a driver that does not answer, a changed setting, a test dose, an update to the other partition), or the long-term test (`tools/endurance.py`) matches the planned doses with the history wrongly or misses a restart or a driver that does not answer; passwords and version order are checked against the same values as the firmware's host tests |
+| Python tools | `python3 -m pytest tests/tools` | manifest, beta channel, release text or the pumps stored at provisioning are wrong; the acceptance script (`tools/acceptance.py`) no longer finds against the mock what it should (locked API, a stored crash, a driver that does not answer, a changed setting, a test dose, an update to the other partition), or the long-term test (`tools/endurance.py`) matches the planned doses with the history wrongly or misses a restart or a driver that does not answer; the version order is checked against the same values as the firmware's host tests |
 | Mock contract | `python3 -m pytest tests/tools/test_api_contract.py` (part of the Python tools) | the web pages call an API path or method the firmware does not register; the mock (`tools/mock/`) does not answer a firmware route, knows a path the firmware does not have, or answers a field or sends an error code that occurs nowhere in the firmware sources; over the WebSocket the status frame and the replies to ping, priming, an unknown type and broken JSON have other fields or another shape than the firmware's (the end-to-end tests run against the mock only, so a mock that drifts from the firmware would let them pass while the device fails) |
 | Image size | `python3 tests/size/check_image_size.py build-d5v1-N8R8` | the app image fills more than 85 % of its OTA slot (an image too large cannot be installed over the air, and the slot size cannot be changed by OTA) |
 | ESLint | `npm ci --prefix tests/lint`, then `tests/lint/node_modules/.bin/eslint -c tests/lint/eslint.config.js components/webui/www` | the web UI uses an undefined name, has an unused variable or another error ESLint recommends against (no build step would find it) |
