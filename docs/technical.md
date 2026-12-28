@@ -159,8 +159,9 @@ A board consists of two files:
 - `boards/<id>.cmake` sets `LGAL_BOARD_MODEL` (model name in the web UI, system info and Home
   Assistant).
 - `components/doser_hal/include/doser/boards/<id>.h` defines the pins in `doser::pins`: number of
-  pumps (1–5), STEP pin, TMC2209 bus and address per pump, 1 or 2 UART buses, EN,
-  Ethernet, I²C, LED and button. `doser/pins.h` lists the required names and checks them at
+  pumps (1–5), STEP pin, TMC2209 bus and address per pump, 1 or 2 UART buses and EN. Ethernet,
+  I²C, LED, button and supply sense come from the core (`lgal/base_pins.h`), they are the same on
+  the boards of all LGAL devices. `doser/pins.h` lists the required names and checks them at
   compile time.
 
 Every image carries its board ID (custom app descriptor, `lgal/ota_image.h`). A device takes only

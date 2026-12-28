@@ -14,8 +14,8 @@ idf_component_register(
         "src/supply.cpp"
     INCLUDE_DIRS "include"
     REQUIRES
+        lgal_core
         esp_driver_gpio
-        esp_driver_spi
         esp_driver_uart
         esp_driver_rmt
         esp_driver_mcpwm
@@ -26,7 +26,6 @@ idf_component_register(
         esp_timer
         log
     PRIV_REQUIRES
-        lgal_core
         esp_hal_mcpwm
         esp_hal_uart
 )

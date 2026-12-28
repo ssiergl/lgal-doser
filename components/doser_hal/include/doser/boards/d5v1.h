@@ -15,9 +15,13 @@
 #include <cstdint>
 
 #include "driver/gpio.h"
-#include "driver/spi_common.h"
+#include "lgal/base_pins.h"
 
 namespace doser::pins {
+
+// Ethernet, I²C (DS3231 0x68, AT24C32 0x57, extension J16), RGB light, button and supply sense are
+// those of every LGAL device
+using namespace lgal::base;
 
 constexpr int kPumpCount = 5;
 
@@ -59,32 +63,8 @@ constexpr std::array<TmcAddress, kPumpCount> kTmc = {{
 constexpr uint16_t kTmcRsenseMohm = 110;
 constexpr uint32_t kTmcBaud = 115200;
 
-// Ethernet W5500 (USR-ES1), SPI2 via IOMUX pins
-constexpr spi_host_device_t kEthSpiHost = SPI2_HOST;
-constexpr gpio_num_t kEthMosi = GPIO_NUM_11;
-constexpr gpio_num_t kEthSclk = GPIO_NUM_12;
-constexpr gpio_num_t kEthMiso = GPIO_NUM_13;
-constexpr gpio_num_t kEthCs = GPIO_NUM_10;
-constexpr gpio_num_t kEthInt = GPIO_NUM_9;
-// ETH RST: no GPIO, the W5500 is reset via software
-
-// I2C (DS3231 0x68, AT24C32 0x57, extension J16)
-constexpr gpio_num_t kI2cSda = GPIO_NUM_8;
-constexpr gpio_num_t kI2cScl = GPIO_NUM_14;
-
-// RGB light, common anode, NPN low side: HIGH = color on
-constexpr gpio_num_t kLedRed = GPIO_NUM_48;
-constexpr gpio_num_t kLedGreen = GPIO_NUM_47;
-constexpr gpio_num_t kLedBlue = GPIO_NUM_45;  // strapping pin, only drive after boot
-
-// Button reset/setup, active low (strapping pin GPIO0)
-constexpr gpio_num_t kButton = GPIO_NUM_0;
-
-// 24 V sense from board v1.1 on (lgal::device::board_rev() >= kSupplySenseRev):
-// +24 V - 100k (R15) - GPIO6 (ADC1_CH5) - 10k (R16) - GND, 100 nF (C16).
-// Board v1.0 leaves GPIO6 open; the firmware does not touch it there.
-constexpr gpio_num_t kSupplySense = GPIO_NUM_6;
+// 24 V sense (kSupplySense) from board v1.1 on (lgal::device::board_rev() >= kSupplySenseRev):
+// divider R15 / R16, C16. Board v1.0 leaves GPIO6 open; the firmware does not touch it there.
 constexpr uint8_t kSupplySenseRev = 11;
-constexpr uint32_t kSupplyDivider = 11;  // (100k + 10k) / 10k
 
 }  // namespace doser::pins

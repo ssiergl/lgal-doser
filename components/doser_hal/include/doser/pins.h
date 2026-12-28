@@ -10,10 +10,11 @@
 //   kUartBus        UART buses of the TMC2209 drivers (1 or 2), TX and RX pin each
 //   kTmc            bus index and address per pump
 //   kTmcRsenseMohm, kTmcBaud, kDriverEnable (EN of all drivers, active low)
-//   kEth*, kI2c*, kLed*, kButton
-//   kSupplySense    24 V sense input (GPIO_NUM_NC = none), used from board
-//                   revision kSupplySenseRev on (lgal::device::board_rev()), with
-//                   the divider ratio kSupplyDivider (doser/supply.h)
+//   kEth*, kI2c*, kLed*, kButton, kSupplySense, kSupplyDivider
+//                   those of the base, which the boards of all LGAL devices
+//                   share: "using namespace lgal::base" (lgal/base_pins.h)
+//   kSupplySenseRev board revision from which on the 24 V sense input exists
+//                   (lgal::device::board_rev(), doser/supply.h)
 
 #include <cstdint>
 

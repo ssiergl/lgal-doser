@@ -35,6 +35,7 @@ $CXX -pthread \
     -I tests/host/stubs_threads \
     -I tests/host/stubs \
     -I components/doser_hal/include \
+    -I components/lgal_core/include \
     tests/host/test_motion.cpp \
     components/doser_hal/src/motion.cpp \
     components/doser_hal/src/tmc2209_proto.cpp \
