@@ -220,6 +220,18 @@ void prepare_restart() {
     if (!doser::history::flush(500)) ESP_LOGW(TAG, "Restart: history entries still queued");
 }
 
+// Before a factory reset (button held 10 s, maintenance page): all pumps stop, no new move starts,
+// and the EEPROM is cleared (run state of the doses and schedules). The core then erases its NVS and
+// the data partition and restarts.
+void prepare_factory_reset() {
+    ESP_LOGW(TAG, "Factory reset: stopping pumps, clearing EEPROM");
+    doser::motion::lock(true);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    if (!doser::eeprom::present()) return;
+    const esp_err_t err = doser::eeprom::erase();
+    if (err != ESP_OK) ESP_LOGE(TAG, "EEPROM erase: %s", esp_err_to_name(err));
+}
+
 // 24 V supply (board with sense input): false = missing at boot. The board
 // 3.3 V rail is then only back-fed through the I/O pins (USB power only), so
 // its peripherals (TMC2209, W5500, DS3231/EEPROM) stay off.
@@ -350,6 +362,7 @@ extern "C" void app_main(void) {
 
     // 4. 24 V supply (board v1.1), pumps, RTC (drivers stay off until a move starts)
     doser::dosing::set_start_guard(start_blocked);
+    lgal::settings::set_factory_reset_hook(prepare_factory_reset);
     const bool powered = check_supply();
     init_hardware(powered);
 
@@ -430,7 +443,7 @@ extern "C" void app_main(void) {
     lgal::button::Config btn{};
     btn.gpio = doser::pins::kButton;
     btn.on_setup_ap = [] { lgal::net::start_setup_ap(true); };
-    btn.on_factory_reset = [] { doser::engineering::factory_reset(); };
+    btn.on_factory_reset = lgal::settings::factory_reset;
     lgal::button::init(btn);
 
     vTaskDelay(pdMS_TO_TICKS(1500));  // let the boot fade-in finish

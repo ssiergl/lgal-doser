@@ -8,10 +8,8 @@
 #include <memory>
 #include <new>
 
-#include "doser/eeprom.h"
 #include "doser/event_source.h"
 #include "doser/history.h"
-#include "doser/motion.h"
 #include "driver/temperature_sensor.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -19,13 +17,10 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "lgal/auth.h"
 #include "lgal/http.h"
 #include "lgal/json.h"
-#include "lgal/json_reader.h"
 #include "lgal/net.h"
 #include "lgal/net_config.h"
-#include "lgal/settings.h"
 #include "lgal/sysapi.h"
 #include "nvs.h"
 
@@ -126,11 +121,6 @@ esp_err_t get_telemetry(httpd_req_t* req) {
     return http::send_json(req, j.str().c_str());
 }
 
-void factory_task(void*) {
-    vTaskDelay(pdMS_TO_TICKS(500));  // let the response go out
-    factory_reset();
-}
-
 esp_err_t post_reset(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
     char what[12];
@@ -146,43 +136,12 @@ esp_err_t post_reset(httpd_req_t* req) {
     // the factory reset is the admin's (maintenance, with password), not here
     return http::send_error(req, "400 Bad Request", "invalid_param", "what=network");
 }
-
-// Factory reset for the admin (maintenance page): session + password again
-esp_err_t post_factory_reset(httpd_req_t* req) {
-    if (!http::authorize(req)) return ESP_OK;
-    std::string text;
-    lgal::JsonReader doc;
-    lgal::JsonToken tokens[8];
-    if (!http::read_json(req, 256, &text, &doc, tokens, 8)) return ESP_OK;
-    char pw[72] = "";
-    if (!doc.root()["password"].get(pw, sizeof(pw)))
-        return http::send_error(req, "400 Bad Request", "invalid_param", "password");
-    const bool ok = lgal::auth::confirm_password(req, pw);
-    std::memset(pw, 0, sizeof(pw));
-    if (!ok) return ESP_OK;
-    ESP_LOGW(TAG, "factory reset by the admin");
-    if (xTaskCreate(factory_task, "factory", 4096, nullptr, 5, nullptr) != pdPASS)
-        return http::send_error(req, "500 Internal Server Error", "internal_error", "no task");
-    return http::send_json(req, "{\"status\":\"rebooting\"}");
-}
 }  // namespace
-
-void factory_reset() {
-    ESP_LOGW(TAG, "factory reset: stopping pumps, clearing EEPROM");
-    motion::lock(true);  // everything stops, no new moves
-    vTaskDelay(pdMS_TO_TICKS(100));
-    if (eeprom::present()) {
-        const esp_err_t err = eeprom::erase();
-        if (err != ESP_OK) ESP_LOGE(TAG, "EEPROM erase: %s", esp_err_to_name(err));
-    }
-    lgal::settings::factory_reset();
-}
 
 esp_err_t register_handlers(httpd_handle_t server) {
     if (!server) return ESP_ERR_INVALID_STATE;
     http::route(server, "/api/v1/engineering/telemetry", HTTP_GET, get_telemetry);
     http::route(server, "/api/v1/engineering/reset", HTTP_POST, post_reset);
-    http::route(server, "/api/v1/system/factory_reset", HTTP_POST, post_factory_reset);
     return ESP_OK;
 }
 

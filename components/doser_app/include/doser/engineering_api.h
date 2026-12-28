@@ -16,22 +16,13 @@
 //   POST /api/v1/engineering/reset?what=network
 //        LAN back to DHCP, WLAN and its password removed (applied after 1 s,
 //        the device may get a new address) -> {"status":"ok"}
-//   The history alone is cleared with DELETE /api/v1/history.
-//
-// For the admin, without the engineering unlock (maintenance page):
-//   POST /api/v1/system/factory_reset  {"password":"…"}
-//        browser session and admin password (lgal::auth::confirm_password),
-//        then factory_reset() -> {"status":"rebooting"}
+//   The history alone is cleared with DELETE /api/v1/history, the whole device
+//   with the factory reset of the core (lgal/sysapi.h).
 
 #include "esp_err.h"
 #include "esp_http_server.h"
 
 namespace doser::engineering {
-
-// Stops all pumps, clears the EEPROM (dosing and schedule run state), then
-// erases NVS and the data partition and reboots (lgal::settings::factory_reset).
-// Used by the button (10 s) and the API.
-[[noreturn]] void factory_reset();
 
 esp_err_t register_handlers(httpd_handle_t server);
 
