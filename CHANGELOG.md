@@ -17,6 +17,10 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ### Fixed
 
+- Opening the web UI by its `.local` name took 5 seconds in some browsers, e.g. Chrome on a Mac,
+  while the IP address opened at once; the upload tool waited as well. They also ask for an IPv6
+  address, and the device left that question open. LAN and Wi-Fi now have a link-local IPv6 address
+  next to the IPv4 one. It is valid in the own network only, there is still no global one.
 - mDNS 1.16.1: when a network connection goes down, e.g. on the way from LAN to Wi-Fi, the device
   leaves the multicast groups of its `.local` name there.
 - Clock module: a time more than 24 days behind counted as right when the time server answered. The
