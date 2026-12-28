@@ -18,8 +18,9 @@ Each version folder holds:
 | `enclosure_v1.x.scad` | OpenSCAD source |
 | `enclosure_v1.x_base.stl`, `_lid.stl`, `_plug.stl` (v1.1 also `_plate.stl`) | print files, one file per part, in print orientation, exported from the source; the version stays in the name so downloaded files can be told apart |
 
-The STL files are exported with OpenSCAD 2026.10.11 (manifold backend, binary STL), e.g. in
-`v1.1/`: `openscad --backend=manifold -D 'part="base"' -o enclosure_v1.1_base.stl enclosure_v1.1.scad`.
+The STL files are exported with OpenSCAD 2026.10.11 (manifold backend), e.g. in `v1.1/`:
+`openscad --backend=manifold -D 'part="base"' -o enclosure_v1.1_base.stl enclosure_v1.1.scad`.
+Some are text STL, the default, some binary STL (`--export-format binstl`); slicers read both.
 
 **Status:** the v1.0 enclosure is the one designed for the first devices (see below). The v1.1 enclosure renders without errors in OpenSCAD 2026.10.11 (manifold
 backend). It does not collide with the motors, the board, the outlines of its parts (also while
