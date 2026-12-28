@@ -14,10 +14,10 @@ Framework: **ESP-IDF v6.1.1**, C++ (gnu++2b), FreeRTOS.
 ## Struktur
 
 ```
-components/lgal_core/   LG Aquatic Life Core als Git-Submodul (lgal-core, gemeinsam für alle Geräte): Netz, HTTP, OTA, Uhr, LED, Taster, Versorgungsspannung, Einstellungen, Log
+components/lgal_core/   LG Aquatic Life Core als Git-Submodul (lgal-core, gemeinsam für alle Geräte): Netz, HTTP, OTA, Uhr, LED, Taster, Versorgungsspannung, Einstellungen, Log, Rahmen der Weboberfläche
 components/doser_hal/   Pinbelegung, sicherer Start, TMC2209-UART, Schritt-Takte, Pumpen, EEPROM
 components/doser_app/   Geräte-Logik: Hardware-Diagnose, Dosier-Engine, Zeitplan (Scheduler), Engineering und ihre REST-APIs
-components/webui/       Weboberfläche (M5): www/ (Preact + htm, ohne Build), pack.py bettet sie gzip-komprimiert ein
+components/webui/       Weboberfläche (M5): www/ mit den Seiten des Dosers (Preact + htm, ohne Build), vom Core zusammen mit seinen eigenen eingebettet und ausgeliefert
 brand/                  Marken-Repository als Git-Submodul: das Logo (nicht GPL, siehe TRADEMARKS.md) und web/, das gemeinsame Design der Seiten (GPL)
 main/                   Verdrahtung der Komponenten (app_main)
 tools/                  provision.py, ap_password.py, ota_upload.py, release.sh, third_party_notices.py (sie starten die des Core, components/lgal_core/tools/),
@@ -27,7 +27,7 @@ tests/host/             Host-Tests (TMC-Protokoll, Strom, Rampe, Dosier- und Zei
                         Simulation von Dosier-Engine und Scheduler (`tests/host/run.sh`);
                         der Core hat eigene Tests in components/lgal_core/tests
 tests/fuzz/             Fuzzer für die Parser des Dosers mit Eingaben von außen, auf der Engine des Core (`tests/fuzz/run.sh`)
-tests/i18n/, tools/, lint/  Übersetzungen, Python-Werkzeuge, ESLint und cppcheck (siehe Prüfungen)
+tests/tools/, lint/     Python-Werkzeuge und cppcheck (siehe Prüfungen)
 tests/e2e/              End-to-End-Tests der Weboberfläche in Chromium, WebKit und Firefox gegen den Mock (Playwright, siehe Prüfungen)
 partitions*.csv         endgültige Partitionstabellen je Flash-Größe (nur per USB änderbar!)
 boards/                 Board-Definitionen (Modellname je Board; Pins in components/doser_hal/include/doser/boards/)
@@ -117,11 +117,11 @@ Die CI führt außerdem diese Prüfungen aus; lokal aus dem Repository-Wurzelver
 
 | Prüfung | Befehl | Schlägt fehl, wenn |
 |---|---|---|
-| Übersetzungen | `python3 tests/i18n/check_translations.py` | einer `lang/*.json` ein Schlüssel fehlt, sie einen unbekannten hat oder andere Platzhalter (`{n}` …) als Englisch; der Code `t('…')` mit einem Schlüssel aufruft, den Englisch nicht definiert |
+| Übersetzungen | `python3 components/lgal_core/tools/check_translations.py` | einer `lang/*.json` des Dosers oder des Core ein Schlüssel fehlt, sie einen unbekannten hat oder andere Platzhalter (`{n}` …) als Englisch; der Code `t('…')` mit einem Schlüssel aufruft, den Englisch nicht definiert |
 | Python-Werkzeuge | `python3 -m pytest tests/tools` | die beim Provisionieren gespeicherten Pumpen falsch sind; das Abnahmeskript (`tools/acceptance.py`) gegen den Mock nicht mehr findet, was es soll (gesperrte API, ein gespeicherter Absturz, ein Treiber, der nicht antwortet, eine geänderte Einstellung, eine Testdosis, ein Update auf die andere Partition) oder der Langzeittest (`tools/endurance.py`) geplante Dosen falsch dem Verlauf zuordnet oder einen Neustart bzw. einen nicht antwortenden Treiber übersieht |
 | Mock-Vertrag | `python3 -m pytest tests/tools/test_api_contract.py` (Teil der Python-Werkzeuge) | die Webseiten einen API-Pfad oder eine Methode aufrufen, die die Firmware nicht registriert; der Mock (`tools/mock/`) eine Firmware-Route nicht beantwortet, einen Pfad kennt, den die Firmware nicht hat, oder ein Feld liefert oder einen Fehlercode sendet, der nirgends in den Firmware-Quellen vorkommt; über den WebSocket der Status-Frame und die Antworten auf Ping, Befüllen, einen unbekannten Typ und kaputtes JSON andere Felder oder eine andere Form haben als die der Firmware (die End-to-End-Tests laufen nur gegen den Mock; ein Mock, der von der Firmware abweicht, ließe sie bestehen, während das Gerät scheitert) |
 | Image-Größe | `python3 components/lgal_core/tools/check_image_size.py build-d5v1-N8R8` | das App-Image mehr als 85 % seines OTA-Slots belegt (ein zu großes Image lässt sich nicht per OTA einspielen, und die Slot-Größe lässt sich per OTA nicht ändern) |
-| ESLint | `npm ci --prefix tests/lint`, dann `tests/lint/node_modules/.bin/eslint -c tests/lint/eslint.config.js components/webui/www` | die Weboberfläche einen undefinierten Namen, eine unbenutzte Variable oder einen anderen Fehler enthält, vor dem ESLint warnt (ohne Build-Schritt fände ihn sonst niemand) |
+| ESLint | `npm ci --prefix components/lgal_core/tests/lint`, dann `components/lgal_core/tests/lint/node_modules/.bin/eslint -c components/lgal_core/tests/lint/eslint.config.js components/webui/www` | die Weboberfläche einen undefinierten Namen, eine unbenutzte Variable oder einen anderen Fehler enthält, vor dem ESLint warnt (ohne Build-Schritt fände ihn sonst niemand) |
 | cppcheck | `tests/lint/cppcheck.sh` (braucht cppcheck) | die Firmware-Quellen einen Befund zu Warnungen, Performance oder Portabilität haben; geprüfte Fehlalarme stehen mit Begründung in `tests/lint/cppcheck-suppressions.txt` |
 | End-to-End (Weboberfläche) | `npm ci --prefix tests/e2e`, einmalig `npx --prefix tests/e2e playwright install chromium webkit firefox`, dann `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) oder Firefox eines davon nicht funktioniert: Anmeldung und abgelaufene Sitzung (nach der Anmeldung zurück auf dieselbe Seite), Angemeldet bleiben und Überall abmelden, die Wartezeit nach zu vielen falschen Passwörtern, Übersicht, Pumpenseite (Tagesmenge, Dosieren und Abbrechen, Halten zum Füllen, Pumpenschlauch getauscht, Schlauch leeren und füllen in Profi, Boost über dem Tageslimit), Pumpeneinstellungen (Behälter aufgefüllt, geändert oder ohne Verfolgung, die Menge seit leer und ihr Nachholen nach dem Auffüllen über Tage oder, bei einem Plan, der nicht jeden Tag läuft, über Dosen, Pause bei leerem Behälter, Name, Betrieb aus oder nur manuell, Feintuning mit seinem Hinweis in der einfachen Ansicht), was die einfache und die Profi-Ansicht zeigen, die komplette Kalibrierung (messen, übernehmen, unplausibler Wert, verwerfen), Zeitpläne (Einzelzeiten, Wochentage, alle N Tage, Nachholen, ungültige Menge, verteilte Dosen als Einzelzeiten übernommen, ein Plan über dem Tageslimit abgelehnt, Export und Import in eine andere Pumpe), Boost über Tage und über Dosen (die Vorschau zählt die Dosen; ein Plan, der nicht jeden Tag läuft, nimmt Dosen, über Tage eine Dosis oder keine), Sperrzeit-Regeln (ungültige Regeln abgelehnt, eine Regel, die mit den Zeitplänen kollidiert, mit den Dosen abgelehnt, eine Handdosis während einer Sperrzeit wird mit der Uhrzeit abgelehnt oder wartet), Board v1.1 ohne oder mit zu niedriger 24-V-Versorgung (Hinweisleiste, jeder Start abgelehnt, Spannung auf der Wartungsseite), Dialoge (modal, Fokus, Escape), Verlauf (Diagramm mit den Werten eines Tages unter dem Zeiger, der Text jeder Art von Ereignis, Ereignisliste mit Filtern, Nachladen und CSV-Export), Einstellungen (Sprache, Design, Zeit und Zeitzone, Status-LED, Admin-Passwort und API-Schlüssel (auch über einfaches HTTP kopiert), Netzwerk mit festen Adressen und WLAN-Suche, MQTT mit eigener CA und Umzug der Topics), Firmware-Updates (Datei, Release, Kanal, Update-Quelle, URL, ein fehlgeschlagenes Update, Neustart, Werksreset), Sicherung und Wiederherstellung, der Engineering-Bereich gesperrt und entsperrt (Werte geprüft und gespeichert, Schläuche, Diagnose, Uhr-Aging von Hand, Aufbewahrung der Historie, EEPROM-Test, Gefahrenzone, Bestückung mit Neustart: die Pumpe ist überall weg), der Einrichtungsassistent ab Werkszustand (WLAN-Suche, ein falsches und ein richtiges Passwort, eine eigene POSIX-Zeitzone und ein Zeitserver), die Notfallseite `/recovery` (Gerätedaten, Firmware-Upload, Neustart), Gerätename und Hostname, eine abgerissene Live-Verbindung (baut sich selbst wieder auf; Füllen stoppt), Daten direkt nach dem Laden oder das Handy-Layout (kein seitliches Scrollen, kein abgeschnittener Knopf in keiner der 9 Sprachen); eine Seite protokolliert einen Fehler; axe-core findet auf einer Seite (auch im gesperrten und entsperrten Engineering-Bereich), der Anmeldung, der Einrichtung oder in einem Dialog ein WCAG-2.1-AA-Problem (Kontrast, fehlende Namen von Feldern und Knöpfen), im hellen oder dunklen Design |
 
@@ -266,13 +266,12 @@ python components/lgal_core/tools/sbom.py build-d5v1-N16R8 lgal_doser-0.1.0-d5v1
 ```
 
 Die `sbom.yml`-Dateien beschreiben, was esp-idf-sbom nicht wissen kann: das Projekt und jede
-eigene Komponente (Lieferant, GPL-3.0-or-later), `components/webui/sbom_preact.yml` und
-`sbom_htm.yml` die eingebundenen Bibliotheken. Nach einem Update von Preact oder htm dort
-ebenfalls die Version anheben. Die eigenen Komponenten bekommen die Firmware-Version; der
-gemeinsame Core `components/lgal_core` behält seine eigene Version aus seiner
-`idf_component.yml` (Änderungen in seiner `CHANGELOG.md`), und seine Package-URL nennt seinen
-Commit. Die CI erzeugt die SBOM jedes Builds, ein ungültiges `sbom.yml` fällt also vor einem
-Release auf.
+eigene Komponente (Lieferant, GPL-3.0-or-later); die von Preact und htm liegen im Core neben
+seinen Kopien der beiden (`www/ui/vendor/`). Die eigenen Komponenten bekommen die
+Firmware-Version; der gemeinsame Core `components/lgal_core` behält seine eigene Version aus
+seiner `idf_component.yml` (Änderungen in seiner `CHANGELOG.md`), und seine Package-URL nennt
+seinen Commit. Die CI erzeugt die SBOM jedes Builds, ein ungültiges `sbom.yml` fällt also vor
+einem Release auf.
 
 Bekannte Schwachstellen der Pakete (NVD, über CPE) listet:
 
@@ -486,20 +485,33 @@ ohne ihn auf Abfragen und REST zurück.
 ## Weboberfläche (M5)
 
 `http://lgal-doser-xxxx.local/` öffnet die Oberfläche (Anmeldung wie unter [Zugang](#zugang)).
-Sie ist in die Firmware eingebettet: `components/webui/www/` sowie Logo und gemeinsames Design
-aus `brand/` werden beim Build von `pack.py` gzip-komprimiert (≈ 350 KB mit allen Sprachen und den
-Lizenztexten) und mit der Firmware per OTA aktualisiert – Oberfläche und API passen so immer
-zusammen, und der Rollback gilt auch für die Oberfläche. Preact und htm liegen
-unverändert in `www/vendor/` (Versionen und Prüfsummen dort im README); einen Node-Build gibt es
-nicht, `idf.py build` reicht.
+Sie besteht aus zwei Teilen:
+
+- Der **Rahmen**, auf jedem LG-Aquatic-Life-Gerät gleich, kommt aus dem
+  [Core](https://github.com/ssiergl/lgal-core/blob/main/README.de.md#weboberfläche)
+  (`components/lgal_core/www/ui/`): Kopf, Menü und Sprachen, die Seiten für Einstellungen und
+  Wartung und der Zugang zum Engineering-Bereich mit dem Firmware-Update dort.
+- Die **Seiten des Dosers** liegen in `components/webui/www/`: Übersicht, Pumpen mit ihren
+  Zeitplänen, Verlauf, die Sperrzeiten in den Einstellungen und die übrigen Abschnitte des
+  Engineering-Bereichs mit der Datensicherung. `app.js` übergibt sie dem Rahmen, `lib/data.js`
+  fügt die Pumpen zu den Daten hinzu, die er lädt, und `lib/texts.js` ersetzt die Texte des Core,
+  die beim Doser mehr sagen, z. B. dass ein Update die Pumpen sperrt.
+
+Beide sind in die Firmware eingebettet: Der Core komprimiert sie beim Build mit gzip
+(`CONFIG_LGAL_WEB_UI_DIR` nennt den Ordner des Dosers), zusammen mit dem Logo und dem gemeinsamen
+Design aus `brand/` (≈ 370 KB mit allen Sprachen und den Lizenztexten). Mit der Firmware werden sie
+per OTA aktualisiert – Oberfläche und API passen so immer zusammen, und der Rollback gilt auch für
+die Oberfläche. Preact und htm liegen unverändert in `components/lgal_core/www/ui/vendor/`
+(Versionen und Prüfsummen dort im README); einen Node-Build gibt es nicht, `idf.py build` reicht.
 
 Das Aussehen, das alle LG-Aquatic-Life-Geräte teilen, kommt aus dem Marken-Repository
 (`brand/web/`, GPL): `lgal.css` (Farb-Tokens beider Designs, Karten, Buttons, Formulare, Schalter,
 Dialoge, Kopfleiste, Hintergrund; ausgeliefert als `/ui/lgal.css`), `reef.js` (Hintergrund-Riff,
-`/ui/lib/reef.js`) und `flags.js` (Flaggen und Sprachauswahl, `/flags.js`). `www/style.css`
-enthält nur, was dem Doser gehört (Pumpenfarben, Übersicht, Pumpenseiten, …), und lädt nach
-`lgal.css`; Anmelde- und Einrichtungsseite brauchen nur `lgal.css`. Gemeinsame Stile werden im
-Marken-Repository geändert, hier nie überschrieben.
+`/ui/lib/reef.js`) und `flags.js` (Flaggen und Sprachauswahl, `/flags.js`). Die Stile des Rahmens
+und seiner Seiten folgen in `/ui/core/style.css`, zuletzt `www/style.css` mit dem, was dem Doser
+gehört (Pumpenfarben, Übersicht, Pumpenseiten, …); Anmelde- und Einrichtungsseite brauchen nur
+`lgal.css`. Gemeinsame Stile werden im Marken-Repository oder im Core geändert, hier nie
+überschrieben.
 
 | Thema | Verhalten |
 |---|---|
@@ -534,8 +546,8 @@ python3 tools/mock/webui_server.py
 ```
 
 Danach `http://localhost:8767/` öffnen (optional: Projektordner und Port als Argumente). Die
-Seiten kommen direkt aus `components/webui/www/`; nach einer Änderung reicht Neuladen. REST-API
-und WebSocket laufen mit Zustand im Speicher: Pumpen mit Dosieren, Füllen und Leeren (Totmann) und
+Seiten kommen direkt aus `components/webui/www/` und `components/lgal_core/www/`; nach einer
+Änderung reicht Neuladen. REST-API und WebSocket laufen mit Zustand im Speicher: Pumpen mit Dosieren, Füllen und Leeren (Totmann) und
 Kalibrieren, Zeitpläne, Verlauf, Netzwerk, Anmeldung, MQTT, Datensicherung und Engineering-Menü,
 dazu Einrichtungsassistent (`/setup`), Anmeldeseite und Notfallseite (`/recovery`).
 Testwerte: Admin-Passwort `test-admin-pw`, Engineering-Schlüssel `test-eng-key`. Er startet
@@ -726,15 +738,16 @@ was erlaubt ist, und geändert wird nichts.
 `{"error":{"code":"pump_busy","message":"Pump is busy"}}`; der `code` ist fest und wird von den
 Seiten übersetzt (Englisch Standard; Deutsch, Französisch, Spanisch, Italienisch,
 Niederländisch, Polnisch, Türkisch, Chinesisch – alle außer Deutsch maschinell übersetzt). Die englischen Texte der Weboberfläche stehen
-beim Code (`add()` in jeder Ansicht); jede andere Sprache ist eine Datei
-`components/webui/www/lang/<code>.json` mit allen Schlüsseln, die erst geladen wird, wenn die
-Sprache gewählt ist – ein fehlender Schlüssel erscheint englisch. Die Geräteseiten (Anmeldung,
-Einrichtung, `/recovery`) tragen ihre Wörterbücher selbst, weil `/recovery` ohne Weboberfläche
-funktionieren muss. Neue Sprache: Eintrag in `settings::kLanguages` und in `languages` von
-`lib/i18n.js`, die Datei in `lang/` und die Wörterbücher der Geräteseiten. Die Sprache der
-Oberfläche ist eine Geräteeinstellung, gewählt mit einer Auswahl, die die Flagge jeder Sprache
-zeigt (`/flags.js`), auf Anmelde-, Einrichtungs- und `/recovery`-Seite sowie in den Einstellungen
-der Weboberfläche.
+beim Code (`add()` in jeder Ansicht); jede andere Sprache ist eine Datei `lang/<code>.json` mit
+allen Schlüsseln in jedem ihrer beiden Teile (`components/webui/www/` und
+`components/lgal_core/www/ui/`), die erst geladen wird, wenn die Sprache gewählt ist – ein
+fehlender Schlüssel erscheint englisch. Die Geräteseiten (Anmeldung, Einrichtung, `/recovery`)
+tragen ihre Wörterbücher selbst, weil `/recovery` ohne Weboberfläche funktionieren muss. Neue
+Sprache: im Core der Eintrag in `settings::kLanguages` und in `languages` von `lib/i18n.js`, die
+Datei in `lang/` und die Wörterbücher der Geräteseiten, im Doser seine Datei in `lang/` und seine
+Texte für die Geräteseiten (`components/webui/core_i18n.js`). Die Sprache der Oberfläche ist eine
+Geräteeinstellung, gewählt mit einer Auswahl, die die Flagge jeder Sprache zeigt (`/flags.js`), auf
+Anmelde-, Einrichtungs- und `/recovery`-Seite sowie in den Einstellungen der Weboberfläche.
 
 | Methode | Pfad | Funktion |
 |---|---|---|
