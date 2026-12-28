@@ -7,13 +7,14 @@
 #include <cstdio>
 
 #include "doser/i2c_devices.h"
-#include "doser/nvs_blob.h"
 #include "esp_log.h"
+#include "lgal/nvs_blob.h"
 
 namespace doser::schedule_store {
 
 namespace {
 constexpr const char* TAG = "sched_store";
+namespace nvs_blob = lgal::nvs_blob;
 constexpr const char* kNs = "sched";
 constexpr uint16_t kVersion = 1;
 constexpr uint16_t kScheduleVersion = 2;  // 2: one plan per pump (version 1 had programs)

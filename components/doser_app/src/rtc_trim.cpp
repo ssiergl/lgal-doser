@@ -8,16 +8,17 @@
 #include <atomic>
 
 #include "doser/i2c_devices.h"
-#include "doser/nvs_blob.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lgal/nvs_blob.h"
 
 namespace doser::rtc_trim {
 
 namespace {
 constexpr const char* TAG = "rtc_trim";
+namespace nvs_blob = lgal::nvs_blob;
 constexpr const char* kNs = "hw";
 constexpr const char* kKey = "rtctrim";
 constexpr uint16_t kVersion = 1;

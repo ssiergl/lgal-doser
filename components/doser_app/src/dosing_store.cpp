@@ -8,13 +8,14 @@
 
 #include "doser/i2c_devices.h"
 #include "doser/limits.h"
-#include "doser/nvs_blob.h"
 #include "esp_log.h"
+#include "lgal/nvs_blob.h"
 
 namespace doser::dosing_store {
 
 namespace {
 constexpr const char* TAG = "dose_store";
+namespace nvs_blob = lgal::nvs_blob;
 constexpr const char* kNs = "dose";
 constexpr uint16_t kVersion = 1;
 constexpr uint16_t kEepromBase = 0x000;

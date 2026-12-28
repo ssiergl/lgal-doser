@@ -5,9 +5,9 @@
 
 #include <cstdio>
 
-#include "doser/nvs_blob.h"
 #include "doser/pins.h"
 #include "esp_log.h"
+#include "lgal/nvs_blob.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 
@@ -15,6 +15,7 @@ namespace doser::hwconfig {
 
 namespace {
 constexpr const char* TAG = "hwconfig";
+namespace nvs_blob = lgal::nvs_blob;
 constexpr const char* kNs = "hw";
 constexpr uint16_t kVersion = 1;
 uint8_t s_factory = pins::kBoardMask;        // factory population
