@@ -22,7 +22,7 @@ components/webui/       web UI (M5): www/ (Preact + htm, no build), pack.py embe
 brand/                  brand repository as Git submodule: the logo (not GPL, see TRADEMARKS.md) and web/, the shared design of the pages (GPL)
 main/                   wiring of the components (app_main)
 tools/                  provision.py, ap_password.py, ota_upload.py, acceptance.py, endurance.py, release.sh, make_manifest.py, channel_manifest.py, release_notes.py, third_party_notices.py, sbom.py, mock/ (device mock for the web UI)
-tests/host/             host tests (TMC protocol, current, ramp, calendar, time zones, dosing and schedule logic and their JSON, LED alarms, history, backup, MQTT/Home Assistant),
+tests/host/             host tests (TMC protocol, current, ramp, dosing and schedule logic and their JSON, LED alarms, history, backup, MQTT/Home Assistant),
                         the pump lock while a move starts and the EEPROM erased during a write (real threads), simulation of dosing engine and scheduler (`tests/host/run.sh`);
                         the core has its own tests in components/lgal_core/tests
 tests/fuzz/             fuzzer for the doser's parsers of external input, on the engine of the core (`tests/fuzz/run.sh`)
@@ -85,13 +85,14 @@ SAN=1 tests/host/run.sh
 ```
 
 The core tests its own parts (JSON, sign-in, network and MQTT settings, DNS answers, names,
-WebSocket, update manifest) in its repository, with host tests, a fuzzer, cppcheck and a build
-check of a minimal device (`components/lgal_core/tests`, see its README); its CI runs them.
+WebSocket, update manifest, calendar and time zones) in its repository, with host tests, a fuzzer,
+cppcheck and a build check of a minimal device (`components/lgal_core/tests`, see its README); its
+CI runs them.
 
 A fuzzer for the doser's parsers of external input: API bodies (backup, schedule, locks) and
-query values (times, dates, history kinds, backup parts, time zones). The core fuzzes its own
-(JSON, network, MQTT, cookie/Authorization headers, WebSocket origin, update manifest, DNS
-packets in the setup Wi-Fi) with the same engine, `components/lgal_core/tests/fuzz/fuzz.h`.
+query values (times, dates, history kinds, backup parts). The core fuzzes its own (JSON, network,
+MQTT, cookie/Authorization headers, WebSocket origin, time zones, update manifest, DNS packets in
+the setup Wi-Fi) with the same engine, `components/lgal_core/tests/fuzz/fuzz.h`.
 They mutate valid sample documents at random (byte and JSON value level) and always run under
 both sanitizers. Arguments: rounds per target (default 200000) and seed; a crash can be
 reproduced with the same seed.

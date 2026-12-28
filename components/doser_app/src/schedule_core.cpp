@@ -13,6 +13,7 @@
 
 namespace doser::sched {
 namespace {
+namespace tz = lgal::tz;
 
 int gcd(int a, int b) {
     while (b) {

@@ -24,7 +24,7 @@ ${HOST_CXX:-c++} -std=c++20 -O1 -g -fno-omit-frame-pointer -fsanitize=address,un
     components/doser_app/src/dosing_core.cpp \
     components/doser_app/src/history_json.cpp \
     components/doser_app/src/history_core.cpp \
-    components/doser_hal/src/posix_tz.cpp \
+    components/lgal_core/src/posix_tz.cpp \
     components/doser_hal/src/tmc2209_proto.cpp \
     components/lgal_core/src/device_name.cpp \
     components/lgal_core/src/json.cpp \

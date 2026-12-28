@@ -25,7 +25,6 @@
 #include "doser/motion.h"
 #include "doser/mqtt_ha.h"
 #include "doser/pins.h"
-#include "doser/posix_tz.h"
 #include "doser/rtc_trim.h"
 #include "doser/safe_init.h"
 #include "doser/schedule_api.h"
@@ -323,10 +322,7 @@ void init_time() {
     };
     hooks.lost = [] { return doser::rtc_trim::battery_warning(); };
     doser::rtc_trim::init();
-    lgal::timesync::init(hooks, CONFIG_LGAL_TIMEZONE, CONFIG_LGAL_NTP_SERVER, [](const char* tz) {
-        doser::tz::Zone z;
-        return doser::tz::parse(tz, &z);
-    });
+    lgal::timesync::init(hooks, CONFIG_LGAL_TIMEZONE, CONFIG_LGAL_NTP_SERVER);
 }
 }  // namespace
 

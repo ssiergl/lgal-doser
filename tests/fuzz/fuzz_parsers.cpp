@@ -3,9 +3,9 @@
 
 // Mutation fuzzer for the parsers of the doser that see input from outside the device: API
 // request bodies (backup, schedule, lock rules) and query values (times, dates, history
-// kinds, backup parts, time zones). Runs on the engine of the core
+// kinds, backup parts). Runs on the engine of the core
 // (components/lgal_core/tests/fuzz/fuzz.h), which fuzzes the core's parsers itself (JSON
-// reader, network and MQTT settings, headers, the update manifest, DNS) under
+// reader, network and MQTT settings, headers, time zones, the update manifest, DNS) under
 // AddressSanitizer and UndefinedBehaviorSanitizer (tests/fuzz/run.sh).
 //
 //   fuzz_parsers [rounds per target] [seed]
@@ -18,7 +18,6 @@
 
 #include "doser/backup_json.h"
 #include "doser/history_json.h"
-#include "doser/posix_tz.h"
 #include "doser/schedule_json.h"
 #include "fuzz.h"
 #include "lgal/json.h"
@@ -80,8 +79,6 @@ void t_strings(const Bytes& b) {
     history_json::parse_kinds(c, &u32);
     uint8_t parts;
     bk::parse_parts(c, &parts);
-    tz::Zone z;
-    tz::parse(c, &z);
 }
 
 // --- seeds -------------------------------------------------------------------
@@ -142,9 +139,7 @@ std::vector<Bytes> json_seeds() {
 }
 
 std::vector<Bytes> string_seeds() {
-    return {bytes("CET-1CEST,M3.5.0,M10.5.0/3"),
-            bytes("<+0545>-5:45"),
-            bytes("23:59"),
+    return {bytes("23:59"),
             bytes("2026-11-12"),
             bytes("dose,boost,alarm,manual"),
             bytes("system,pumps,engineering,mqtt")};

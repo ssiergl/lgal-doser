@@ -14,12 +14,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lgal/posix_tz.h"
 #include "lgal/timesync.h"
 
 namespace doser::scheduler {
 
 namespace {
 constexpr const char* TAG = "sched";
+namespace tz = lgal::tz;
 constexpr int kN = sched::kPumps;
 constexpr int kTickMs = 1000;
 // Every plan has a slot within this time if it has one at all ("every 30 days")

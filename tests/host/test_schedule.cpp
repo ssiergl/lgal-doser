@@ -11,8 +11,8 @@
 #include <initializer_list>
 #include <string_view>
 
-#include "doser/civil_time.h"
 #include "doser/schedule_core.h"
+#include "lgal/civil_time.h"
 
 static int g_fail = 0;
 static int g_checks = 0;
@@ -27,6 +27,8 @@ static int g_checks = 0;
 
 using namespace doser;
 using namespace doser::sched;
+namespace civil = lgal::civil;
+namespace tz = lgal::tz;
 
 static int64_t utc_of(int y, int mo, int d, int h, int mi) { return civil::to_unix({y, mo, d, h, mi, 0, 0}); }
 static int32_t day_num(int y, int mo, int d) { return static_cast<int32_t>(civil::days_from_civil(y, mo, d)); }

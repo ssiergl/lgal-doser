@@ -10,7 +10,6 @@
 #include <cstdio>
 #include <cstring>
 
-#include "doser/civil_time.h"
 #include "doser/pins.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
@@ -19,6 +18,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lgal/civil_time.h"
 
 namespace doser {
 
@@ -123,7 +123,7 @@ esp_err_t read(int64_t* utc, bool* time_lost) {
     ESP_RETURN_ON_ERROR(rtc_read_regs(0x00, r, sizeof(r)), TAG, "rtc read");
     uint8_t status = 0;
     ESP_RETURN_ON_ERROR(rtc_read_regs(0x0F, &status, 1), TAG, "rtc status");
-    civil::DateTime t{};
+    lgal::civil::DateTime t{};
     t.second = bcd2bin(r[0] & 0x7F);
     t.minute = bcd2bin(r[1] & 0x7F);
     if (r[2] & 0x40) {  // 12 h mode (never set by us, but read robustly)
@@ -138,13 +138,13 @@ esp_err_t read(int64_t* utc, bool* time_lost) {
     t.year = 2000 + bcd2bin(r[6]) + ((r[5] & 0x80) ? 100 : 0);
     const bool sane = t.month >= 1 && t.month <= 12 && t.day >= 1 && t.day <= 31 && t.hour < 24 && t.minute < 60 &&
                       t.second < 60;
-    *utc = civil::to_unix(t);
+    *utc = lgal::civil::to_unix(t);
     *time_lost = (status & 0x80) != 0 || !sane;
     return ESP_OK;
 }
 
 esp_err_t write(int64_t utc) {
-    const auto t = civil::from_unix(utc);
+    const auto t = lgal::civil::from_unix(utc);
     if (t.year < 2000 || t.year > 2199) return ESP_ERR_INVALID_ARG;
     uint8_t r[7];
     r[0] = bin2bcd(t.second);

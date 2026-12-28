@@ -24,7 +24,6 @@ $CXX \
     tests/host/test_main.cpp \
     components/doser_hal/src/tmc2209_proto.cpp \
     components/doser_hal/src/ramp.cpp \
-    components/doser_hal/src/posix_tz.cpp \
     components/doser_app/src/dosing_core.cpp \
     -o "$OUT/core"
 "$OUT/core"
@@ -49,6 +48,7 @@ $CXX -pthread \
     -I tests/host/stubs_threads \
     -I tests/host/stubs \
     -I components/doser_hal/include \
+    -I components/lgal_core/include \
     tests/host/test_eeprom.cpp \
     components/doser_hal/src/i2c_devices.cpp \
     -o "$OUT/eeprom"
@@ -66,19 +66,20 @@ $CXX \
     components/doser_app/src/history_core.cpp \
     components/doser_app/src/dosing_core.cpp \
     components/doser_app/src/schedule_core.cpp \
-    components/doser_hal/src/posix_tz.cpp \
+    components/lgal_core/src/posix_tz.cpp \
     components/doser_hal/src/tmc2209_proto.cpp \
     -o "$OUT/dosing"
 "$OUT/dosing" $1
 
 echo
 $CXX \
+    -I components/lgal_core/include \
     -I components/doser_hal/include \
     -I components/doser_app/include \
     tests/host/test_schedule.cpp \
     components/doser_app/src/schedule_core.cpp \
     components/doser_app/src/dosing_core.cpp \
-    components/doser_hal/src/posix_tz.cpp \
+    components/lgal_core/src/posix_tz.cpp \
     -o "$OUT/schedule"
 "$OUT/schedule"
 
@@ -91,7 +92,7 @@ $CXX \
     components/doser_app/src/schedule_json.cpp \
     components/doser_app/src/schedule_core.cpp \
     components/doser_app/src/dosing_core.cpp \
-    components/doser_hal/src/posix_tz.cpp \
+    components/lgal_core/src/posix_tz.cpp \
     components/lgal_core/src/json.cpp \
     components/lgal_core/src/json_reader.cpp \
     -o "$OUT/schedule_json"
@@ -112,7 +113,7 @@ $CXX \
     components/doser_app/src/backup_json.cpp \
     components/doser_app/src/dosing.cpp \
     components/doser_app/src/dosing_core.cpp \
-    components/doser_hal/src/posix_tz.cpp \
+    components/lgal_core/src/posix_tz.cpp \
     components/doser_hal/src/tmc2209_proto.cpp \
     components/lgal_core/src/device_name.cpp \
     components/lgal_core/src/mqtt_config.cpp \
@@ -169,7 +170,7 @@ $CXX \
     components/doser_app/src/schedule_json.cpp \
     components/doser_app/src/schedule_core.cpp \
     components/doser_app/src/dosing_core.cpp \
-    components/doser_hal/src/posix_tz.cpp \
+    components/lgal_core/src/posix_tz.cpp \
     components/lgal_core/src/json.cpp \
     components/lgal_core/src/json_reader.cpp \
     -o "$OUT/history_json"
@@ -210,7 +211,7 @@ $CXX \
     components/doser_app/src/schedule_json.cpp \
     components/doser_app/src/schedule_core.cpp \
     components/doser_app/src/dosing_core.cpp \
-    components/doser_hal/src/posix_tz.cpp \
+    components/lgal_core/src/posix_tz.cpp \
     components/doser_hal/src/tmc2209_proto.cpp \
     components/lgal_core/src/net_config.cpp \
     components/lgal_core/src/json.cpp \

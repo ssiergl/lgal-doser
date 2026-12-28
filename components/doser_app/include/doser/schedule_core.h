@@ -9,7 +9,7 @@
 // B") or "times" (single times, each with its own amount). Whether it runs
 // at all is the pump's mode (auto / manual only). Times are local wall-clock
 // minutes on a grid (default 5 min); the mapping to UTC around DST changes is done with
-// tz::to_utc (gap: shifted forward, ambiguous: first occurrence).
+// lgal::tz::to_utc (gap: shifted forward, ambiguous: first occurrence).
 //
 // Days are counted as local day numbers (days since 1970-01-01 in local time).
 // Units: amounts in µl, times in seconds unless named *_min.
@@ -18,7 +18,7 @@
 
 #include "doser/dosing_core.h"
 #include "doser/limits.h"
-#include "doser/posix_tz.h"
+#include "lgal/posix_tz.h"
 
 namespace doser::sched {
 
@@ -217,7 +217,7 @@ struct Due {
     int remaining_today;  // slots of the same local day from this one on (incl.)
 };
 // Earliest slot after the cursor with utc <= until. false = none.
-bool next_due(const PumpSchedule& s, const tz::Zone& z, uint16_t grid_min, const Cursor& after, int64_t until,
+bool next_due(const PumpSchedule& s, const lgal::tz::Zone& z, uint16_t grid_min, const Cursor& after, int64_t until,
               Due* out);
 inline Cursor cursor_of(const Due& d) { return Cursor{d.utc, d.tag}; }
 
@@ -225,7 +225,7 @@ inline Cursor cursor_of(const Due& d) { return Cursor{d.utc, d.tag}; }
 // (optional): the latest of them, set when the count is not 0. Counted day by
 // day: only the days at both ends need the time zone, so a gap of months
 // costs about as much as a few days.
-int count_due(const PumpSchedule& s, const tz::Zone& z, uint16_t grid_min, const Cursor& after, int64_t until,
+int count_due(const PumpSchedule& s, const lgal::tz::Zone& z, uint16_t grid_min, const Cursor& after, int64_t until,
               Due* last = nullptr);
 
 enum class Action : uint8_t { Run, SkipMissed };

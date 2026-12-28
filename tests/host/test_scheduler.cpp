@@ -33,10 +33,13 @@ bool g_log_verbose = false;
     } while (0)
 
 #include "doser/backup_json.h"
-#include "doser/civil_time.h"
 #include "doser/schedule_store.h"
 #include "doser/scheduler.h"
+#include "lgal/civil_time.h"
 #include "sim.h"
+
+namespace civil = lgal::civil;
+namespace tz = lgal::tz;
 
 // --- Store in memory --------------------------------------------------------
 namespace store {

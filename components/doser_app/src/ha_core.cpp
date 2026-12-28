@@ -7,7 +7,7 @@
 #include <cstring>
 
 #include "doser/alarms.h"
-#include "doser/civil_time.h"
+#include "lgal/civil_time.h"
 
 namespace doser::ha {
 
@@ -215,7 +215,7 @@ void write_discovery(lgal::Json& j, const DeviceInfo& d) {
 }
 
 void fmt_iso_utc(int64_t utc, char (&out)[26]) {
-    const civil::DateTime t = civil::from_unix(utc);
+    const lgal::civil::DateTime t = lgal::civil::from_unix(utc);
     std::snprintf(out, sizeof(out), "%04u-%02u-%02uT%02u:%02u:%02u+00:00", unsigned(t.year) % 10000u,
                   unsigned(t.month) % 100u, unsigned(t.day) % 100u, unsigned(t.hour) % 100u, unsigned(t.minute) % 100u,
                   unsigned(t.second) % 100u);
