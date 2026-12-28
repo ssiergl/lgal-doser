@@ -11,12 +11,13 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ### Changed
 
-- Firmware: the clock module, the 24 V detection and the time zones now run on the code of the
-  shared [lgal-core](https://github.com/ssiergl/lgal-core), which took them over from the doser. The
-  doser behaves as before; the first start takes over what the trimming of the clock has measured.
+- Firmware: the clock module, the 24 V detection and the time zones now run on the code of
+  [LGAL Core 3.1.0](https://github.com/ssiergl/lgal-core/blob/v3.1.0/CHANGELOG.md), which took them
+  over from the doser. The doser behaves as before; the first start takes over what the trimming of
+  the clock has measured.
 - Web UI: header, menu, languages, settings, maintenance and the access to the engineering area now
-  come from the shared lgal-core as well, so that every LG Aquatic Life device offers them alike.
-  The pages look and work as before.
+  come from the core as well, so that every LG Aquatic Life device offers them alike. The pages look
+  and work as before.
 
 ### Fixed
 
