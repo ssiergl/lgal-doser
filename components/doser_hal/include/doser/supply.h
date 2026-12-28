@@ -14,7 +14,7 @@
 
 namespace doser::supply {
 
-// Starts the input for this board revision (hwconfig::board_rev()) and takes
+// Starts the input for this board revision (lgal::device::board_rev()) and takes
 // the boot measurement; false = no sense input (state None).
 bool init(uint8_t board_rev);
 bool present();

@@ -45,7 +45,7 @@ NAMESPACE = "lgal"  # lgal::device, components/lgal_core/src/device.cpp
 KEY = "secret"
 KEY_PUMPS = "pumps"  # factory population, doser::hwconfig (components/doser_app/src/hwconfig.cpp)
 MAX_PUMPS = 5        # doser::kMaxPumps
-KEY_BOARD_REV = "board_rev"  # revision times ten, doser::hwconfig::board_rev()
+KEY_BOARD_REV = "board_rev"  # revision times ten, lgal::device::board_rev()
 
 
 def parse_pumps(text: str) -> int:

@@ -150,7 +150,7 @@ ID reads d = doser, number of pumps, v = circuit board version.
 
 Revisions of a circuit board keep the board ID, the pins and the firmware image. The device
 learns its revision from the factory partition (`provision.py --board-rev`, missing = 1.0,
-`doser::hwconfig::board_rev()`); a newer revision only switches on inputs the older one does
+`lgal::device::board_rev()`); a newer revision only switches on inputs the older one does
 not have. The serial banner, the start log, `/api/v1/hw/status` and `/api/v1/system/info`
 (`board_rev`, in the web UI maintenance card, pro view) show it.
 

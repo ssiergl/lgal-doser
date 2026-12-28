@@ -64,15 +64,6 @@ void load(motion::PumpConfig (&pumps)[kMaxPumps]) {
         if (!fitted(i)) ESP_LOGI(TAG, "Pump %d: not fitted", i + 1);
 }
 
-uint8_t board_rev() {
-    // provision.py --board-rev: u8 "board_rev" = revision times ten
-    static const uint8_t rev = [] {
-        const uint8_t r = read_factory_u8("board_rev");
-        return r < 10 ? uint8_t(10) : r;
-    }();
-    return rev;
-}
-
 int board_pumps() { return pins::kPumpCount; }
 uint8_t board_mask() { return pins::kBoardMask; }
 

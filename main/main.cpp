@@ -69,8 +69,7 @@ void print_banner() {
     // (first USB flash), not in the RAM log available over the network.
     printf("\n========================================================\n");
     printf(" LG Aquatic Life · Doser · Firmware %s\n", app->version);
-    const uint8_t rev = doser::hwconfig::board_rev();
-    printf(" Board       : %s v%u.%u\n", LGAL_BOARD_ID, rev / 10u, rev % 10u);
+    printf(" Board       : %s v%s\n", LGAL_BOARD_ID, lgal::device::board_version().c_str());
     printf(" MAC         : %s\n", lgal::device::mac_str().c_str());
     printf(" Hostname    : %s.local\n", lgal::device::hostname().c_str());
     printf(" Setup Wi-Fi : %s\n", lgal::device::setup_ssid().c_str());
@@ -223,7 +222,7 @@ void prepare_restart() {
 // its peripherals (TMC2209, W5500, DS3231/EEPROM) stay off.
 bool check_supply() {
     using doser::supply::State;
-    if (!doser::supply::init(doser::hwconfig::board_rev())) return true;  // no sense input: as before
+    if (!doser::supply::init(lgal::device::board_rev())) return true;  // no sense input: as before
     if (doser::supply::boot_state() != State::Missing) return true;
     ESP_LOGW(TAG, "No 24 V supply: pump drivers, Ethernet and clock module stay off");
     doser::release_driver_enable();
@@ -399,10 +398,7 @@ extern "C" void app_main(void) {
     lgal::sysapi::add_link("app", "Web interface", "/");
     // board revision and 24 V supply (board v1.1) for the web UI
     lgal::sysapi::add_info([](lgal::Json& j) {
-        const uint8_t rev = doser::hwconfig::board_rev();
-        char b[8];
-        snprintf(b, sizeof(b), "%u.%u", rev / 10u, rev % 10u);
-        j.kv("board_rev", b);
+        j.kv("board_rev", lgal::device::board_version());
         if (!doser::supply::present()) return;
         j.obj("supply").kv("state", doser::supply::state_name(doser::supply::state()));
         j.kv("volts", doser::supply::millivolts() / 1000.0, 1).end();
@@ -438,8 +434,8 @@ extern "C" void app_main(void) {
 
     vTaskDelay(pdMS_TO_TICKS(1500));  // let the boot fade-in finish
     lgal::led::set(lgal::led::State::Boot, false);
-    ESP_LOGI(TAG, "System ready (board %s v%u.%u, %s)", LGAL_BOARD_ID, doser::hwconfig::board_rev() / 10u,
-             doser::hwconfig::board_rev() % 10u, LGAL_BOARD_MODEL);
+    ESP_LOGI(TAG, "System ready (board %s v%s, %s)", LGAL_BOARD_ID, lgal::device::board_version().c_str(),
+             LGAL_BOARD_MODEL);
 
     while (true) {
         watch_supply();

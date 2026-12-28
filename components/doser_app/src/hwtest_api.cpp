@@ -15,6 +15,7 @@
 #include "doser/rtc_trim.h"
 #include "doser/tmc2209_proto.h"
 #include "esp_log.h"
+#include "lgal/device.h"
 #include "lgal/http.h"
 #include "lgal/json.h"
 #include "lgal/timesync.h"
@@ -133,9 +134,8 @@ esp_err_t get_status(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
     Json j;
     j.obj();
-    char rev[8];
-    std::snprintf(rev, sizeof(rev), "%u.%u", hwconfig::board_rev() / 10u, hwconfig::board_rev() % 10u);
-    j.obj("board").kv("id", LGAL_BOARD_ID).kv("rev", rev).kv("model", LGAL_BOARD_MODEL).kv("pumps", kN).end();
+    j.obj("board").kv("id", LGAL_BOARD_ID).kv("rev", lgal::device::board_version());
+    j.kv("model", LGAL_BOARD_MODEL).kv("pumps", kN).end();
     j.kv("drivers_enabled", motion::drivers_enabled()).kv("locked", motion::locked());
     // channel population: in effect now and after the next restart
     j.arr("fitted");
