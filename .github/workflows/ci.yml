@@ -116,4 +116,4 @@ jobs:
         run: |
           . "$IDF_PATH/export.sh"
           pip install -q esp-idf-sbom==1.5.0
-          python tools/sbom.py "build-${{ matrix.board }}-${{ matrix.variant }}" sbom.spdx.json
+          python components/lgal_core/tools/sbom.py "build-${{ matrix.board }}-${{ matrix.variant }}" sbom.spdx.json

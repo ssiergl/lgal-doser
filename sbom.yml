@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Describes the firmware for the SBOM of every release (esp-idf-sbom, see tools/sbom.py and
+# Describes the firmware for the SBOM of every release (esp-idf-sbom, see sbom.py of the core and
 # docs/technical.md). The version comes from version.txt through the build.
 description: LGAL Doser firmware, dosing pump for reef aquariums
 supplier: 'Organization: LG Aquatic Life'

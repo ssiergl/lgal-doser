@@ -9,11 +9,12 @@
 # pre-releases, which "latest" skips. Every release also updates the beta
 # channel when it is newer than the channel: the pre-release "channel-beta"
 # holds only a manifest.json with the newest version, release candidate or
-# release (tools/channel_manifest.py); devices set to the beta channel read
+# release (channel_manifest.py); devices set to the beta channel read
 #   https://github.com/<owner>/<repo>/releases/download/channel-beta/manifest.json
 # The release text is the CHANGELOG.md section of the version plus every
-# commit since the previous tag (tools/release_notes.py).
-# Every build also gets its SBOM (lgal_doser-<version>-<board>-<variant>.spdx.json, tools/sbom.py).
+# commit since the previous tag (release_notes.py).
+# Every build also gets its SBOM (lgal_doser-<version>-<board>-<variant>.spdx.json, sbom.py).
+# The tools are those of the core, components/lgal_core/tools/.
 # Nothing is published, the beta channel included, unless the whole CI (ci.yml) passed for
 # the tagged commit as well; it runs next to the build.
 # The images hold no secret: every device keeps its own in the factory
@@ -71,6 +72,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # tags and history for the release notes
+          submodules: true  # components/lgal_core: the tools
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -83,7 +85,7 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           # the container runs as another user than the checkout: let git trust it
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          python3 tools/release_notes.py "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > notes.md
+          python3 components/lgal_core/tools/release_notes.py "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > notes.md
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" --notes-file notes.md $pre
       - name: Update the beta channel
@@ -98,7 +100,7 @@ jobs:
               --title "Beta channel" \
               --notes "Update manifest of the beta channel (newest release candidate or release). Not a release of its own: devices set to the beta channel read manifest.json here."
           fi
-          python3 tools/channel_manifest.py dist/manifest.json \
+          python3 components/lgal_core/tools/channel_manifest.py dist/manifest.json \
             "https://github.com/$repo/releases/download/$GITHUB_REF_NAME" \
             -o channel/manifest.json --current current/manifest.json
           [ ! -f channel/manifest.json ] || gh release upload channel-beta channel/manifest.json --clobber --repo "$repo"
