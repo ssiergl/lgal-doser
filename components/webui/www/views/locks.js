@@ -6,12 +6,13 @@
 // while a lock time is running. Saved schedules are checked against the
 // rules by the device; collisions come back as conflicts.
 import { useEffect, useState } from 'preact/hooks';
-import { api } from '../lib/api.js';
-import { html } from '../lib/html.js';
-import { add, errText, t } from '../lib/i18n.js';
+import { api } from 'lgal/lib/api.js';
+import { html } from 'lgal/lib/html.js';
+import { add, errText, t } from 'lgal/lib/i18n.js';
+import { useStore } from 'lgal/lib/store.js';
+import { Amount, Seg, useMsg } from 'lgal/lib/ui.js';
+import { reloadSched } from '../lib/data.js';
 import { pumpColor, pumpName, fittedOf } from '../lib/pumps.js';
-import { reloadSched, useStore } from '../lib/store.js';
-import { Amount, Seg, useMsg } from '../lib/ui.js';
 import { errorText } from './schedule.js';
 
 const kMaxLocks = 10;

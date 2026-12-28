@@ -4,12 +4,12 @@
 // Full backup card of the engineering menu (M6): export of the whole
 // configuration with or without secrets, restore of chosen parts.
 import { useState } from 'preact/hooks';
-import { api } from '../lib/api.js';
-import { html } from '../lib/html.js';
-import { add, errText, getLang, t } from '../lib/i18n.js';
-import { hourCycle } from '../lib/prefs.js';
-import { reloadAll } from '../lib/store.js';
-import { ask, useMsg } from '../lib/ui.js';
+import { api } from 'lgal/lib/api.js';
+import { html } from 'lgal/lib/html.js';
+import { add, errText, getLang, t } from 'lgal/lib/i18n.js';
+import { hourCycle } from 'lgal/lib/prefs.js';
+import { reloadAll } from 'lgal/lib/store.js';
+import { ask, useMsg } from 'lgal/lib/ui.js';
 import { errorText } from './schedule.js';
 
 add({

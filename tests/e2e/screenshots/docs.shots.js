@@ -10,15 +10,19 @@ import { test, expect, devices } from '@playwright/test';
 import { labelPassword } from '../specs/fixtures.js';
 
 const root = new URL('../../../', import.meta.url);
-const www = new URL('components/webui/www/', root);
 
-// Texts of the web UI: English from the views (add({...}) of each file), every other language from
-// lang/<code>.json; the shots find cards and buttons by their texts in the language of the picture
-const english = {};
-for (const f of ['app.js', ...readdirSync(new URL('views/', www)).map(v => 'views/' + v)]) {
-  for (const m of readFileSync(new URL(f, www), 'utf8').matchAll(/'([a-z0-9_.]+)': '((?:[^'\\]|\\.)*)'/g)) english[m[1]] = m[2];
+// Texts of the web UI, those of the core and then those of the doser, which replace them: English
+// from the code (add({...}) of each file), every other language from lang/<code>.json; the shots
+// find cards and buttons by their texts in the language of the picture
+const english = {}, german = {};
+for (const dir of ['components/lgal_core/www/ui/', 'components/webui/www/']) {
+  const www = new URL(dir, root);
+  for (const f of ['app.js', ...['lib/', 'views/'].flatMap(d => readdirSync(new URL(d, www)).map(v => d + v))]) {
+    for (const m of readFileSync(new URL(f, www), 'utf8').matchAll(/'([a-z0-9_.]+)': '((?:[^'\\]|\\.)*)'/g)) english[m[1]] = m[2];
+  }
+  Object.assign(german, JSON.parse(readFileSync(new URL('lang/de.json', www), 'utf8')));
 }
-const dicts = { en: english, de: JSON.parse(readFileSync(new URL('lang/de.json', www), 'utf8')) };
+const dicts = { en: english, de: german };
 const tr = (lang, key) => {
   const v = dicts[lang][key] ?? english[key];
   if (!v) throw new Error(`no text for ${key}`);

@@ -3,7 +3,7 @@
 
 // Texts of the doser for the pages of lgal_core (maintenance, setup, login):
 // lgal::sysapi::add_i18n appends this file to /i18n.js. The web UI brings
-// its own copy (views/maintenance.js, www/lang/*.json).
+// its own copy (www/lib/texts.js, www/lang/*.json).
 i18n.add({
   en: { 'err.pump_running': 'A pump is running – try again when it has finished' },
   de: { 'err.pump_running': 'Eine Pumpe läuft – nach dem Ende erneut versuchen' },

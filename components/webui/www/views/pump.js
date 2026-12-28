@@ -4,15 +4,17 @@
 // Detail view of one pump: container, schedule, boost, manual dose,
 // priming, calibration, consumption and settings (fine-tuning only in the pro view).
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api, liveCall, liveOpen, qs } from '../lib/api.js';
-import { html } from '../lib/html.js';
-import { add, decimalSep, getLang, num, t } from '../lib/i18n.js';
-import { usePrefs } from '../lib/prefs.js';
-import { hub } from '../lib/hub.js';
-import { Container, Ic, PumpStats, PumpTabs, alerts, dosesText, fittedOf, pumpColor, pumpName, sinceEmpty, status,
+import { api, liveCall, liveOpen, qs } from 'lgal/lib/api.js';
+import { html } from 'lgal/lib/html.js';
+import { add, decimalSep, getLang, num, t } from 'lgal/lib/i18n.js';
+import { usePrefs } from 'lgal/lib/prefs.js';
+import { hub } from 'lgal/lib/hub.js';
+import { useStore } from 'lgal/lib/store.js';
+import { Amount, Ic, Seg, ask, parseNum, useMsg } from 'lgal/lib/ui.js';
+import { reloadPumps, reloadSched } from '../lib/data.js';
+import { HoldButton } from '../lib/hold.js';
+import { Container, PumpStats, PumpTabs, alerts, dosesText, fittedOf, pumpColor, pumpName, sinceEmpty, status,
   whenLocal } from '../lib/pumps.js';
-import { reloadPumps, reloadSched, useStore } from '../lib/store.js';
-import { Amount, HoldButton, Seg, ask, parseNum, useMsg } from '../lib/ui.js';
 import { ScheduleCard } from './schedule.js';
 
 add({
@@ -238,8 +240,8 @@ function ContainerCard({ p, sp, nowLocal }) {
     </div>
     ${edit && html`<form class="sub" onSubmit=${save}>
       <div class="form-row">
-        <label>${t('ct.cap')}<${Amount} value=${cap} onInput=${setCap}/></label>
-        <label>${t('ct.rem')}<${Amount} value=${rem} onInput=${setRem}/></label>
+        <label>${t('ct.cap')}<${Amount} value=${cap} onInput=${setCap} unit="ml"/></label>
+        <label>${t('ct.rem')}<${Amount} value=${rem} onInput=${setRem} unit="ml"/></label>
       </div>
       <div class="row"><button type="submit">${t('ct.save')}</button>
         <button type="button" class="sec" onClick=${() => setEdit(false)}>${t('ct.cancel')}</button></div>
@@ -297,7 +299,7 @@ function DoseCard({ p, pro, nowLocal }) {
   return html`<section class=${'card' + (p.mode === 'disabled' ? ' off' : '')}><h2>${t('dose.title')}</h2>
     <form onSubmit=${dose}>
       <div class="form-row">
-        <label>${t('dose.amount')}<${Amount} value=${ml} onInput=${setMl}/></label>
+        <label>${t('dose.amount')}<${Amount} value=${ml} onInput=${setMl} unit="ml"/></label>
         ${pro && html`<label>${t('tier.title')}<${Seg} value=${tier} onChange=${setTier}
           options=${p.speed.tiers.map((x, i) => [i, t('tier.' + i)])}/></label>`}
       </div>
@@ -401,7 +403,7 @@ function CalibCard({ p, pro }) {
   } else if (cal.pending) {
     body = html`<form onSubmit=${apply}>
       <p>${t('cal.ask', { ml: num(cal.pending_target_ml, 2) })}</p>
-      <div class="form-row"><label>${t('cal.measured')}<${Amount} value=${measured} onInput=${setMeasured}/></label></div>
+      <div class="form-row"><label>${t('cal.measured')}<${Amount} value=${measured} onInput=${setMeasured} unit="ml"/></label></div>
       <div class="row"><button type="submit">${t('cal.apply')}</button>
         <button type="button" class="sec" onClick=${discard}>${t('cal.discard')}</button></div>
     </form>`;
@@ -411,7 +413,7 @@ function CalibCard({ p, pro }) {
         <li>${t('cal.s1')}</li>
         <li>${t('cal.s2', { ml: target.trim() || num(cal.target_ml, 2) })}</li>
       </ol>
-      ${pro && html`<div class="form-row"><label>${t('cal.target')}<${Amount} value=${target} onInput=${setTarget} placeholder=${num(cal.target_ml, 2)}/></label></div>`}
+      ${pro && html`<div class="form-row"><label>${t('cal.target')}<${Amount} value=${target} onInput=${setTarget} unit="ml" placeholder=${num(cal.target_ml, 2)}/></label></div>`}
       <button class="sec" onClick=${open} disabled=${p.activity !== 'idle' || p.mode === 'disabled'}>${t('cal.start')}</button>`;
   }
   // the dialog sits next to the card, not in it: the card's backdrop-filter would make it the
@@ -536,7 +538,7 @@ function BoostCard({ p, sp, nowLocal, pro }) {
       <form novalidate onSubmit=${submit}>
         ${pro && html`<${Seg} value=${by} onChange=${setBy} options=${[['days', t('bo.by.days')], ['doses', t('bo.by.doses')]]}/>`}
         <div class="form-row">
-          <label>${t('bo.ml')}<${Amount} value=${ml} onInput=${setMl}/></label>
+          <label>${t('bo.ml')}<${Amount} value=${ml} onInput=${setMl} unit="ml"/></label>
           ${byDoses
             ? html`<label>${t('bo.days')}<${Amount} value=${doses} onInput=${setDoses} unit=${t('bo.nunit')}/></label>`
             : html`<label>${t('bo.days')}<${Amount} value=${days} onInput=${setDays} unit=${t('bo.dunit')}/></label>`}
@@ -630,7 +632,7 @@ function SettingsCard({ p, pro }) {
             ['global', t('pset.retract.def', { r: num(p.retract.global_rev, 3) })], ['own', t('pset.retract.own')]]}/>
           ${f.retract === 'own' && html`<${Amount} value=${f.retractRev} onInput=${v => set({ retractRev: v })} unit=${t('pset.rev')} label=${t('pset.retract')}/>`}
           <span class="mut small">${t('pset.retract.hint')}</span></div>
-        <label class="field">${t('pset.limit')}<${Amount} value=${f.limit} onInput=${v => set({ limit: v })}/>
+        <label class="field">${t('pset.limit')}<${Amount} value=${f.limit} onInput=${v => set({ limit: v })} unit="ml"/>
           <span class="mut small">${t('pset.limit.hint')}</span></label>
         <div class="field"><span class="lbl">${t('pset.thr')}</span>
           <div class="form-row">

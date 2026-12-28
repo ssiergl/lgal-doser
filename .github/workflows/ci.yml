@@ -43,15 +43,15 @@ jobs:
             ca-certificates git python3 python3-pytest nodejs npm cppcheck
       - uses: actions/checkout@v7
         with:
-          submodules: true  # brand/, components/lgal_core: the mock serves files from both, cppcheck reads the core
+          submodules: true  # brand/, components/lgal_core: the mock serves files from both, the checks of the web UI and cppcheck use the core
       - name: Translations
-        run: python3 tests/i18n/check_translations.py
+        run: python3 components/lgal_core/tools/check_translations.py
       - name: Python tools (pytest)
         run: python3 -m pytest -q tests/tools
       - name: ESLint (web UI)
         run: |
-          npm ci --prefix tests/lint --ignore-scripts --no-audit --no-fund
-          tests/lint/node_modules/.bin/eslint -c tests/lint/eslint.config.js components/webui/www
+          npm ci --prefix components/lgal_core/tests/lint --ignore-scripts --no-audit --no-fund
+          components/lgal_core/tests/lint/node_modules/.bin/eslint -c components/lgal_core/tests/lint/eslint.config.js components/webui/www
       - name: cppcheck (firmware)
         run: sh tests/lint/cppcheck.sh
   e2e:

@@ -4,14 +4,14 @@
 // History page: daily amounts as one small bar chart per pump (everyone),
 // pro view additionally the event list with filter and CSV export.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api } from '../lib/api.js';
-import { html } from '../lib/html.js';
-import { load, save } from '../lib/hub.js';
-import { add, errText, getLang, num, t } from '../lib/i18n.js';
-import { hm, usePrefs } from '../lib/prefs.js';
+import { api } from 'lgal/lib/api.js';
+import { html } from 'lgal/lib/html.js';
+import { load, save } from 'lgal/lib/hub.js';
+import { add, errText, getLang, num, t } from 'lgal/lib/i18n.js';
+import { hm, usePrefs } from 'lgal/lib/prefs.js';
+import { useStore } from 'lgal/lib/store.js';
+import { Seg } from 'lgal/lib/ui.js';
 import { pumpColor, pumpName, fittedOf } from '../lib/pumps.js';
-import { useStore } from '../lib/store.js';
-import { Seg } from '../lib/ui.js';
 
 add({
   en: {

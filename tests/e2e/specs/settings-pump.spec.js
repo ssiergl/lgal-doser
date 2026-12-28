@@ -157,10 +157,10 @@ test('empty container: "Adjust…" keeps the focus when the page reloads at once
   await page.locator('section.card.hero').getByRole('button', { name: 'Refilled' }).click();
   await expect(page.getByRole('alertdialog', { name: 'Make up the missing amount?' })).toBeVisible();
   await page.evaluate(async () => {
-    const store = await import('/ui/lib/store.js');
+    const data = await import('/ui/lib/data.js');
     window.requestAnimationFrame = () => 0;
     [...document.querySelectorAll('[role=alertdialog] button')].find(b => b.textContent.startsWith('Adjust')).click();
-    setTimeout(() => setTimeout(store.reloadPumps, 0), 0);  // after the boost card took the amount
+    setTimeout(() => setTimeout(data.reloadPumps, 0), 0);  // after the boost card took the amount
     await new Promise(r => setTimeout(r, 500));
   });
   const amount = page.locator('section.card.boost').getByRole('textbox', { name: 'Extra amount' });

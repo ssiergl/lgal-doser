@@ -15,10 +15,10 @@ Framework: **ESP-IDF v6.1.1**, C++ (gnu++2b), FreeRTOS.
 ## Structure
 
 ```
-components/lgal_core/   LG Aquatic Life core as Git submodule (lgal-core, shared by all devices): network, HTTP, OTA, clock, LED, button, supply voltage, settings, log
+components/lgal_core/   LG Aquatic Life core as Git submodule (lgal-core, shared by all devices): network, HTTP, OTA, clock, LED, button, supply voltage, settings, log, frame of the web UI
 components/doser_hal/   pin assignment, safe start, TMC2209 UART, step clocks, pumps, EEPROM
 components/doser_app/   device logic: hardware diagnostics, dosing engine, scheduler, engineering and their REST APIs
-components/webui/       web UI (M5): www/ (Preact + htm, no build), packed and served by the core
+components/webui/       web UI (M5): www/ with the doser's pages (Preact + htm, no build), packed and served by the core together with its own
 brand/                  brand repository as Git submodule: the logo (not GPL, see TRADEMARKS.md) and web/, the shared design of the pages (GPL)
 main/                   wiring of the components (app_main)
 tools/                  provision.py, ap_password.py, ota_upload.py, release.sh, third_party_notices.py (they start those of the core, components/lgal_core/tools/),
@@ -28,7 +28,7 @@ tests/host/             host tests (TMC protocol, current, ramp, dosing and sche
                         simulation of dosing engine and scheduler (`tests/host/run.sh`);
                         the core has its own tests in components/lgal_core/tests
 tests/fuzz/             fuzzer for the doser's parsers of external input, on the engine of the core (`tests/fuzz/run.sh`)
-tests/i18n/, tools/, lint/  translations, Python tools, ESLint and cppcheck (see Checks)
+tests/tools/, lint/     Python tools and cppcheck (see Checks)
 tests/e2e/              end-to-end tests of the web UI in Chromium, WebKit and Firefox against the mock (Playwright, see Checks)
 partitions*.csv         final partition tables per flash size (can only be changed over USB!)
 boards/                 board definitions (model name per board; pins in components/doser_hal/include/doser/boards/)
@@ -115,11 +115,11 @@ The CI also runs these checks; locally from the repository root:
 
 | Check | Command | Fails when |
 |---|---|---|
-| Translations | `python3 tests/i18n/check_translations.py` | a `lang/*.json` misses a key, has an unknown one or other placeholders (`{n}` …) than English; the code calls `t('…')` with a key English does not define |
+| Translations | `python3 components/lgal_core/tools/check_translations.py` | a `lang/*.json` of the doser or of the core misses a key, has an unknown one or other placeholders (`{n}` …) than English; the code calls `t('…')` with a key English does not define |
 | Python tools | `python3 -m pytest tests/tools` | the pumps stored at provisioning are wrong; the acceptance script (`tools/acceptance.py`) no longer finds against the mock what it should (locked API, a stored crash, a driver that does not answer, a changed setting, a test dose, an update to the other partition), or the long-term test (`tools/endurance.py`) matches the planned doses with the history wrongly or misses a restart or a driver that does not answer |
 | Mock contract | `python3 -m pytest tests/tools/test_api_contract.py` (part of the Python tools) | the web pages call an API path or method the firmware does not register; the mock (`tools/mock/`) does not answer a firmware route, knows a path the firmware does not have, or answers a field or sends an error code that occurs nowhere in the firmware sources; over the WebSocket the status frame and the replies to ping, priming, an unknown type and broken JSON have other fields or another shape than the firmware's (the end-to-end tests run against the mock only, so a mock that drifts from the firmware would let them pass while the device fails) |
 | Image size | `python3 components/lgal_core/tools/check_image_size.py build-d5v1-N8R8` | the app image fills more than 85 % of its OTA slot (an image too large cannot be installed over the air, and the slot size cannot be changed by OTA) |
-| ESLint | `npm ci --prefix tests/lint`, then `tests/lint/node_modules/.bin/eslint -c tests/lint/eslint.config.js components/webui/www` | the web UI uses an undefined name, has an unused variable or another error ESLint recommends against (no build step would find it) |
+| ESLint | `npm ci --prefix components/lgal_core/tests/lint`, then `components/lgal_core/tests/lint/node_modules/.bin/eslint -c components/lgal_core/tests/lint/eslint.config.js components/webui/www` | the web UI uses an undefined name, has an unused variable or another error ESLint recommends against (no build step would find it) |
 | cppcheck | `tests/lint/cppcheck.sh` (needs cppcheck) | the firmware sources have a warning, performance or portability finding; findings checked and found false are listed with their reason in `tests/lint/cppcheck-suppressions.txt` |
 | End-to-end (web UI) | `npm ci --prefix tests/e2e`, once `npx --prefix tests/e2e playwright install chromium webkit firefox`, then `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) or Firefox one of these does not work: sign-in and an expired session (back to the same page after signing in), stay signed in and sign out everywhere, the wait after too many wrong passwords, overview, pump page (daily amount, dose and stopping it, hold to fill, pump tube replaced, emptying and filling the tube in pro, a boost above the daily limit), pump settings (container refilled or changed or not tracked, the amount since empty and making it up after refilling over days or, for a plan that does not run every day, over doses, pausing at an empty container, name, operation off or manual only, fine-tuning with its hint in the simple view), what the simple and the pro view show, the complete calibration (measure, apply, implausible value, discard), schedules (single times, weekdays, every N days, catch-up, invalid amount, spread doses turned into single times, a plan above the daily limit refused, export and import into another pump), boost over days and over doses (the preview counts the doses; a plan that does not run every day takes doses, over days one dose or none), lock time rules (invalid rules refused, a rule that collides with the schedules refused with the doses, a manual dose during a lock is refused with the time or waits), board v1.1 without or with too low 24 V supply (banner, every start refused, voltage on the maintenance page), dialogs (modal, focus, Escape), history (chart with the values of a day under the pointer, the text of every kind of event, event list with filters, paging and CSV export), settings (language, theme, time and time zone, status LED, admin password and API keys (copied over plain HTTP too), network with static addresses and Wi-Fi search, MQTT with an own CA and moving the topics), firmware updates (file, release, channel, update source, URL, a failed update, restart, factory reset), backup and restore, the engineering area locked and unlocked (values checked and saved, tubes, diagnosis, clock aging by hand, history retention, EEPROM test, danger zone, channel population with restart: the pump is gone everywhere), the setup wizard from the factory state (Wi-Fi search, a wrong and a right password, an own POSIX time zone and time server), the emergency page `/recovery` (device data, firmware upload, reboot), device name and host name, a lost live connection (reconnects by itself; priming stops), data right after loading, or the phone layout (no sideways scrolling, no clipped button in any of the 9 languages); a page logs an error; axe-core finds a WCAG 2.1 AA problem (contrast, missing names of fields and buttons) on a page (the engineering area locked and unlocked included), the sign-in, the setup or a dialog, in the light or the dark theme |
 
@@ -470,21 +470,33 @@ and REST without it.
 
 ## Web UI (M5)
 
-`http://lgal-doser-xxxx.local/` opens the UI (sign-in as under [Access](#access)). It is
-embedded in the firmware: the core gzip-compresses `components/webui/www/`
-(`CONFIG_LGAL_WEB_UI_DIR`), its own files for it (`components/lgal_core/www/`) and, from `brand/`,
-the logo and the shared design at build time (≈ 350 KB with all languages and the license texts),
-and it is updated with the firmware over OTA – UI and API thus always match, and the rollback
-covers the UI as well. Preact and htm sit unchanged in `components/lgal_core/www/ui/vendor/`
-(versions and checksums in the README there); there is no Node build, `idf.py build` is enough.
+`http://lgal-doser-xxxx.local/` opens the UI (sign-in as under [Access](#access)). It has two
+parts:
+
+- The **frame**, the same on every LG Aquatic Life device, comes from the
+  [core](https://github.com/ssiergl/lgal-core#web-ui) (`components/lgal_core/www/ui/`): header,
+  menu and languages, the pages for settings and maintenance, and the access to the engineering
+  area with its firmware update.
+- The **pages of the doser** are in `components/webui/www/`: overview, pumps with their schedules,
+  history, the lock times in the settings, and the other sections of the engineering area with the
+  backup. `app.js` hands them to the frame, `lib/data.js` adds the pumps to the data it loads, and
+  `lib/texts.js` replaces the texts of the core that say more on the doser, e.g. that an update
+  locks the pumps.
+
+Both are embedded in the firmware: the core gzip-compresses them at build time
+(`CONFIG_LGAL_WEB_UI_DIR` names the doser's folder), together with the logo and the shared design
+from `brand/` (≈ 370 KB with all languages and the license texts). They are updated with the
+firmware over OTA – UI and API thus always match, and the rollback covers the UI as well. Preact
+and htm sit unchanged in `components/lgal_core/www/ui/vendor/` (versions and checksums in the
+README there); there is no Node build, `idf.py build` is enough.
 
 The look every LG Aquatic Life device shares comes from the brand repository (`brand/web/`, GPL):
 `lgal.css` (colour tokens of both themes, cards, buttons, forms, switches, dialogs, top bar,
 background; served as `/ui/lgal.css`), `reef.js` (background reef, `/ui/lib/reef.js`) and
-`flags.js` (flags and language picker, `/flags.js`). `www/style.css` holds only what is the
-doser's own (pump colours, dashboard, pump pages, …) and loads after `lgal.css`; the sign-in and
-setup pages need `lgal.css` only. Shared styles are changed in the brand repository, never
-overridden here.
+`flags.js` (flags and language picker, `/flags.js`). The styles of the frame and its pages follow
+in `/ui/core/style.css`, and last `www/style.css` with what is the doser's own (pump colours,
+overview, pump pages, …); the sign-in and setup pages need `lgal.css` only. Shared styles are
+changed in the brand repository or the core, never overridden here.
 
 | Topic | Behaviour |
 |---|---|
@@ -705,13 +717,15 @@ word are refused with 400 `invalid_param`: `message` says what is allowed, and n
 `{"error":{"code":"pump_busy","message":"Pump is busy"}}`; the `code` is fixed and is translated
 by the pages (English default; German, French, Spanish, Italian, Dutch, Polish, Turkish,
 Chinese – all but German machine-translated). The English texts of the web UI sit next to the code
-(`add()` in each view); every other language is one file `components/webui/www/lang/<code>.json`
-with all keys, loaded only when that language is used – a missing key shows in English. The
-device pages (sign-in, setup, `/recovery`) carry their dictionaries inline, because `/recovery`
-must work without the web UI. New language: entry in `settings::kLanguages` and in `languages`
-of `lib/i18n.js`, the file in `lang/`, and the dictionaries in the device pages. The UI language
-is a device setting, chosen with a picker that shows the flag of each language (`/flags.js`) on
-the sign-in, setup and `/recovery` pages and in the settings of the web UI.
+(`add()` in each view); every other language is one file `lang/<code>.json` with all keys in each
+of its two parts (`components/webui/www/` and `components/lgal_core/www/ui/`), loaded only when
+that language is used – a missing key shows in English. The device pages (sign-in, setup,
+`/recovery`) carry their dictionaries inline, because `/recovery` must work without the web UI.
+New language: in the core the entry in `settings::kLanguages` and in `languages` of `lib/i18n.js`,
+the file in `lang/` and the dictionaries in the device pages, in the doser its file in `lang/` and
+its texts for the device pages (`components/webui/core_i18n.js`). The UI language is a device
+setting, chosen with a picker that shows the flag of each language (`/flags.js`) on the sign-in,
+setup and `/recovery` pages and in the settings of the web UI.
 
 | Method | Path | Function |
 |---|---|---|

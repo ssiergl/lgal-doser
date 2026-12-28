@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Shared pump helpers: names, colours, state, warnings, the container graphic.
-import { html } from './html.js';
-import { add, getLang, num, t } from './i18n.js';
-import { hm as clock } from './prefs.js';
+import { html } from 'lgal/lib/html.js';
+import { add, getLang, num, t } from 'lgal/lib/i18n.js';
+import { hm as clock } from 'lgal/lib/prefs.js';
+import { icons } from 'lgal/lib/ui.js';
 
 add({
   en: {
@@ -59,14 +60,8 @@ const lastsText = d => (d < 1 ? t('al.lt1')
 // effect (device values, 0 = off; defaults for older firmware)
 export const daysCls = (d, c) => d === null ? '' : d < (c.low_days ?? 4) ? 'err' : d < (c.warn_days ?? 7) ? 'warn' : '';
 
-// Line icons (chips on the dashboard, notice cards)
-const ICON = {
-  err: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7.5v5.5M12 16.5v.01',
-  warn: 'M12 3.5 2.5 20h19L12 3.5zM12 10v4.5M12 17.5v.01',
-  boost: 'M6 12.5l6-6 6 6M6 19l6-6 6 6',  // double chevron: dosing raised
-};
-export const Ic = ({ n }) => html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-  stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d=${ICON[n]}/></svg>`;
+// Double chevron: dosing raised (chip on the dashboard)
+icons.boost = 'M6 12.5l6-6 6 6M6 19l6-6 6 6';
 
 // Warnings of a pump, most important first: [{cls: 'err'|'warn', text}]
 export function alerts(p, sp) {

@@ -7,13 +7,13 @@
 // Simple view: spread, every day. Pro view: both kinds, days (daily,
 // weekdays, every N days), pause and the behaviour after a power loss.
 import { useEffect, useState } from 'preact/hooks';
-import { api } from '../lib/api.js';
-import { html } from '../lib/html.js';
-import { add, decimalSep, errText, getLang, num, t } from '../lib/i18n.js';
-import { hm, hourLabel, setMode } from '../lib/prefs.js';
+import { api } from 'lgal/lib/api.js';
+import { html } from 'lgal/lib/html.js';
+import { add, decimalSep, errText, getLang, num, t } from 'lgal/lib/i18n.js';
+import { hm, hourLabel, setMode } from 'lgal/lib/prefs.js';
+import { Amount, Seg, ask, parseNum, useChange, useMsg } from 'lgal/lib/ui.js';
+import { reloadSched } from '../lib/data.js';
 import { pumpName } from '../lib/pumps.js';
-import { reloadSched } from '../lib/store.js';
-import { Amount, Seg, ask, parseNum, useChange, useMsg } from '../lib/ui.js';
 
 const WD = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const kMaxTimes = 24;
@@ -51,7 +51,7 @@ add({
     'sc.cf.overlap': 'Pump {p1} {t1} overlaps with pump {p2} {t2}{d}',
     'sc.cf.collision_lock': 'Pump {p1} {t1} and pump {p2} {t2}{d}: lock time {g} min',
     'sc.cf.next': ' (next day)', 'sc.err.entry': '{time}: {e}',
-    'err.invalid_time': 'Invalid time', 'err.invalid_amount': 'The amount must be more than 0 ml', 'err.off_grid': 'Times must be on the {g}-minute grid',
+    'err.invalid_time': 'Invalid time', 'err.invalid_amount': 'The amount must be more than 0 ml', 'err.off_grid': 'Times must be on the {grid_min}-minute grid',
     'err.invalid_range': 'End time must be after the start time', 'err.invalid_count': 'Invalid number of doses',
     'err.slots_too_dense': 'Too many doses for this time window', 'err.invalid_days': 'Choose at least one day',
     'err.invalid_catch_up': 'Catch-up window: 1 to 1440 minutes', 'err.too_many_slots': 'Too many doses per day',
@@ -195,7 +195,7 @@ export function errorText(e, pump, body) {
 }
 
 const localError = (ex, grid) => {
-  const base = t('err.' + ex.err, { g: grid });
+  const base = t('err.' + ex.err, { grid_min: grid });
   return ex.entry ? t('sc.err.entry', { time: hm(ex.entry), e: base }) : base;
 };
 
@@ -223,7 +223,7 @@ function TimeInput({ value, onInput, grid, label }) {
 }
 
 function Preview({ slots, err, grid }) {
-  if (err) return html`<p class="msg err">${t('err.' + err, { g: grid })}</p>`;
+  if (err) return html`<p class="msg err">${t('err.' + err, { grid_min: grid })}</p>`;
   if (!slots.length) return null;
   const gap = slots.length > 1 ? slots[1].min - slots[0].min : 0;
   const even = slots.every((s, i) => i === 0 || s.min - slots[i - 1].min === gap);
@@ -286,7 +286,7 @@ function SimpleEditor({ pump, s, onSaved, limit }) {
     e.preventDefault();
     // An error the preview already shows is not repeated below the button
     const chk = ex.err ? ex : expand(draft, grid);
-    if (chk.err) { if (ex.err) msg.clear(); else msg.err(t('err.' + chk.err, { g: grid })); return; }
+    if (chk.err) { if (ex.err) msg.clear(); else msg.err(t('err.' + chk.err, { grid_min: grid })); return; }
     save(bodyOf(draft), t('sc.saved'));
   };
   const empty = s.kind === 'none';
@@ -295,7 +295,7 @@ function SimpleEditor({ pump, s, onSaved, limit }) {
     ${empty && html`<p class="small mut">${t('sc.none')}. ${t('sc.none.hint')}</p>`}
     <form novalidate onSubmit=${submit}>
       <div class="form-row">
-        <label>${t('sc.daily')}<${Amount} value=${f.ml} onInput=${v => set({ ml: v })}/></label>
+        <label>${t('sc.daily')}<${Amount} value=${f.ml} onInput=${v => set({ ml: v })} unit="ml"/></label>
         <label>${t('sc.count')}<${Amount} value=${f.count} onInput=${v => set({ count: v })} unit=${t('sc.doses')}/></label>
       </div>
       <div class="form-row">
@@ -327,7 +327,7 @@ function TimesList({ d, grid, set }) {
   return html`<div class="tlist">
     ${d.times.map((x, i) => html`<div class="trow" key=${i}>
       <${TimeInput} value=${x.time} grid=${grid} label=${t('sc.t.time', { n: i + 1 })} onInput=${v => setRow(i, { time: v })}/>
-      <${Amount} value=${x.ml} label=${t('sc.t.ml', { n: i + 1 })} onInput=${v => setRow(i, { ml: v })}/>
+      <${Amount} value=${x.ml} unit="ml" label=${t('sc.t.ml', { n: i + 1 })} onInput=${v => setRow(i, { ml: v })}/>
       <button type="button" class="ghost" title=${t('sc.t.del')} aria-label=${t('sc.t.del')}
         onClick=${() => set({ times: d.times.filter((_, k) => k !== i) })}>✕</button>
     </div>`)}
@@ -371,7 +371,7 @@ function ProEditor({ pump, s, draft: d, setDraft, onSaved, today, limit }) {
       <div class="plan-body">
         ${d.kind === 'spread' ? html`
           <div class="form-row">
-            <label>${t('sc.ml.total')}<${Amount} value=${d.ml} onInput=${v => set({ ml: v })}/></label>
+            <label>${t('sc.ml.total')}<${Amount} value=${d.ml} onInput=${v => set({ ml: v })} unit="ml"/></label>
             <label>${t('sc.count')}<${Amount} value=${d.count} onInput=${v => set({ count: v })} unit=${t('sc.doses')}/></label>
           </div>
           <div class="form-row">

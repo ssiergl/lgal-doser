@@ -4,10 +4,11 @@
 // Overview of all pumps: container, today's amount, range, next dose; errors,
 // warnings and a running boost only as small icon chips beside the status
 // (the texts are on the pump page, one tap away).
-import { html } from '../lib/html.js';
-import { add, num, t } from '../lib/i18n.js';
-import { Container, ContainerLeft, Ic, PumpStats, alerts, pumpColor, pumpName, status, fittedOf } from '../lib/pumps.js';
-import { useStore } from '../lib/store.js';
+import { html } from 'lgal/lib/html.js';
+import { add, num, t } from 'lgal/lib/i18n.js';
+import { useStore } from 'lgal/lib/store.js';
+import { Ic } from 'lgal/lib/ui.js';
+import { Container, ContainerLeft, PumpStats, alerts, pumpColor, pumpName, status, fittedOf } from '../lib/pumps.js';
 
 add({
   en: {

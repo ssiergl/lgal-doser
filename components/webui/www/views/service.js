@@ -1,33 +1,34 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Engineering menu (functional spec 11.2), #/engineering. Only reachable via
-// the hidden engineering dialog; every request needs the engineering unlock.
+// Engineering menu (functional spec 11.2), #/engineering: the sections below
+// the head of the core (lgal/views/engineering.js), which shows them only while
+// the area is unlocked; every request needs that unlock.
 //   A  mechanics: dosing physics (global), driver per pump
 //   B  limits: priming timeouts, minimum dose, daily limit window, schedule grid
 //   C  maintenance: tube life and counters, RTC aging, history
 //   D  diagnostics: raw stepper test, driver diagnosis, telemetry, resets
-//   E  firmware update: source, update from a URL (views/maintenance.js)
+//   E  firmware update: source, update from a URL (core)
 //   F  full backup and restore (views/backup.js)
 // Live data is polled only while the user is active, so the device still
 // locks the area 15 min after the last real use.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api, qs } from '../lib/api.js';
-import { html } from '../lib/html.js';
-import { add, errText, getLang, num, t } from '../lib/i18n.js';
-import { hourCycle } from '../lib/prefs.js';
+import { api, qs } from 'lgal/lib/api.js';
+import { html } from 'lgal/lib/html.js';
+import { add, errText, getLang, num, t } from 'lgal/lib/i18n.js';
+import { hourCycle } from 'lgal/lib/prefs.js';
+import { useStore } from 'lgal/lib/store.js';
+import { Seg, Toggle, ask, useChange, useDraft, useMsg } from 'lgal/lib/ui.js';
+import { UpdateSection, eapi } from 'lgal/views/engineering.js';
+import { waitForDevice } from 'lgal/views/maintenance.js';
+import { reloadPumps } from '../lib/data.js';
 import { pumpColor, pumpName } from '../lib/pumps.js';
-import { reloadPumps, useStore } from '../lib/store.js';
-import { Seg, Toggle, ask, useChange, useDraft, useMsg } from '../lib/ui.js';
 import { BackupSection } from './backup.js';
-import { EngUnlock, lockEngineering } from './engineering.js';
-import { UpdateSourceCard, UrlUpdateCard, waitForDevice } from './maintenance.js';
 import { errorText } from './schedule.js';
 
 add({
   en: {
     'u.days': 'days', 'u.rev': 'rev', 'u.rpm': 'rpm', 'u.sps': 'steps/s', 'u.sps2': 'steps/s²',
-    'sv.title': 'Engineering', 'sv.left': 'unlocked · {m} min left', 'sv.lock': 'Lock now', 'sv.locked': 'The engineering area is locked.',
     'sv.save': 'Save', 'sv.saved': 'Saved.', 'sv.check': 'Please check: {f} ({min} … {max})', 'sv.loading': '…',
     'sv.a': 'A · Mechanics', 'sv.b': 'B · Limits and timeouts', 'sv.c': 'C · Maintenance', 'sv.d': 'D · Diagnostics',
     'sv.phys': 'Dosing physics (all pumps)',
@@ -98,15 +99,6 @@ add({
 
 // ---------------------------------------------------------------------------
 // Helpers
-
-let onLocked = () => {};
-// API call of the engineering area: "engineering_locked" switches the view
-function eapi(method, path, body) {
-  return api(method, path, body).catch(e => {
-    if (e.code === 'engineering_locked') onLocked();
-    throw e;
-  });
-}
 
 // "2,5" / "-3" -> number, NaN if invalid
 const parse = s => { const v = String(s ?? '').trim().replace(',', '.'); return /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : NaN; };
@@ -681,30 +673,23 @@ const kIdleMs = 60000;  // live polling stops this long after the last input
 
 export function ServiceView() {
   const st = useStore();
-  const [auth, setAuth] = useState(null);  // GET /api/v1/auth/status
   const [eng, setEng] = useState(null);
   const [sch, setSch] = useState(null);
   const [hw, setHw] = useState(null);
   const [tel, setTel] = useState(null);
-  const [ota, setOta] = useState(null);  // GET /api/v1/ota/settings
   const [err, setErr] = useState(null);
   const [paused, setPaused] = useState(false);
   const active = useRef(Date.now());
   const hwRef = useRef(null);
   hwRef.current = hw;
-  const locked = auth && !auth.engineering;
 
-  const loadAuth = () => api('GET', 'api/v1/auth/status').then(setAuth).catch(setErr);
   const loadEng = () => Promise.all([eapi('GET', 'api/v1/engineering/dosing'), eapi('GET', 'api/v1/engineering/scheduler')])
     .then(([e, s]) => { setEng(e); setSch(s); });
   const loadHw = () => eapi('GET', 'api/v1/hw/status').then(setHw);
   const loadTel = () => eapi('GET', 'api/v1/engineering/telemetry').then(setTel);
-  const loadOta = () => api('GET', 'api/v1/ota/settings').then(setOta);
-  const loadAll = () => Promise.all([loadEng(), loadHw(), loadTel(), loadOta()]).then(() => setErr(null)).catch(e => { if (e.code !== 'engineering_locked') setErr(e); });
 
-  onLocked = () => setAuth(a => ({ ...(a || {}), engineering: false }));
   useEffect(() => {
-    loadAuth().then(() => loadAll());
+    Promise.all([loadEng(), loadHw(), loadTel()]).catch(e => { if (e.code !== 'engineering_locked') setErr(e); });
     const mark = () => { active.current = Date.now(); };
     const evs = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
     evs.forEach(e => addEventListener(e, mark, { passive: true }));
@@ -713,39 +698,22 @@ export function ServiceView() {
       tick++;
       const idle = document.hidden || Date.now() - active.current > kIdleMs;
       setPaused(idle);
-      if (tick % 15 === 0) loadAuth();  // remaining time; not an engineering request
       if (idle) return;
       const running = hwRef.current && hwRef.current.pumps.some(p => p.running);
       if (running || tick % 3 === 0) loadHw().catch(() => {});
       if (tick % 5 === 0) loadTel().catch(() => {});
     }, 1000);
-    return () => { clearInterval(id); evs.forEach(e => removeEventListener(e, mark)); onLocked = () => {}; };
+    return () => { clearInterval(id); evs.forEach(e => removeEventListener(e, mark)); };
   }, []);
 
-  const lock = () => lockEngineering().then(loadAuth).catch(setErr);
-  const head = html`<div class="page-head"><h1>${t('sv.title')}</h1><span class="spacer"></span>
-    ${auth && auth.engineering && html`<span class="chip svc">${t('sv.left', { m: Math.max(1, Math.ceil(auth.engineering_left_s / 60)) })}</span>
-      <button type="button" class="sec" onClick=${lock}>${t('sv.lock')}</button>`}</div>`;
-
-  if (!auth) return html`${head}${err ? html`<p class="msg err">${errText(err)}</p>` : html`<p class="mut">${t('sv.loading')}</p>`}`;
-  if (locked) {
-    // like the sign-in page: the card floats in the middle of the background logo, the title above it
-    return html`<div class="eng-gate"><div class="eng-gate-box">
-      <h1>${t('sv.title')}</h1>
-      <section class="card">
-        <p>${t('sv.locked')}</p>
-        <${EngUnlock} autoFocus onDone=${() => loadAuth().then(loadAll)}/>
-      </section>
-    </div></div>`;
-  }
-  if (!eng || !sch || !hw) return html`${head}${err ? html`<p class="msg err">${errText(err)}</p>` : html`<p class="mut">${t('sv.loading')}</p>`}`;
+  const error = err && html`<p class="msg err">${errText(err)}</p>`;
+  if (!eng || !sch || !hw) return error || html`<p class="mut">${t('sv.loading')}</p>`;
 
   const pumps = st.pumps;
   const fit = hw.fitted && hw.fitted.length ? hw.fitted : boardPumps(hw);
   const reloadEng = () => loadEng().catch(() => {});
   const reloadHw = () => loadHw().catch(() => {});
-  return html`${head}
-    ${err && html`<p class="msg err">${errText(err)}</p>`}
+  return html`${error}
     <h2 class="eng-sec">${t('sv.a')}</h2>
     <div class="eng-grid">
       <${PhysCard} eng=${eng} spr=${hw.pumps[0].config.steps_per_rev} reload=${reloadEng}/>
@@ -770,11 +738,7 @@ export function ServiceView() {
       <${TelemetryCard} tel=${tel} hw=${hw} paused=${paused}/>
       <${DangerCard}/>
     </div>
-    <h2 class="eng-sec">${t('sv.e')}</h2>
-    <div class="eng-grid halves">
-      ${ota && html`<${UpdateSourceCard} opts=${ota} setOpts=${setOta} call=${eapi}/>
-        <${UrlUpdateCard} busyPumps=${pumps.some(p => p.activity !== 'idle')} opts=${ota} call=${eapi}/>`}
-    </div>
+    <${UpdateSection} title=${t('sv.e')}/>
     <h2 class="eng-sec">${t('sv.f')}</h2>
     <div class="eng-grid"><${BackupSection}/></div>`;
 }
