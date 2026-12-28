@@ -74,7 +74,7 @@ struct Status {
 
 esp_err_t init();  // after motion::init and eeprom::init
 
-// Start guard of the device (24 V supply, doser/supply.h; an update in progress):
+// Start guard of the device (24 V supply, lgal/supply.h; an update in progress):
 // returns the reason code that blocks every new job ("supply_missing",
 // "supply_low", "locked") or nullptr.
 // A job that ends with a fault while it blocks reports that reason.

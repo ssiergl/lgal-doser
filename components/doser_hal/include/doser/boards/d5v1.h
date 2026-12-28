@@ -16,6 +16,7 @@
 
 #include "driver/gpio.h"
 #include "lgal/base_pins.h"
+#include "lgal/supply_core.h"
 
 namespace doser::pins {
 
@@ -66,5 +67,9 @@ constexpr uint32_t kTmcBaud = 115200;
 // 24 V sense (kSupplySense) from board v1.1 on (lgal::device::board_rev() >= kSupplySenseRev):
 // divider R15 / R16, C16. Board v1.0 leaves GPIO6 open; the firmware does not touch it there.
 constexpr uint8_t kSupplySenseRev = 11;
+// Below 12 V the board 3.3 V rail is not powered (e.g. USB power only, then the I/O pins back-feed
+// it): its peripherals (TMC2209, W5500, DS3231/EEPROM) are left alone. From 12 to 20 V the supply
+// is too low, no new dose starts.
+constexpr lgal::supply::Limits kSupplyLimits = {.missing_mv = 12000, .low_mv = 20000};
 
 }  // namespace doser::pins

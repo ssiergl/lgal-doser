@@ -7,7 +7,7 @@
 //   critical (prio 1, red fast): container empty (tracked, 0 ml left), a
 //            scheduled dose skipped today because of the daily limit, driver
 //            fault, clock module not answering, no 24 V supply (board with
-//            sense input, doser/supply.h)
+//            sense input, lgal/supply.h)
 //   warning  (prio 6, yellow slow): container almost empty (lasts fewer days
 //            than the pump's alarm threshold, default 4), tube lifetime
 //            reached, no valid time, 24 V supply too low

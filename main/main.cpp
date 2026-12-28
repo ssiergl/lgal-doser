@@ -30,7 +30,6 @@
 #include "doser/schedule_api.h"
 #include "doser/schedule_core.h"
 #include "doser/scheduler.h"
-#include "doser/supply.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -53,6 +52,7 @@
 #include "lgal/ota_manifest.h"
 #include "lgal/settings.h"
 #include "lgal/setup.h"
+#include "lgal/supply.h"
 #include "lgal/sysapi.h"
 #include "lgal/timesync.h"
 #include "lgal/ws.h"
@@ -86,9 +86,9 @@ void print_banner() {
 // Alarm input from the pump, schedule and clock state (doser/alarms.h)
 doser::alarms::Input alarm_input(const lgal::timesync::Status& ts) {
     doser::alarms::Input in;
-    const auto supply = doser::supply::state();
-    in.supply_missing = supply == doser::supply::State::Missing;
-    in.supply_low = supply == doser::supply::State::Low;
+    const auto supply = lgal::supply::state();
+    in.supply_missing = supply == lgal::supply::State::Missing;
+    in.supply_low = supply == lgal::supply::State::Low;
     // without 24 V the clock module is off, not faulty
     in.rtc_ok = ts.rtc_ok || in.supply_missing;
     in.clock_valid = ts.valid;
@@ -194,9 +194,9 @@ std::atomic<bool> s_restarting{false};  // a restart was requested (prepare_rest
 
 // Why no job may start now (start guard of the dosing engine), nullptr = free
 const char* start_blocked() {
-    switch (doser::supply::state()) {  // State::None without sense input
-        case doser::supply::State::Missing: return "supply_missing";
-        case doser::supply::State::Low: return "supply_low";
+    switch (lgal::supply::state()) {  // State::None without sense input
+        case lgal::supply::State::Missing: return "supply_missing";
+        case lgal::supply::State::Low: return "supply_low";
         default: break;
     }
     // An update was accepted: a download locks the pumps only once the connection to the file
@@ -221,9 +221,14 @@ void prepare_restart() {
 // 3.3 V rail is then only back-fed through the I/O pins (USB power only), so
 // its peripherals (TMC2209, W5500, DS3231/EEPROM) stay off.
 bool check_supply() {
-    using doser::supply::State;
-    if (!doser::supply::init(lgal::device::board_rev())) return true;  // no sense input: as before
-    if (doser::supply::boot_state() != State::Missing) return true;
+    using lgal::supply::State;
+    lgal::supply::Config cfg;
+    // an older board leaves the pin open: it is never touched there
+    if (lgal::device::board_rev() >= doser::pins::kSupplySenseRev) cfg.gpio = doser::pins::kSupplySense;
+    cfg.divider = doser::pins::kSupplyDivider;
+    cfg.limits = doser::pins::kSupplyLimits;
+    if (!lgal::supply::init(cfg)) return true;  // no sense input: as before
+    if (lgal::supply::boot_state() != State::Missing) return true;
     ESP_LOGW(TAG, "No 24 V supply: pump drivers, Ethernet and clock module stay off");
     doser::release_driver_enable();
     return false;
@@ -233,17 +238,17 @@ bool check_supply() {
 // pumps stop, drivers off; back after it was missing -> restart, so the
 // peripherals start cleanly
 void watch_supply() {
-    using doser::supply::State;
-    if (!doser::supply::present()) return;
-    if (doser::supply::poll()) {
-        const State st = doser::supply::state();
-        ESP_LOGW(TAG, "24 V supply %s (%.1f V)", doser::supply::state_name(st), doser::supply::millivolts() / 1000.0);
+    using lgal::supply::State;
+    if (!lgal::supply::present()) return;
+    if (lgal::supply::poll()) {
+        const State st = lgal::supply::state();
+        ESP_LOGW(TAG, "24 V supply %s (%.1f V)", lgal::supply::state_name(st), lgal::supply::millivolts() / 1000.0);
         if (st == State::Missing) {
             doser::motion::lock(true, doser::motion::LockBy::Supply);
             doser::release_driver_enable();
         }
     }
-    if (doser::supply::returned() && doser::supply::state() != State::Missing && !lgal::ota::in_progress()) {
+    if (lgal::supply::returned() && lgal::supply::state() != State::Missing && !lgal::ota::in_progress()) {
         ESP_LOGW(TAG, "24 V supply back - restarting");
         vTaskDelay(pdMS_TO_TICKS(200));  // let the log out
         esp_restart();
@@ -264,7 +269,7 @@ void update_status_led() {
         log_alarm_changes(conditions);
         log_boot(ts);
         doser::mqtt_ha::set_alarms(al.critical, al.warning, conditions);
-        if (doser::supply::present()) doser::mqtt_ha::set_supply(doser::supply::millivolts() / 1000.0f);
+        if (lgal::supply::present()) doser::mqtt_ha::set_supply(lgal::supply::millivolts() / 1000.0f);
     }
     lgal::led::set(State::Critical, al.critical);
     lgal::led::set(State::SetupAp, ns.ap_active);
@@ -399,9 +404,9 @@ extern "C" void app_main(void) {
     // board revision and 24 V supply (board v1.1) for the web UI
     lgal::sysapi::add_info([](lgal::Json& j) {
         j.kv("board_rev", lgal::device::board_version());
-        if (!doser::supply::present()) return;
-        j.obj("supply").kv("state", doser::supply::state_name(doser::supply::state()));
-        j.kv("volts", doser::supply::millivolts() / 1000.0, 1).end();
+        if (!lgal::supply::present()) return;
+        j.obj("supply").kv("state", lgal::supply::state_name(lgal::supply::state()));
+        j.kv("volts", lgal::supply::millivolts() / 1000.0, 1).end();
     });
     lgal::sysapi::add_link("setup", "Setup wizard", "/setup");
     lgal::sysapi::set_restart_hook(prepare_restart);

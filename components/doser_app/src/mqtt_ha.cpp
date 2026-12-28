@@ -17,7 +17,6 @@
 #include "doser/history_json.h"
 #include "doser/hwconfig.h"
 #include "doser/scheduler.h"
-#include "doser/supply.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -27,6 +26,7 @@
 #include "lgal/mqtt.h"
 #include "lgal/ota.h"
 #include "lgal/settings.h"
+#include "lgal/supply.h"
 #include "lgal/timesync.h"
 #include "nvs.h"
 
@@ -164,7 +164,7 @@ ha::DeviceInfo device_info(const lgal::mqttcfg::Config& c) {
     d.german = std::strcmp(lgal::settings::language(), "de") == 0;
     d.control = c.control;
     d.update_source = !lgal::ota::settings().source.empty();
-    d.supply = supply::present();
+    d.supply = lgal::supply::present();
     for (int p = 0; p < ha::kPumps; ++p) {
         d.unfitted[p] = !hwconfig::fitted(p);
         d.pump_names[p] = dosing::settings(p).name;

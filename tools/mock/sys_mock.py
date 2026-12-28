@@ -71,7 +71,7 @@ BOARD_REV = os.environ.get("MOCK_BOARD_REV", "1.0")
 SUPPLY_V = float(os.environ.get("MOCK_SUPPLY", "24.1")) if BOARD_REV >= "1.1" else None
 
 def supply_state():
-    """None without sense input, else "ok" / "low" / "missing" (doser/supply_core.h)"""
+    """None without sense input, else "ok" / "low" / "missing" (lgal/supply_core.h)"""
     if SUPPLY_V is None: return None
     return "missing" if SUPPLY_V < 12 else "low" if SUPPLY_V < 20 else "ok"
 

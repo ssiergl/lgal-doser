@@ -85,9 +85,9 @@ SAN=1 tests/host/run.sh
 ```
 
 The core tests its own parts (JSON, sign-in, network and MQTT settings, DNS answers, names,
-WebSocket, update manifest, calendar and time zones) in its repository, with host tests, a fuzzer,
-cppcheck and a build check of a minimal device (`components/lgal_core/tests`, see its README); its
-CI runs them.
+WebSocket, update manifest, calendar and time zones, supply voltage) in its repository, with host
+tests, a fuzzer, cppcheck and a build check of a minimal device (`components/lgal_core/tests`, see
+its README); its CI runs them.
 
 A fuzzer for the doser's parsers of external input: API bodies (backup, schedule, locks) and
 query values (times, dates, history kinds, backup parts). The core fuzzes its own (JSON, network,
@@ -810,8 +810,8 @@ idf.py coredump-info -c coredump.elf
 The ESP is powered from 24 V through the R-78E5.0, the board 3.3 V rail (drivers, W5500, clock
 module) through the R-78E3.3. On USB power alone the rail is only back-fed through the I/O pins:
 the modules then misbehave and the I²C bus times out. With the sense input the firmware checks
-the supply before it touches them (`doser/supply.h`, thresholds in `doser/supply_core.h`,
-host-tested):
+the supply before it touches them (`lgal/supply.h` of the core; thresholds and the board revision
+from which on it measures in the board header `doser/boards/d5v1.h`):
 
 | Supply | State | Behaviour |
 |---|---|---|

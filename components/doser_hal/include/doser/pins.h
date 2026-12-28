@@ -14,7 +14,8 @@
 //                   those of the base, which the boards of all LGAL devices
 //                   share: "using namespace lgal::base" (lgal/base_pins.h)
 //   kSupplySenseRev board revision from which on the 24 V sense input exists
-//                   (lgal::device::board_rev(), doser/supply.h)
+//                   (lgal::device::board_rev())
+//   kSupplyLimits   thresholds of the supply voltage (lgal/supply.h)
 
 #include <cstdint>
 
