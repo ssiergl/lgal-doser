@@ -25,7 +25,7 @@
 #include "doser/motion.h"
 #include "doser/mqtt_ha.h"
 #include "doser/pins.h"
-#include "doser/rtc_trim.h"
+#include "doser/rtc_trim_adopt.h"
 #include "doser/safe_init.h"
 #include "doser/schedule_api.h"
 #include "doser/schedule_core.h"
@@ -52,6 +52,7 @@
 #include "lgal/ota.h"
 #include "lgal/ota_manifest.h"
 #include "lgal/rtc.h"
+#include "lgal/rtc_trim.h"
 #include "lgal/settings.h"
 #include "lgal/setup.h"
 #include "lgal/supply.h"
@@ -318,21 +319,10 @@ void init_hardware(bool powered) {
 }
 
 void init_time() {
-    lgal::timesync::RtcHooks hooks;
-    hooks.read = [](int64_t* utc) {
-        bool lost = true;
-        return lgal::rtc::present() && lgal::rtc::read(utc, &lost) == ESP_OK && !lost;
-    };
-    // writes go through the trim module (in phase, keeps its drift measurement)
-    hooks.write = [](int64_t, bool ntp) {
-        if (!lgal::rtc::present()) return false;
-        if (ntp) doser::rtc_trim::on_ntp();
-        else doser::rtc_trim::on_manual();
-        return true;
-    };
-    hooks.lost = [] { return doser::rtc_trim::battery_warning(); };
-    doser::rtc_trim::init();
-    lgal::timesync::init(hooks, CONFIG_LGAL_TIMEZONE, CONFIG_LGAL_NTP_SERVER);
+    doser::adopt_rtc_trim();
+    lgal::rtc_trim::init();
+    // the RTC is read and written through the trim (in phase, keeps its drift measurement)
+    lgal::timesync::init(lgal::rtc_trim::hooks(), CONFIG_LGAL_TIMEZONE, CONFIG_LGAL_NTP_SERVER);
 }
 }  // namespace
 

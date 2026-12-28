@@ -23,7 +23,8 @@ brand/                  brand repository as Git submodule: the logo (not GPL, se
 main/                   wiring of the components (app_main)
 tools/                  provision.py, ap_password.py, ota_upload.py, acceptance.py, endurance.py, release.sh, make_manifest.py, channel_manifest.py, release_notes.py, third_party_notices.py, sbom.py, mock/ (device mock for the web UI)
 tests/host/             host tests (TMC protocol, current, ramp, dosing and schedule logic and their JSON, LED alarms, history, backup, MQTT/Home Assistant),
-                        the pump lock while a move starts and the EEPROM erased during a write (real threads), simulation of dosing engine and scheduler (`tests/host/run.sh`);
+                        the clock trim taken over from older firmware, the pump lock while a move starts and the EEPROM erased during a write (real threads),
+                        simulation of dosing engine and scheduler (`tests/host/run.sh`);
                         the core has its own tests in components/lgal_core/tests
 tests/fuzz/             fuzzer for the doser's parsers of external input, on the engine of the core (`tests/fuzz/run.sh`)
 tests/i18n/, tools/, size/, lint/  translations, Python tools, image size, ESLint and cppcheck (see Checks)
@@ -85,8 +86,8 @@ SAN=1 tests/host/run.sh
 ```
 
 The core tests its own parts (JSON, sign-in, network and MQTT settings, DNS answers, names,
-WebSocket, update manifest, calendar and time zones, clock module, supply voltage) in its
-repository, with host tests, a fuzzer, cppcheck and a build check of a minimal device
+WebSocket, update manifest, calendar and time zones, clock module and its trim, supply voltage) in
+its repository, with host tests, a fuzzer, cppcheck and a build check of a minimal device
 (`components/lgal_core/tests`, see its README); its CI runs them.
 
 A fuzzer for the doser's parsers of external input: API bodies (backup, schedule, locks) and
@@ -801,7 +802,7 @@ idf.py coredump-info -c coredump.elf
 | Step clocks | Pumps 1–4: RMT (exact step count by encoder). Pump 5: MCPWM + PCNT (counter stops at the target value). Trapezoidal ramp in integer arithmetic, all 5 in parallel, IRAM-safe. |
 | EN | shared: on as soon as a pump runs; off 0.5 s after the last run (unless holding current > 0). |
 | Monitoring | every 100 ms while running: SG_RESULT, DRV_STATUS (short circuit/over-temperature → stop). In turn every second: driver present, GSTAT. |
-| Clock | The DS3231 stores UTC. Start: time from the RTC. NTP sets the RTC, phase-exact to the start of the second and only from 0.5 s deviation or while its oscillator-stop flag is set (the write clears the flag; while it is set, a start does not trust the RTC time). In between, the firmware measures the deviation at the second edge on every NTP sync; after at least one day this gives the drift in ppm, which corrects the aging offset (about 0.1 ppm per step). Without a time server there is no reference: then the aging offset is set by hand in engineering; with a time server the firmware rejects a manual value (409 `ntp_active`). If the clock module had lost the time at start (oscillator stopped although the firmware had set the clock before), `rtc_lost` in `/api/v1/system/time` reports it: check the backup battery. If the first NTP sync then finds the RTC time less than 0.5 s off, the RTC kept running and only its flag was set: `rtc_lost` is cleared again. Without NTP hourly sync from the RTC. POSIX time zone (`CET-1CEST,M3.5.0,M10.5.0/3`) and NTP server (default `pool.ntp.org`, empty = off) configurable via `/api/v1/system/time`, stored in NVS. |
+| Clock | The DS3231 stores UTC. Start: time from the RTC. NTP sets the RTC, phase-exact to the start of the second and only from 0.5 s deviation or while its oscillator-stop flag is set (the write clears the flag; while it is set, a start does not trust the RTC time). In between, the firmware measures the deviation at the second edge on every NTP sync; after at least one day this gives the drift in ppm, which corrects the aging offset (about 0.1 ppm per step). Without a time server there is no reference: then the aging offset is set by hand in engineering; with a time server the firmware rejects a manual value (409 `ntp_active`). If the clock module had lost the time at start (oscillator stopped although the firmware had set the clock before), `rtc_lost` in `/api/v1/system/time` reports it: check the backup battery. If the first NTP sync then finds the RTC time less than 0.5 s off, the RTC kept running and only its flag was set: `rtc_lost` is cleared again. All this is in the core (`lgal/rtc.h`, `lgal/rtc_trim.h`), its state in NVS (`lgal`/`rtctrim`); the state of firmware up to 0.1.6 (`hw`/`rtctrim`) is taken over at the first start (`doser/rtc_trim_adopt.h`) and stays for a rollback. Without NTP hourly sync from the RTC. POSIX time zone (`CET-1CEST,M3.5.0,M10.5.0/3`) and NTP server (default `pool.ntp.org`, empty = off) configurable via `/api/v1/system/time`, stored in NVS. |
 | EEPROM | AT24C32 at 0x57 (address pins A0–A2 open) with page writes + ACK polling. Holds the run state and the schedule progress of each pump (see below). At boot the log lists every I²C address that answers. |
 | 24 V sense | Board v1.1 only (`provision.py --board-rev 1.1`; on v1.0 GPIO 6 floats and is never touched): GPIO 6 (ADC1, 12 dB, calibrated, mean of 16 samples) × 11. See [24 V supply](#24-v-supply-board-v11). |
 

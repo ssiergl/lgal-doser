@@ -12,7 +12,7 @@
 //   POST /api/v1/hw/pump/config        ?pump=&run_ma=&hold_ma=&microsteps=&full_steps=&invert=&accel=&vstart=
 //   GET  /api/v1/hw/tmc                ?pump=1..5  raw registers
 //   POST /api/v1/hw/rtc/aging          ?offset=-128..127, only without a time server (with one the
-//                                      clock is trimmed automatically, rtc_trim.h)
+//                                      clock is trimmed automatically, lgal/rtc_trim.h)
 //   POST /api/v1/hw/eeprom/test
 //
 // Raw stepper test: bypasses container, schedule and log completely.

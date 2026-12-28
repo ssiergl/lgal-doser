@@ -9,6 +9,12 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ## Unreleased – 0.1.7
 
+### Changed
+
+- Firmware: the clock module, the 24 V detection and the time zones now run on the code of the
+  shared [lgal-core](https://github.com/ssiergl/lgal-core), which took them over from the doser. The
+  doser behaves as before; the first start takes over what the trimming of the clock has measured.
+
 ### Fixed
 
 - mDNS 1.16.1: when a network connection goes down, e.g. on the way from LAN to Wi-Fi, the device

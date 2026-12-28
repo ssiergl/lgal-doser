@@ -12,13 +12,13 @@
 #include "doser/hwconfig.h"
 #include "doser/motion.h"
 #include "doser/pins.h"
-#include "doser/rtc_trim.h"
 #include "doser/tmc2209_proto.h"
 #include "esp_log.h"
 #include "lgal/device.h"
 #include "lgal/http.h"
 #include "lgal/json.h"
 #include "lgal/rtc.h"
+#include "lgal/rtc_trim.h"
 #include "lgal/timesync.h"
 
 
@@ -29,6 +29,7 @@ constexpr const char* TAG = "hwtest";
 using lgal::Json;
 namespace http = lgal::http;
 namespace rtc = lgal::rtc;
+namespace rtc_trim = lgal::rtc_trim;
 
 // Invalid/missing parameter: code "invalid_param", message names the parameter
 esp_err_t bad(httpd_req_t* req, const char* msg) { return http::send_error(req, "400 Bad Request", "invalid_param", msg); }

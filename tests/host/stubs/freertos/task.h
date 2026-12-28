@@ -9,3 +9,7 @@ typedef void (*TaskFunction_t)(void*);
 struct TaskYield {};
 BaseType_t xTaskCreate(TaskFunction_t fn, const char*, uint32_t, void*, int, void*);
 inline void vTaskDelay(TickType_t) { throw TaskYield{}; }
+// Notifications: only for modules whose task the test does not run
+enum eNotifyAction { eSetBits };
+inline BaseType_t xTaskNotify(TaskHandle_t, uint32_t, eNotifyAction) { return pdPASS; }
+inline BaseType_t xTaskNotifyWait(uint32_t, uint32_t, uint32_t*, TickType_t) { throw TaskYield{}; }

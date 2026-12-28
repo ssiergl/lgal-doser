@@ -136,13 +136,17 @@ $CXX \
 "$OUT/alarms"
 
 echo
+# Clock trim stored by firmware up to 0.1.6, read back with the trim of the core (stubs first)
 $CXX \
+    -I tests/host/stubs \
     -I components/doser_app/include \
-    -I components/doser_hal/include \
-    tests/host/test_rtc_trim.cpp \
-    components/doser_app/src/rtc_trim_core.cpp \
-    -o "$OUT/rtc_trim"
-"$OUT/rtc_trim"
+    -I components/lgal_core/include \
+    tests/host/test_rtc_trim_adopt.cpp \
+    components/doser_app/src/rtc_trim_adopt.cpp \
+    components/lgal_core/src/rtc_trim.cpp \
+    components/lgal_core/src/rtc_trim_core.cpp \
+    -o "$OUT/rtc_trim_adopt"
+"$OUT/rtc_trim_adopt" $1
 
 echo
 $CXX \
