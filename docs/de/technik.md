@@ -14,18 +14,20 @@ Framework: **ESP-IDF v6.1.1**, C++ (gnu++2b), FreeRTOS.
 ## Struktur
 
 ```
-components/lgal_core/   LG Aquatic Life Core als Git-Submodul (lgal-core, gemeinsam für alle Geräte): Netz, HTTP, OTA, LED, Taster, Einstellungen, Log
-components/doser_hal/   Pinbelegung, sicherer Start, TMC2209-UART, Schritt-Takte, Pumpen, RTC/EEPROM
+components/lgal_core/   LG Aquatic Life Core als Git-Submodul (lgal-core, gemeinsam für alle Geräte): Netz, HTTP, OTA, Uhr, LED, Taster, Versorgungsspannung, Einstellungen, Log
+components/doser_hal/   Pinbelegung, sicherer Start, TMC2209-UART, Schritt-Takte, Pumpen, EEPROM
 components/doser_app/   Geräte-Logik: Hardware-Diagnose, Dosier-Engine, Zeitplan (Scheduler), Engineering und ihre REST-APIs
 components/webui/       Weboberfläche (M5): www/ (Preact + htm, ohne Build), pack.py bettet sie gzip-komprimiert ein
 brand/                  Marken-Repository als Git-Submodul: das Logo (nicht GPL, siehe TRADEMARKS.md) und web/, das gemeinsame Design der Seiten (GPL)
 main/                   Verdrahtung der Komponenten (app_main)
-tools/                  provision.py, ap_password.py, ota_upload.py, acceptance.py, endurance.py, release.sh, make_manifest.py, channel_manifest.py, release_notes.py, third_party_notices.py, sbom.py, mock/ (Geräte-Mock für die Weboberfläche)
-tests/host/             Host-Tests (TMC-Protokoll, Strom, Rampe, Kalender, Zeitzonen, Dosier- und Zeitplan-Logik und ihr JSON, LED-Alarme, Historie, Datensicherung, MQTT/Home Assistant),
-                        die Pumpensperre beim Anlaufen einer Bewegung und das Löschen des EEPROMs während eines Schreibvorgangs (echte Threads), Simulation von Dosier-Engine und Scheduler (`tests/host/run.sh`);
+tools/                  provision.py, ap_password.py, ota_upload.py, release.sh, third_party_notices.py (sie starten die des Core, components/lgal_core/tools/),
+                        acceptance.py, endurance.py, mock/ (Geräte-Mock für die Weboberfläche)
+tests/host/             Host-Tests (TMC-Protokoll, Strom, Rampe, Dosier- und Zeitplan-Logik und ihr JSON, LED-Alarme, Historie, Datensicherung, MQTT/Home Assistant),
+                        die Übernahme des Uhr-Feinabgleichs aus älterer Firmware, die Pumpensperre beim Anlaufen einer Bewegung und das Löschen des EEPROMs während eines Schreibvorgangs (echte Threads),
+                        Simulation von Dosier-Engine und Scheduler (`tests/host/run.sh`);
                         der Core hat eigene Tests in components/lgal_core/tests
 tests/fuzz/             Fuzzer für die Parser des Dosers mit Eingaben von außen, auf der Engine des Core (`tests/fuzz/run.sh`)
-tests/i18n/, tools/, size/, lint/  Übersetzungen, Python-Werkzeuge, Image-Größe, ESLint und cppcheck (siehe Prüfungen)
+tests/i18n/, tools/, lint/  Übersetzungen, Python-Werkzeuge, ESLint und cppcheck (siehe Prüfungen)
 tests/e2e/              End-to-End-Tests der Weboberfläche in Chromium, WebKit und Firefox gegen den Mock (Playwright, siehe Prüfungen)
 partitions*.csv         endgültige Partitionstabellen je Flash-Größe (nur per USB änderbar!)
 boards/                 Board-Definitionen (Modellname je Board; Pins in components/doser_hal/include/doser/boards/)
@@ -84,15 +86,17 @@ SAN=1 tests/host/run.sh
 ```
 
 Der Core testet seine eigenen Teile (JSON, Anmeldung, Netzwerk- und MQTT-Einstellungen,
-DNS-Antworten, Namen, WebSocket, Update-Manifest) in seinem Repository, mit Host-Tests, einem
-Fuzzer, cppcheck und einer Build-Prüfung eines minimalen Geräts (`components/lgal_core/tests`,
-siehe seine README); sein CI führt sie aus.
+DNS-Antworten, Namen, WebSocket, Update-Manifest, Kalender und Zeitzonen, Uhrenmodul und sein
+Feinabgleich, Versorgungsspannung) in seinem Repository, mit Host-Tests, einem Fuzzer, cppcheck
+und einer Build-Prüfung eines minimalen Geräts (`components/lgal_core/tests`, siehe seine README),
+ebenso seine Werkzeuge: Provisionierung, Passwörter, Update über das Netz, Manifest, Beta-Kanal,
+Release-Text und SBOM; sein CI führt sie aus.
 
 Ein Fuzzer für die Parser des Dosers mit Eingaben von außen: API-Bodies (Datensicherung,
 Zeitplan, Sperren) und Query-Werte (Uhrzeiten, Daten, Ereignisarten der Historie, Teile der
-Datensicherung, Zeitzonen). Der Core fuzzt seine eigenen (JSON, Netz, MQTT,
-Cookie-/Authorization-Header, WebSocket-Origin, Update-Manifest, DNS-Pakete im Setup-WLAN) mit
-derselben Engine, `components/lgal_core/tests/fuzz/fuzz.h`. Er verändert gültige
+Datensicherung). Der Core fuzzt seine eigenen (JSON, Netz, MQTT, Cookie-/Authorization-Header,
+WebSocket-Origin, Zeitzonen, Update-Manifest, DNS-Pakete im Setup-WLAN) mit derselben Engine,
+`components/lgal_core/tests/fuzz/fuzz.h`. Der Fuzzer verändert gültige
 Beispiel-Dokumente zufällig (Byte- und JSON-Wert-Ebene) und läuft immer unter beiden
 Sanitizern. Argumente: Runden pro Ziel (Standard 200000) und Seed; ein Absturz ist mit
 demselben Seed reproduzierbar.
@@ -114,9 +118,9 @@ Die CI führt außerdem diese Prüfungen aus; lokal aus dem Repository-Wurzelver
 | Prüfung | Befehl | Schlägt fehl, wenn |
 |---|---|---|
 | Übersetzungen | `python3 tests/i18n/check_translations.py` | einer `lang/*.json` ein Schlüssel fehlt, sie einen unbekannten hat oder andere Platzhalter (`{n}` …) als Englisch; der Code `t('…')` mit einem Schlüssel aufruft, den Englisch nicht definiert |
-| Python-Werkzeuge | `python3 -m pytest tests/tools` | Manifest, Beta-Kanal, Release-Text, Passwörter oder Provisionierungswerte falsch sind; das Abnahmeskript (`tools/acceptance.py`) gegen den Mock nicht mehr findet, was es soll (gesperrte API, ein gespeicherter Absturz, ein Treiber, der nicht antwortet, eine geänderte Einstellung, eine Testdosis, ein Update auf die andere Partition) oder der Langzeittest (`tools/endurance.py`) geplante Dosen falsch dem Verlauf zuordnet oder einen Neustart bzw. einen nicht antwortenden Treiber übersieht; Passwörter und Versionsreihenfolge werden gegen dieselben Werte geprüft wie in den Host-Tests der Firmware |
+| Python-Werkzeuge | `python3 -m pytest tests/tools` | die beim Provisionieren gespeicherten Pumpen falsch sind; das Abnahmeskript (`tools/acceptance.py`) gegen den Mock nicht mehr findet, was es soll (gesperrte API, ein gespeicherter Absturz, ein Treiber, der nicht antwortet, eine geänderte Einstellung, eine Testdosis, ein Update auf die andere Partition) oder der Langzeittest (`tools/endurance.py`) geplante Dosen falsch dem Verlauf zuordnet oder einen Neustart bzw. einen nicht antwortenden Treiber übersieht |
 | Mock-Vertrag | `python3 -m pytest tests/tools/test_api_contract.py` (Teil der Python-Werkzeuge) | die Webseiten einen API-Pfad oder eine Methode aufrufen, die die Firmware nicht registriert; der Mock (`tools/mock/`) eine Firmware-Route nicht beantwortet, einen Pfad kennt, den die Firmware nicht hat, oder ein Feld liefert oder einen Fehlercode sendet, der nirgends in den Firmware-Quellen vorkommt; über den WebSocket der Status-Frame und die Antworten auf Ping, Befüllen, einen unbekannten Typ und kaputtes JSON andere Felder oder eine andere Form haben als die der Firmware (die End-to-End-Tests laufen nur gegen den Mock; ein Mock, der von der Firmware abweicht, ließe sie bestehen, während das Gerät scheitert) |
-| Image-Größe | `python3 tests/size/check_image_size.py build-d5v1-N8R8` | das App-Image mehr als 85 % seines OTA-Slots belegt (ein zu großes Image lässt sich nicht per OTA einspielen, und die Slot-Größe lässt sich per OTA nicht ändern) |
+| Image-Größe | `python3 components/lgal_core/tools/check_image_size.py build-d5v1-N8R8` | das App-Image mehr als 85 % seines OTA-Slots belegt (ein zu großes Image lässt sich nicht per OTA einspielen, und die Slot-Größe lässt sich per OTA nicht ändern) |
 | ESLint | `npm ci --prefix tests/lint`, dann `tests/lint/node_modules/.bin/eslint -c tests/lint/eslint.config.js components/webui/www` | die Weboberfläche einen undefinierten Namen, eine unbenutzte Variable oder einen anderen Fehler enthält, vor dem ESLint warnt (ohne Build-Schritt fände ihn sonst niemand) |
 | cppcheck | `tests/lint/cppcheck.sh` (braucht cppcheck) | die Firmware-Quellen einen Befund zu Warnungen, Performance oder Portabilität haben; geprüfte Fehlalarme stehen mit Begründung in `tests/lint/cppcheck-suppressions.txt` |
 | End-to-End (Weboberfläche) | `npm ci --prefix tests/e2e`, einmalig `npx --prefix tests/e2e playwright install chromium webkit firefox`, dann `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) oder Firefox eines davon nicht funktioniert: Anmeldung und abgelaufene Sitzung (nach der Anmeldung zurück auf dieselbe Seite), Angemeldet bleiben und Überall abmelden, die Wartezeit nach zu vielen falschen Passwörtern, Übersicht, Pumpenseite (Tagesmenge, Dosieren und Abbrechen, Halten zum Füllen, Pumpenschlauch getauscht, Schlauch leeren und füllen in Profi, Boost über dem Tageslimit), Pumpeneinstellungen (Behälter aufgefüllt, geändert oder ohne Verfolgung, die Menge seit leer und ihr Nachholen nach dem Auffüllen über Tage oder, bei einem Plan, der nicht jeden Tag läuft, über Dosen, Pause bei leerem Behälter, Name, Betrieb aus oder nur manuell, Feintuning mit seinem Hinweis in der einfachen Ansicht), was die einfache und die Profi-Ansicht zeigen, die komplette Kalibrierung (messen, übernehmen, unplausibler Wert, verwerfen), Zeitpläne (Einzelzeiten, Wochentage, alle N Tage, Nachholen, ungültige Menge, verteilte Dosen als Einzelzeiten übernommen, ein Plan über dem Tageslimit abgelehnt, Export und Import in eine andere Pumpe), Boost über Tage und über Dosen (die Vorschau zählt die Dosen; ein Plan, der nicht jeden Tag läuft, nimmt Dosen, über Tage eine Dosis oder keine), Sperrzeit-Regeln (ungültige Regeln abgelehnt, eine Regel, die mit den Zeitplänen kollidiert, mit den Dosen abgelehnt, eine Handdosis während einer Sperrzeit wird mit der Uhrzeit abgelehnt oder wartet), Board v1.1 ohne oder mit zu niedriger 24-V-Versorgung (Hinweisleiste, jeder Start abgelehnt, Spannung auf der Wartungsseite), Dialoge (modal, Fokus, Escape), Verlauf (Diagramm mit den Werten eines Tages unter dem Zeiger, der Text jeder Art von Ereignis, Ereignisliste mit Filtern, Nachladen und CSV-Export), Einstellungen (Sprache, Design, Zeit und Zeitzone, Status-LED, Admin-Passwort und API-Schlüssel (auch über einfaches HTTP kopiert), Netzwerk mit festen Adressen und WLAN-Suche, MQTT mit eigener CA und Umzug der Topics), Firmware-Updates (Datei, Release, Kanal, Update-Quelle, URL, ein fehlgeschlagenes Update, Neustart, Werksreset), Sicherung und Wiederherstellung, der Engineering-Bereich gesperrt und entsperrt (Werte geprüft und gespeichert, Schläuche, Diagnose, Uhr-Aging von Hand, Aufbewahrung der Historie, EEPROM-Test, Gefahrenzone, Bestückung mit Neustart: die Pumpe ist überall weg), der Einrichtungsassistent ab Werkszustand (WLAN-Suche, ein falsches und ein richtiges Passwort, eine eigene POSIX-Zeitzone und ein Zeitserver), die Notfallseite `/recovery` (Gerätedaten, Firmware-Upload, Neustart), Gerätename und Hostname, eine abgerissene Live-Verbindung (baut sich selbst wieder auf; Füllen stoppt), Daten direkt nach dem Laden oder das Handy-Layout (kein seitliches Scrollen, kein abgeschnittener Knopf in keiner der 9 Sprachen); eine Seite protokolliert einen Fehler; axe-core findet auf einer Seite (auch im gesperrten und entsperrten Engineering-Bereich), der Anmeldung, der Einrichtung oder in einem Dialog ein WCAG-2.1-AA-Problem (Kontrast, fehlende Namen von Feldern und Knöpfen), im hellen oder dunklen Design |
@@ -151,7 +155,7 @@ Ohne Angabe baut `idf.py build` das Board `d5v1`; ein anderes Board:
 
 Revisionen einer Platine behalten Board-ID, Pins und Firmware-Image. Das Gerät erfährt seine
 Revision aus der Werkspartition (`provision.py --board-rev`, fehlt = 1.0,
-`doser::hwconfig::board_rev()`); eine neuere Revision schaltet nur Eingänge zu, die die ältere
+`lgal::device::board_rev()`); eine neuere Revision schaltet nur Eingänge zu, die die ältere
 nicht hat. Serielles Banner, Start-Log, `/api/v1/hw/status` und `/api/v1/system/info`
 (`board_rev`, in der Weboberfläche auf der Wartungskarte, Profi-Ansicht) zeigen sie.
 
@@ -160,9 +164,10 @@ Ein Board besteht aus zwei Dateien:
 - `boards/<id>.cmake` setzt `LGAL_BOARD_MODEL` (Modellname in Weboberfläche,
   Systeminfo und Home Assistant).
 - `components/doser_hal/include/doser/boards/<id>.h` legt die Pins in `doser::pins` fest:
-  Pumpenzahl (1–5), STEP-Pin, TMC2209-Bus und -Adresse je Pumpe, 1 oder
-  2 UART-Busse, EN, Ethernet, I²C, LED und Taster. `doser/pins.h` nennt die nötigen Namen
-  und prüft sie beim Übersetzen.
+  Pumpenzahl (1–5), STEP-Pin, TMC2209-Bus und -Adresse je Pumpe, 1 oder 2 UART-Busse und EN.
+  Ethernet, I²C, LED, Taster und Spannungsmessung kommen aus dem Core (`lgal/base_pins.h`), sie
+  sind auf den Platinen aller LGAL-Geräte gleich. `doser/pins.h` nennt die nötigen Namen und
+  prüft sie beim Übersetzen.
 
 Jedes Image trägt seine Board-ID (eigener App-Deskriptor, `lgal/ota_image.h`). Ein Gerät nimmt
 nur Updates für sein eigenes Board: Die Update-Prüfung wählt aus dem Manifest den Build seines
@@ -217,13 +222,14 @@ Puffer direkt an die SPI-DMA.
 
 ### Release
 
-`tools/release.sh` baut jedes Board (`boards/`) in jeder Variante nach `dist/`: je Board und
+`tools/release.sh` baut jedes Board (`boards/`) in jeder Variante (`variants/`) nach `dist/`: je Board und
 Variante das App-Image `lgal_doser-<version>-<B>-<V>.bin` (OTA, z. B. `lgal_doser-0.1.0-d5v1-N16R8.bin`) und
 `lgal_doser-<version>-<B>-<V>-full.bin` (Bootloader, Partitionstabelle, OTA-Daten und App für den
 ersten USB-Flash ab Adresse 0x0; ein Update-Upload lehnt sie mit `full_image` ab, weil sie
 mit dem Bootloader beginnt) und die SBOM `lgal_doser-<version>-<B>-<V>.spdx.json` (siehe unten),
-dazu `manifest.json` (`tools/make_manifest.py`), `LICENSE` und `THIRD-PARTY-NOTICES.txt`. `BOARDS="d5v1" VARIANTS="N16R8" tools/release.sh` baut nur
-einen Teil. Die CI baut dieselben Kombinationen (Matrix in `.github/workflows/ci.yml`: ein
+dazu `manifest.json`, `LICENSE` und `THIRD-PARTY-NOTICES.txt`. `BOARDS="d5v1" VARIANTS="N16R8" tools/release.sh` baut nur
+einen Teil. Dieses Skript und die unten genannten Werkzeuge sind die des Core in
+`components/lgal_core/tools/`. Die CI baut dieselben Kombinationen (Matrix in `.github/workflows/ci.yml`: ein
 neues Board dort ergänzen).
 
 Auf GitHub macht das `.github/workflows/release.yml`: Version in `version.txt` erhöhen,
@@ -238,7 +244,7 @@ Vorabversion (`v1.0.0-rc.1`) werden Vorab-Releases, die `releases/latest` übers
 Als Update-Quelle der Geräte dient dann
 `https://github.com/<owner>/<repo>/releases/latest/download/manifest.json`.
 
-Der Text der Release-Seite kommt von `tools/release_notes.py`: der Abschnitt aus `CHANGELOG.md`,
+Der Text der Release-Seite kommt von `release_notes.py`: der Abschnitt aus `CHANGELOG.md`,
 dessen Überschrift die Version nennt (ein Release-Kandidat `0.2.0-rc.1` nimmt den Abschnitt von
 `0.2.0`, z. B. `## Unreleased – 0.2.0`), als Zusammenfassung in Stichpunkten, danach jeder Commit
 seit dem vorigen Versions-Tag (ein Release überspringt seine Release-Kandidaten und vergleicht
@@ -250,13 +256,13 @@ Vergleich. Den Changelog-Abschnitt also vor dem Taggen aktuell halten.
 Jedes Release enthält je Board und Variante eine Software-Stückliste,
 `lgal_doser-<version>-<B>-<V>.spdx.json` (SPDX 2.2 JSON): jedes Paket, das im Image steckt, mit Version,
 Lieferant, Lizenz und, soweit bekannt, CPE und Package-URL – ESP-IDF und seine Teile, die
-verwalteten Komponenten, Preact und htm sowie die eigenen Komponenten. `tools/sbom.py` erzeugt
+verwalteten Komponenten, Preact und htm sowie die eigenen Komponenten. `sbom.py` erzeugt
 sie mit Espressifs [esp-idf-sbom](https://github.com/espressif/esp-idf-sbom) aus der
 `project_description.json` des Builds:
 
 ```bash
 pip install esp-idf-sbom==1.5.0
-python tools/sbom.py build-d5v1-N16R8 lgal_doser-0.1.0-d5v1-N16R8.spdx.json
+python components/lgal_core/tools/sbom.py build-d5v1-N16R8 lgal_doser-0.1.0-d5v1-N16R8.spdx.json
 ```
 
 Die `sbom.yml`-Dateien beschreiben, was esp-idf-sbom nicht wissen kann: das Projekt und jede
@@ -277,7 +283,7 @@ esp-idf-sbom check lgal_doser-0.1.0-d5v1-N16R8.spdx.json
 Für den [Beta-Kanal](#ota-update) aktualisiert jedes Release zusätzlich das Vorab-Release
 `channel-beta` (beim ersten Release angelegt): Es enthält nur eine `manifest.json`, die die
 neueste Version nennt, Vorabversion oder fertige Version, mit absoluten Adressen in das Release
-dieser Version (`tools/channel_manifest.py`). Ein älteres Release, z. B. ein Hotfix, während eine
+dieser Version (`channel_manifest.py`). Ein älteres Release, z. B. ein Hotfix, während eine
 neuere Vorabversion draußen ist, lässt es unverändert. Geräte im Beta-Kanal lesen
 `https://github.com/<owner>/<repo>/releases/download/channel-beta/manifest.json`.
 
@@ -822,7 +828,7 @@ idf.py coredump-info -c coredump.elf
 | Schritt-Takte | Pumpe 1–4: RMT (exakte Schrittzahl per Encoder). Pumpe 5: MCPWM + PCNT (Zähler stoppt beim Zielwert). Trapezrampe in Ganzzahl-Arithmetik, alle 5 parallel, IRAM-sicher. |
 | EN | gemeinsam: an, sobald eine Pumpe fährt; 0,5 s nach der letzten Fahrt aus (außer Haltestrom > 0). |
 | Überwachung | alle 100 ms während der Fahrt: SG_RESULT, DRV_STATUS (Kurzschluss/Übertemperatur → Stopp). Reihum jede Sekunde: Treiber vorhanden, GSTAT. |
-| Uhr | DS3231 speichert UTC. Start: Zeit aus RTC. NTP stellt die RTC nach, und zwar phasengenau zum Sekundenbeginn und erst ab 0,5 s Abweichung oder solange ihr Oszillator-Stopp-Flag gesetzt ist (das Stellen löscht das Flag; solange es gesetzt ist, traut ein Start der RTC-Zeit nicht). Dazwischen misst die Firmware bei jedem NTP-Abgleich die Abweichung an der Sekundenflanke; nach mindestens einem Tag ergibt das die Drift in ppm, die den Aging-Offset korrigiert (etwa 0,1 ppm pro Schritt). Ohne Zeitserver gibt es keine Referenz: dann wird der Aging-Offset im Engineering von Hand gesetzt, mit Zeitserver lehnt die Firmware einen Handwert ab (409 `ntp_active`). Hatte das Uhrenmodul beim Start die Zeit verloren (Oszillator stand, obwohl die Firmware die Uhr schon einmal gestellt hatte), meldet `rtc_lost` in `/api/v1/system/time`: Pufferbatterie prüfen. Findet der erste NTP-Abgleich danach die RTC-Zeit weniger als 0,5 s daneben, lief die RTC weiter und nur ihr Flag war gesetzt: `rtc_lost` wird wieder gelöscht. Ohne NTP stündlicher Abgleich aus der RTC. Zeitzone POSIX (`CET-1CEST,M3.5.0,M10.5.0/3`) und NTP-Server (Standard `pool.ntp.org`, leer = aus) über `/api/v1/system/time` einstellbar, gespeichert in NVS. |
+| Uhr | DS3231 speichert UTC. Start: Zeit aus RTC. NTP stellt die RTC nach, und zwar phasengenau zum Sekundenbeginn und erst ab 0,5 s Abweichung oder solange ihr Oszillator-Stopp-Flag gesetzt ist (das Stellen löscht das Flag; solange es gesetzt ist, traut ein Start der RTC-Zeit nicht). Dazwischen misst die Firmware bei jedem NTP-Abgleich die Abweichung an der Sekundenflanke; nach mindestens einem Tag ergibt das die Drift in ppm, die den Aging-Offset korrigiert (etwa 0,1 ppm pro Schritt). Ohne Zeitserver gibt es keine Referenz: dann wird der Aging-Offset im Engineering von Hand gesetzt, mit Zeitserver lehnt die Firmware einen Handwert ab (409 `ntp_active`). Hatte das Uhrenmodul beim Start die Zeit verloren (Oszillator stand, obwohl die Firmware die Uhr schon einmal gestellt hatte), meldet `rtc_lost` in `/api/v1/system/time`: Pufferbatterie prüfen. Findet der erste NTP-Abgleich danach die RTC-Zeit weniger als 0,5 s daneben, lief die RTC weiter und nur ihr Flag war gesetzt: `rtc_lost` wird wieder gelöscht. All das steckt im Core (`lgal/rtc.h`, `lgal/rtc_trim.h`), sein Zustand im NVS (`lgal`/`rtctrim`); der Zustand von Firmware bis 0.1.6 (`hw`/`rtctrim`) wird beim ersten Start übernommen (`doser/rtc_trim_adopt.h`) und bleibt für einen Rollback erhalten. Ohne NTP stündlicher Abgleich aus der RTC. Zeitzone POSIX (`CET-1CEST,M3.5.0,M10.5.0/3`) und NTP-Server (Standard `pool.ntp.org`, leer = aus) über `/api/v1/system/time` einstellbar, gespeichert in NVS. |
 | EEPROM | AT24C32 auf 0x57 (Adresspins A0–A2 offen) mit Seitenschreiben + ACK-Polling. Hält Laufzustand und Zeitplan-Fortschritt jeder Pumpe (siehe unten). Beim Start listet das Log alle I²C-Adressen, die antworten. |
 | 24-V-Messung | Nur Platine v1.1 (`provision.py --board-rev 1.1`; auf v1.0 ist GPIO 6 offen und wird nie angefasst): GPIO 6 (ADC1, 12 dB, kalibriert, Mittel aus 16 Messungen) × 11. Siehe [24-V-Versorgung](#24-v-versorgung-platine-v11). |
 
@@ -831,8 +837,8 @@ idf.py coredump-info -c coredump.elf
 Der ESP hängt über den R-78E5.0 an 24 V, die 3,3-V-Schiene der Platine (Treiber, W5500,
 Uhrenmodul) über den R-78E3.3. Nur über USB versorgt, wird die Schiene bloß über die I/O-Pins
 rückgespeist: Die Module spielen dann verrückt und der I²C-Bus läuft in Timeouts. Mit dem
-Messeingang prüft die Firmware die Versorgung, bevor sie sie anfasst (`doser/supply.h`,
-Schwellen in `doser/supply_core.h`, auf dem Host getestet):
+Messeingang prüft die Firmware die Versorgung, bevor sie sie anfasst (`lgal/supply.h` des Core;
+Schwellen und die Platinenrevision, ab der sie misst, im Board-Header `doser/boards/d5v1.h`):
 
 | Versorgung | Zustand | Verhalten |
 |---|---|---|
