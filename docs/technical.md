@@ -207,7 +207,7 @@ the manifest when updating. It rejects an image for a different flash size on up
 | PSRAM (8 MB) | log buffer (32 KB, engineering menu), every allocation above 16 KB, all TLS connections (update check, OTA download, MQTT over TLS) |
 | Flash `nvs` | settings, plans, calibration, network and MQTT access, admin password hash and API keys |
 | Flash `fctry` | device secret, board revision, fitting (kept by a factory reset) |
-| Flash `coredump`, `ota_0`/`ota_1` | the last crash; the two firmware slots with the web UI inside |
+| Flash `coredump`, `ota_0`/`ota_1` | the last crash (a copy of the memory, erased by a factory reset); the two firmware slots with the web UI inside |
 | Flash `storage` (LittleFS) | history |
 | EEPROM AT24C32 (RTC module) | run state per pump (two slots with CRC), with a copy in NVS |
 
@@ -1091,15 +1091,15 @@ keyboard – so the device locks 15 min after the last real input.
 | F · Backup | Back up and restore the whole device (see [Backup](#backup-m6)). |
 
 The factory reset (maintenance page or button 10 s) stops all pumps, erases the EEPROM (run
-state of dosing and schedule: counters, container, pump tube hours), NVS and the data partition
-and restarts in setup mode.
+state of dosing and schedule: counters, container, pump tube hours), NVS, the data partition and
+the last crash report, and restarts in setup mode.
 
 ## Button and LED
 
 | Button (GPIO0) | Action on release | LED while holding |
 |---|---|---|
 | ≥ 3 s | setup Wi-Fi for 30 min (also to reset the admin password); without a web server (emergency mode) a restart with the network instead | white |
-| ≥ 10 s | factory reset (stop pumps, erase EEPROM, NVS and data partition) | red |
+| ≥ 10 s | factory reset (stop pumps, erase EEPROM, NVS, data partition and crash report) | red |
 
 Pressed at power-on = ESP download mode (hardware). A button held down permanently triggers
 nothing as long as it has not been released once.

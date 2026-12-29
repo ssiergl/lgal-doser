@@ -317,7 +317,8 @@ def route(h, method, path, q, body):
         h.send(200, {"status": "ok", "ap_off_in_s": 20, "urls": ["http://" + hostname() + ".local/", "http://" + net_status()["lan"]["ip"] + "/"]}); return True
     if path == "/api/v1/system/factory_reset" and method == "POST":
         if body.get("password") != AUTH["password"]: err(h, 403, "wrong_password", "Wrong password"); return True
-        h.send(200, {"status": "rebooting"}); restart(); return True  # the mock keeps its state
+        SYS["coredump"] = False
+        h.send(200, {"status": "rebooting"}); restart(); return True  # the mock keeps the rest of its state
     if path == "/api/v1/ota/settings":
         if method == "PUT":
             if ("source" in body or "allow_http" in body) and not eng_active(h):

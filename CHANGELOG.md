@@ -104,6 +104,8 @@ All notable changes to the LGAL Doser firmware. The format follows
 - When the engineering area raised the alarm threshold of the containers above the warning threshold
   that a pump has of its own, none of the settings of that pump could be saved any more, and Home
   Assistant could not switch its schedule. The two are now only compared when one of them is changed.
+- A factory reset now erases the last crash report too. It is a copy of the memory, so the Wi-Fi password
+  or a sign-in could be in it, and whoever got the device next could have downloaded it.
 
 ## 0.1.7 – 2026-12-28
 

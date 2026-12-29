@@ -388,7 +388,7 @@ The button sits on the enclosure. It counts on release:
 | Hold | Effect | LED while holding |
 |---|---|---|
 | 3 seconds | setup Wi-Fi for 30 minutes (repair the network, reset the password); in the emergency mode: restart with the network | white |
-| 10 seconds | **factory reset:** erases all settings, schedules, calibrations and the history | red |
+| 10 seconds | **factory reset:** erases all settings, schedules, calibrations, the history and the crash report | red |
 
 Do **not** hold the button while plugging in the power supply – otherwise the chip starts in
 programming mode instead of the firmware.
