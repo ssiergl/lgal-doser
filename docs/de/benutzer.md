@@ -170,7 +170,7 @@ Pumpe → Einstellungen: **Name** (z. B. „KH“, „Calcium“) und **Betrieb*
 |---|---|
 | automatisch | der Zeitplan läuft, manuelles Dosieren geht auch |
 | nur manuell | kein Zeitplan, nur Dosieren von Hand |
-| aus | die Pumpe läuft gar nicht und meldet keine Alarme |
+| aus | die Pumpe läuft gar nicht und meldet keine Alarme; was sie gerade tut, stoppt sofort |
 
 ### 6.2 Behälter eintragen
 
@@ -259,7 +259,9 @@ Pumpe → Einstellungen in Profi:
 <p align="center"><img src="../images/de/pump-settings-pro.png" width="576" alt="Pumpen-Einstellungen in der Ansicht Profi mit dem Feintuning"></p>
 
 - **Tageslimit:** harte Obergrenze pro Tag für alle Dosen zusammen. Eine Dosis, die darüber
-  ginge, wird ausgelassen und gemeldet. **Dringend empfohlen.**
+  ginge, wird ausgelassen und gemeldet. **Dringend empfohlen.** Solange eine Pumpe mit Zeitplan
+  keines hat, weist die Karte „Zeitplan“ darauf hin; „Limit vorschlagen“ trägt das Doppelte der
+  geplanten Tagesmenge ein. Bei Bedarf ändern, dann speichern.
 - **Geschwindigkeit** beim Dosieren (drei Stufen).
 - **Rückzug:** zieht nach jeder Dosis ein wenig zurück, damit nichts nachtropft (ab Werk aus).
 - **Warn- und Alarmschwelle** des Behälters in Tagen Reichweite.
@@ -303,6 +305,8 @@ in Profi lässt sich umschalten. Die Menge wird gleichmäßig auf die geplanten 
 verteilt; die Vorschau nennt, wie viele es sind, was jede zusätzlich bekommt und wann der Boost
 endet. Liegt nur eine Dosis im Zeitraum, bekommt sie alles, und die Karte warnt. Ein Boost endet
 von selbst und lässt sich vorher beenden. Er braucht einen Zeitplan und Betrieb „automatisch“.
+Mit einem Tageslimit gehen die geplanten Dosen vor: Der Boost bekommt nur, was das Limit neben
+ihnen frei lässt, und die Karte sagt vorher, wie viel davon etwa hineinpasst.
 
 <p align="center"><img src="../images/de/boost.png" width="576" alt="Boost: 20 ml zusätzlich über 5 Tage, die Vorschau nennt die Dosen und die Zusatzmenge je Dosis"></p>
 
@@ -314,6 +318,9 @@ von selbst und lässt sich vorher beenden. Er braucht einen Zeitplan und Betrieb
 | Behälter leer | der erfasste Inhalt ist 0 ml (rote LED); die Pumpe dosiert weiter nach Plan (der Inhalt ist gerechnet, nicht gemessen) oder pausiert, je nach Pumpeneinstellung → nachfüllen, „Nachgefüllt“ drücken und die fehlende Menge bei Bedarf nachholen |
 | Tageslimit erreicht | eine Dosis wurde ausgelassen → Zeitplan und Limit prüfen |
 | Treiberfehler im letzten Lauf | Motor oder Kabel prüfen; tritt es wieder auf: Pumpe auf „aus“ |
+| Dosis ausgefallen | eine Dosis lief nicht oder nicht zu Ende, und die Meldung nennt den Grund. Rot bei einem technischen Grund, gelb, wenn sie verpasst wurde (Gerät aus, zu lange gewartet, Menge zu klein). Meldung und LED bleiben, bis wieder eine Dosis der Pumpe läuft → Ursache beheben; eine Dosis von Hand zeigt, ob die Pumpe wieder arbeitet. Beides verschwindet auch, wenn du die Automatik abschaltest oder den Zeitplan löschst |
+| Pumpentreiber hat nicht geantwortet | das Gerät hat den Treiber der Pumpe 30 Sekunden lang nicht erreicht, sie kann also nicht dosieren → Netzteil ziehen und prüfen, ob das Treibermodul fest sitzt; kommt die Meldung wieder, ist das Modul defekt |
+| Motor nicht angeschlossen | durch den Motor fließt kein Strom: Sein Stecker ist lose oder eine Leitung gebrochen. Das Gerät merkt es nach höchstens etwa 2 ml, bei kleinen Dosen erst nach mehreren → zuerst das Netzteil ziehen, dann Stecker und Kabel prüfen |
 | Dosis wartet (Sperrzeit) | eine andere Pumpe hat gerade dosiert; die Dosis startet, sobald die Sperrzeit vorbei ist → nichts zu tun |
 | Dosis wartet | die Pumpe dosiert noch oder wird gefüllt, oder ein Update läuft; die Dosis startet direkt danach → nichts zu tun |
 | Kalibrierung fehlt / zu alt | Pumpe kalibrieren |
@@ -401,12 +408,12 @@ Die LED zeigt immer den wichtigsten Zustand:
 
 | LED | Bedeutung |
 |---|---|
-| rot, schnell blinkend | Alarm (Behälter leer, Tageslimit, Treiberfehler, Uhrenmodul, keine 24-V-Versorgung) |
+| rot, schnell blinkend | Alarm (Behälter leer, Tageslimit, Dosis ausgefallen, Treiberfehler, Uhrenmodul, keine 24-V-Versorgung) |
 | weiß, schnell blinkend | Firmware-Update läuft |
 | magenta pulsierend | Kalibrieren, Schlauch füllen oder leeren |
 | blau pulsierend | eine Pumpe läuft |
 | weiß, langsam pulsierend | Setup-WLAN an |
-| gelb, langsam blinkend | Warnung (Behälter fast leer, Pumpenschlauch, kein Netz, keine Uhrzeit, 24-V-Versorgung zu niedrig) |
+| gelb, langsam blinkend | Warnung (Behälter fast leer, Dosis verpasst, Pumpenschlauch, kein Netz, keine Uhrzeit, Speicher des Uhrenmoduls, 24-V-Versorgung zu niedrig) |
 | grün | bereit, per LAN oder WLAN verbunden |
 | weiß aufblendend | Start |
 
@@ -432,6 +439,7 @@ bietet Firmware-Upload, Neustart und Log.
 | Menge stimmt nicht | Schlauch bis zum Ende gefüllt? Neu kalibrieren; nach einem Pumpenschlauch-Wechsel immer. Ein alter Pumpenschlauch fördert weniger. |
 | Pumpe brummt, dreht aber nicht | Schlauch klemmt oder Pumpenkopf blockiert; Pumpe auf „aus“, prüfen. |
 | Uhrzeit nach Stromausfall falsch | Pufferbatterie des Uhrenmoduls leer (Hinweis in Einstellungen → Uhrzeit) oder kein Zeitserver erreichbar. |
+| „Der Speicher des Uhrenmoduls antwortet nicht“ (LED gelb) | Das Gerät hält Behälterstände und den Fortschritt der Zeitpläne so lange im eigenen Flash und dosiert weiter. Netzteil ziehen und prüfen, ob das Uhrenmodul fest sitzt; kommt die Meldung wieder, ist das Modul defekt. |
 | Update lässt sich nicht starten | Läuft eine Pumpe? Passt die Datei zum Modul (Meldung „falsche Variante“)? |
 | Nach dem Update wieder alte Version | Die neue Firmware ist nicht sauber gestartet, das Gerät ist zurückgekehrt. Hinweis in der Wartung; Log ansehen. |
 
