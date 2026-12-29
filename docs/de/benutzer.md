@@ -354,7 +354,7 @@ mit Filter und CSV-Export.
 | Sperrzeiten (Profi) | Mindestabstand zwischen zwei Pumpen, z. B. KH und Calcium mindestens 30 min auseinander; eine geplante Dosis wartet, bis die Sperrzeit vorbei ist; dazu, ob eine manuelle Dosis in der Sperrzeit abgelehnt wird, ebenfalls wartet oder nachfragt |
 | Netzwerk | Status; in Profi LAN/WLAN, feste Adressen, WLAN suchen und testen |
 | MQTT (Profi) | Anbindung an Home Assistant oder einen anderen MQTT-Broker, wahlweise mit Steuerung aus Home Assistant |
-| Anmeldung | Passwort ändern, abmelden, überall abmelden; in Profi API-Schlüssel für Apps und Skripte |
+| Anmeldung | Passwort ändern, abmelden, überall abmelden; in Profi API-Schlüssel für Apps und Skripte: nur lesen, steuern (reicht für Home Assistant) oder alles |
 | Darstellung | dunkel, hell oder wie das System; Sprache; 24- oder 12-Stunden-Format |
 
 <p align="center"><img src="../images/de/led.png" width="49%" alt="Karte Status-LED mit dem Nachtmodus">
@@ -400,7 +400,7 @@ Der Taster sitzt am Gehäuse. Gezählt wird beim Loslassen:
 | Halten | Wirkung | LED beim Halten |
 |---|---|---|
 | 3 Sekunden | Setup-WLAN für 30 Minuten (Netzwerk reparieren, Passwort zurücksetzen); im Notbetrieb: Neustart mit Netzwerk | weiß |
-| 10 Sekunden | **Werkseinstellungen:** löscht alle Einstellungen, Zeitpläne, Kalibrierungen und den Verlauf | rot |
+| 10 Sekunden | **Werkseinstellungen:** löscht alle Einstellungen, Zeitpläne, Kalibrierungen, den Verlauf und den Absturzbericht | rot |
 
 Beim Einstecken des Netzteils den Taster **nicht** gedrückt halten – sonst startet der Chip im
 Programmiermodus statt mit der Firmware.
@@ -440,6 +440,7 @@ bietet Firmware-Upload, Neustart und Log.
 | Pumpe dosiert nicht nach Plan | Betrieb „automatisch“? Gültige Uhrzeit? Tageslimit oder Sperrzeit? Der Verlauf (Profi) nennt den Grund jeder ausgelassenen Dosis. |
 | Menge stimmt nicht | Schlauch bis zum Ende gefüllt? Neu kalibrieren; nach einem Pumpenschlauch-Wechsel immer. Ein alter Pumpenschlauch fördert weniger. |
 | Pumpe brummt, dreht aber nicht | Schlauch klemmt oder Pumpenkopf blockiert; Pumpe auf „aus“, prüfen. |
+| „Das Uhrenmodul antwortet nicht“ in Einstellungen → Uhrzeit (LED rot) | Das Gerät dosiert mit der Uhrzeit weiter, die es hat, würde sie beim nächsten Stromausfall aber verlieren, bis ein Zeitserver antwortet. Netzteil ziehen und prüfen, ob das Uhrenmodul fest sitzt; kommt die Meldung wieder, ist das Modul defekt. |
 | Uhrzeit nach Stromausfall falsch | Pufferbatterie des Uhrenmoduls leer (Hinweis in Einstellungen → Uhrzeit) oder kein Zeitserver erreichbar. |
 | „Der Speicher des Uhrenmoduls antwortet nicht“ (LED gelb) | Das Gerät hält Behälterstände und den Fortschritt der Zeitpläne so lange im eigenen Flash und dosiert weiter. Netzteil ziehen und prüfen, ob das Uhrenmodul fest sitzt; kommt die Meldung wieder, ist das Modul defekt. |
 | Update lässt sich nicht starten | Läuft eine Pumpe? Passt die Datei zum Modul (Meldung „falsche Variante“)? |

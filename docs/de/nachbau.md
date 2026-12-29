@@ -149,8 +149,10 @@ Engineering-Schlüssel ableitet. Dafür gibt es zwei Wege:
    und sicher aufbewahren:
 
    ```bash
-   python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret
+   (umask 077; python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret)
    ```
+
+   Durch `umask 077` kann nur das eigene Benutzerkonto sie lesen.
 
 2. Firmware flashen – aus einem Release die Gesamtdatei passend zu Board und Modul
    (`d5v1` = LGAL Doser 5, Platinen v1.0 und v1.1):

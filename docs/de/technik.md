@@ -120,11 +120,11 @@ Die CI führt außerdem diese Prüfungen aus; lokal aus dem Repository-Wurzelver
 |---|---|---|
 | Übersetzungen | `python3 components/lgal_core/tools/check_translations.py` | einer `lang/*.json` des Dosers oder des Core ein Schlüssel fehlt, sie einen unbekannten hat oder andere Platzhalter (`{n}` …) als Englisch; der Code `t('…')` mit einem Schlüssel aufruft, den Englisch nicht definiert |
 | Python-Werkzeuge | `python3 -m pytest tests/tools` | die beim Provisionieren gespeicherten Pumpen falsch sind; das Abnahmeskript (`tools/acceptance.py`) gegen den Mock nicht mehr findet, was es soll (gesperrte API, ein gespeicherter Absturz, ein Treiber, der nicht antwortet, eine geänderte Einstellung, eine Testdosis, ein Update auf die andere Partition) oder der Langzeittest (`tools/endurance.py`) geplante Dosen falsch dem Verlauf zuordnet oder einen Neustart bzw. einen nicht antwortenden Treiber übersieht |
-| Mock-Vertrag | `python3 -m pytest tests/tools/test_api_contract.py` (Teil der Python-Werkzeuge) | die Webseiten einen API-Pfad oder eine Methode aufrufen, die die Firmware nicht registriert; der Mock (`tools/mock/`) eine Firmware-Route nicht beantwortet, einen Pfad kennt, den die Firmware nicht hat, oder ein Feld liefert oder einen Fehlercode sendet, der nirgends in den Firmware-Quellen vorkommt; über den WebSocket der Status-Frame und die Antworten auf Ping, Befüllen, einen unbekannten Typ und kaputtes JSON andere Felder oder eine andere Form haben als die der Firmware (die End-to-End-Tests laufen nur gegen den Mock; ein Mock, der von der Firmware abweicht, ließe sie bestehen, während das Gerät scheitert) |
+| Mock-Vertrag | `python3 -m pytest tests/tools/test_api_contract.py` (Teil der Python-Werkzeuge) | die Webseiten einen API-Pfad oder eine Methode aufrufen, die die Firmware nicht registriert; der Mock (`tools/mock/`) eine Firmware-Route nicht beantwortet, einen Pfad kennt, den die Firmware nicht hat, oder ein Feld liefert oder einen Fehlercode sendet, der nirgends in den Firmware-Quellen vorkommt; über den WebSocket der Status-Frame und die Antworten auf Ping, Befüllen, einen unbekannten Typ und kaputtes JSON andere Felder oder eine andere Form haben als die der Firmware; eine API-Route nicht nach der Anmeldung fragt; der Mock für eine Route andere Rechte eines API-Schlüssels verlangt als die Firmware (die End-to-End-Tests laufen nur gegen den Mock; ein Mock, der von der Firmware abweicht, ließe sie bestehen, während das Gerät scheitert) |
 | Image-Größe | `python3 components/lgal_core/tools/check_image_size.py build-d5v1-N8R8` | das App-Image mehr als 85 % seines OTA-Slots belegt (ein zu großes Image lässt sich nicht per OTA einspielen, und die Slot-Größe lässt sich per OTA nicht ändern) |
 | ESLint | `npm ci --prefix components/lgal_core/tests/lint`, dann `components/lgal_core/tests/lint/node_modules/.bin/eslint -c components/lgal_core/tests/lint/eslint.config.js components/webui/www` | die Weboberfläche einen undefinierten Namen, eine unbenutzte Variable oder einen anderen Fehler enthält, vor dem ESLint warnt (ohne Build-Schritt fände ihn sonst niemand) |
 | cppcheck | `tests/lint/cppcheck.sh` (braucht cppcheck) | die Firmware-Quellen einen Befund zu Warnungen, Performance oder Portabilität haben; geprüfte Fehlalarme stehen mit Begründung in `tests/lint/cppcheck-suppressions.txt` |
-| End-to-End (Weboberfläche) | `npm ci --prefix tests/e2e`, einmalig `npx --prefix tests/e2e playwright install chromium webkit firefox`, dann `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) oder Firefox eines davon nicht funktioniert: Anmeldung und abgelaufene Sitzung (nach der Anmeldung zurück auf dieselbe Seite), Angemeldet bleiben und Überall abmelden, die Wartezeit nach zu vielen falschen Passwörtern, Übersicht, Pumpenseite (Tagesmenge, Dosieren und Abbrechen, Halten zum Füllen, Pumpenschlauch getauscht, Schlauch leeren und füllen in Profi, Boost über dem Tageslimit), Pumpeneinstellungen (Behälter aufgefüllt, geändert oder ohne Verfolgung, die Menge seit leer und ihr Nachholen nach dem Auffüllen über Tage oder, bei einem Plan, der nicht jeden Tag läuft, über Dosen, Pause bei leerem Behälter, Name, Betrieb aus oder nur manuell, Feintuning mit seinem Hinweis in der einfachen Ansicht), was die einfache und die Profi-Ansicht zeigen, die komplette Kalibrierung (messen, übernehmen, unplausibler Wert, verwerfen), Zeitpläne (Einzelzeiten, Wochentage, alle N Tage, Nachholen, ungültige Menge, verteilte Dosen als Einzelzeiten übernommen, ein Plan über dem Tageslimit abgelehnt, Export und Import in eine andere Pumpe), Boost über Tage und über Dosen (die Vorschau zählt die Dosen; ein Plan, der nicht jeden Tag läuft, nimmt Dosen, über Tage eine Dosis oder keine), Sperrzeit-Regeln (ungültige Regeln abgelehnt, eine Regel, die mit den Zeitplänen kollidiert, mit den Dosen abgelehnt, eine Handdosis während einer Sperrzeit wird mit der Uhrzeit abgelehnt oder wartet), Board v1.1 ohne oder mit zu niedriger 24-V-Versorgung (Hinweisleiste, jeder Start abgelehnt, Spannung auf der Wartungsseite), Dialoge (modal, Fokus, Escape), Verlauf (Diagramm mit den Werten eines Tages unter dem Zeiger, der Text jeder Art von Ereignis, Ereignisliste mit Filtern, Nachladen und CSV-Export), Einstellungen (Sprache, Design, Zeit und Zeitzone, Status-LED, Admin-Passwort und API-Schlüssel (auch über einfaches HTTP kopiert), Netzwerk mit festen Adressen und WLAN-Suche, MQTT mit eigener CA und Umzug der Topics), Firmware-Updates (Datei, Release, Kanal, Update-Quelle, URL, ein fehlgeschlagenes Update, Neustart, Werksreset), Sicherung und Wiederherstellung, der Engineering-Bereich gesperrt und entsperrt (Werte geprüft und gespeichert, Schläuche, Diagnose, Uhr-Aging von Hand, Aufbewahrung der Historie, EEPROM-Test, Gefahrenzone, Bestückung mit Neustart: die Pumpe ist überall weg), der Einrichtungsassistent ab Werkszustand (WLAN-Suche, ein falsches und ein richtiges Passwort, eine eigene POSIX-Zeitzone und ein Zeitserver), die Notfallseite `/recovery` (Gerätedaten, Firmware-Upload, Neustart), Gerätename und Hostname, eine abgerissene Live-Verbindung (baut sich selbst wieder auf; Füllen stoppt), Daten direkt nach dem Laden oder das Handy-Layout (kein seitliches Scrollen, kein abgeschnittener Knopf in keiner der 9 Sprachen); eine Seite protokolliert einen Fehler; axe-core findet auf einer Seite (auch im gesperrten und entsperrten Engineering-Bereich), der Anmeldung, der Einrichtung oder in einem Dialog ein WCAG-2.1-AA-Problem (Kontrast, fehlende Namen von Feldern und Knöpfen), im hellen oder dunklen Design |
+| End-to-End (Weboberfläche) | `npm ci --prefix tests/e2e`, einmalig `npx --prefix tests/e2e playwright install chromium webkit firefox`, dann `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) oder Firefox eines davon nicht funktioniert: Anmeldung und abgelaufene Sitzung (nach der Anmeldung zurück auf dieselbe Seite), Angemeldet bleiben und Überall abmelden, die Wartezeit nach zu vielen falschen Passwörtern, Übersicht, Pumpenseite (Tagesmenge, Dosieren und Abbrechen, Halten zum Füllen, Pumpenschlauch getauscht, Schlauch leeren und füllen in Profi, Boost über dem Tageslimit), Pumpeneinstellungen (Behälter aufgefüllt, geändert oder ohne Verfolgung, die Menge seit leer und ihr Nachholen nach dem Auffüllen über Tage oder, bei einem Plan, der nicht jeden Tag läuft, über Dosen, Pause bei leerem Behälter, Name, Betrieb aus oder nur manuell, Feintuning mit seinem Hinweis in der einfachen Ansicht), was die einfache und die Profi-Ansicht zeigen, die komplette Kalibrierung (messen, übernehmen, unplausibler Wert, verwerfen), Zeitpläne (Einzelzeiten, Wochentage, alle N Tage, Nachholen, ungültige Menge, verteilte Dosen als Einzelzeiten übernommen, ein Plan über dem Tageslimit abgelehnt, Export und Import in eine andere Pumpe), Boost über Tage und über Dosen (die Vorschau zählt die Dosen; ein Plan, der nicht jeden Tag läuft, nimmt Dosen, über Tage eine Dosis oder keine), Sperrzeit-Regeln (ungültige Regeln abgelehnt, eine Regel, die mit den Zeitplänen kollidiert, mit den Dosen abgelehnt, eine Handdosis während einer Sperrzeit wird mit der Uhrzeit abgelehnt oder wartet), Board v1.1 ohne oder mit zu niedriger 24-V-Versorgung (Hinweisleiste, jeder Start abgelehnt, Spannung auf der Wartungsseite), Dialoge (modal, Fokus, Escape), Verlauf (Diagramm mit den Werten eines Tages unter dem Zeiger, der Text jeder Art von Ereignis, Ereignisliste mit Filtern, Nachladen und CSV-Export), Einstellungen (Sprache, Design, Zeit und Zeitzone, Status-LED, Admin-Passwort und API-Schlüssel (was sie dürfen, auch über einfaches HTTP kopiert), Netzwerk mit festen Adressen, WLAN-Suche und einem WLAN-Test über WLAN, MQTT mit eigener CA und Umzug der Topics), Firmware-Updates (Datei, Release, Kanal, Update-Quelle, URL, ein weiteres direkt nach einem Update, ein fehlgeschlagenes Update, Neustart, Werksreset), Sicherung und Wiederherstellung, der Engineering-Bereich gesperrt und entsperrt (Werte geprüft und gespeichert, Schläuche, Diagnose, Uhr-Aging von Hand, Aufbewahrung der Historie, EEPROM-Test, Gefahrenzone, Bestückung mit Neustart: die Pumpe ist überall weg), der Einrichtungsassistent ab Werkszustand (WLAN-Suche, ein falsches und ein richtiges Passwort, eine eigene POSIX-Zeitzone und ein Zeitserver), die Notfallseite `/recovery` (Gerätedaten, Firmware-Upload, Neustart), Gerätename und Hostname, eine abgerissene Live-Verbindung (baut sich selbst wieder auf; Füllen stoppt), ein Gerät, das nicht antwortet (die Seite sagt es, stellt immer nur eine Anfrage zugleich und fängt sich wieder), Daten direkt nach dem Laden oder das Handy-Layout (kein seitliches Scrollen, kein abgeschnittener Knopf in keiner der 9 Sprachen); eine Seite protokolliert einen Fehler oder führt ein Skript aus, das nicht mit der Firmware kam; axe-core findet auf einer Seite (auch im gesperrten und entsperrten Engineering-Bereich), der Anmeldung, der Einrichtung oder in einem Dialog ein WCAG-2.1-AA-Problem (Kontrast, fehlende Namen von Feldern und Knöpfen), im hellen oder dunklen Design |
 
 Die End-to-End-Tests starten eigene Mocks auf den Ports 8771 bis 8775 (8772 im Werkszustand,
 `MOCK_FACTORY=1`; 8773 und 8774 als Board v1.1 mit 8 V und 18 V Versorgung, `MOCK_BOARD_REV=1.1
@@ -133,14 +133,15 @@ MOCK_STRICT_AUTH=1`), ein Mock auf 8767 läuft also weiter. Die Test-Passwörter
 `tools/mock/sys_mock.py`. Der Mock hat einen gemeinsamen Zustand für alle Browser, daher laufen die
 Tests nacheinander, und jeder beginnt angemeldet mit Gerätesprache Englisch; was ein Test ändert,
 stellt er zurück (Fixture `cleanup`, auch nach einem Fehler oder Timeout). Haken des Mocks für die
-Tests (POST): `/mock/kill` trennt die Live-Verbindungen, `/mock/firmware` (`?rolledback=1`: nach einem
-fehlgeschlagenen Update) und `/mock/time` setzen Firmware und Uhr zurück. `-c tests/e2e --project
-desktop` führt nur Chromium aus (Projekte: `desktop`, `phone`, `safari`, `iphone`, `firefox`). Nach einem
-Fehlschlag spielt `npx --prefix tests/e2e playwright show-trace tests/e2e/results/<test>/trace.zip`
-den Lauf Schritt für Schritt ab; in der CI hängt der Bericht am Lauf. Playwrights Firefox startet
-unter macOS 27 nicht („Could not find profile folder“); dort läuft das Projekt `firefox` in einem
-Debian-Container (`tests/e2e/firefox.Dockerfile`, Befehle zum Bauen und Starten in der Datei) mit
-eingebundenem Repository oder in der CI.
+Tests (POST): `/mock/kill` trennt die Live-Verbindungen, `/mock/firmware` (`?rolledback=1`: nach
+einem fehlgeschlagenen Update, `?unconfirmed=1`: in der ersten Minute nach einem) und `/mock/time`
+setzen Firmware und Uhr zurück. `-c tests/e2e --project desktop` führt nur Chromium aus (Projekte:
+`desktop`, `phone`, `safari`, `iphone`, `firefox`). Nach einem Fehlschlag spielt `npx --prefix
+tests/e2e playwright show-trace tests/e2e/results/<test>/trace.zip` den Lauf Schritt für Schritt ab;
+in der CI hängt der Bericht am Lauf. Playwrights Firefox startet unter macOS 27 nicht („Could not
+find profile folder“); dort läuft das Projekt `firefox` in einem Debian-Container
+(`tests/e2e/firefox.Dockerfile`, Befehle zum Bauen und Starten in der Datei) mit eingebundenem
+Repository oder in der CI.
 
 ### Boards
 
@@ -212,7 +213,7 @@ es beim Upload ab (`wrong_variant`). N32R8 ist nur gebaut, nicht auf Hardware ge
 | PSRAM (8 MB) | Log-Puffer (32 KB, Engineering-Menü), jede Anforderung über 16 KB, alle TLS-Verbindungen (Update-Prüfung, OTA-Download, MQTT über TLS) |
 | Flash `nvs` | Einstellungen, Pläne, Kalibrierung, Netzwerk- und MQTT-Zugang, Hash des Admin-Passworts und API-Schlüssel |
 | Flash `fctry` | Geräte-Secret, Platinenrevision, Bestückung (bleibt beim Werksreset erhalten) |
-| Flash `coredump`, `ota_0`/`ota_1` | der letzte Absturz; die zwei Firmware-Slots mit der Weboberfläche darin |
+| Flash `coredump`, `ota_0`/`ota_1` | der letzte Absturz (eine Kopie des Speichers, der Werksreset löscht sie); die zwei Firmware-Slots mit der Weboberfläche darin |
 | Flash `storage` (LittleFS) | Historie |
 | EEPROM AT24C32 (RTC-Modul) | Laufzustand je Pumpe (zwei Slots mit CRC), mit einer Kopie im NVS |
 
@@ -305,11 +306,12 @@ Engineering-Schlüssel ab. Das Firmware-Image selbst enthält kein Geheimnis, Re
 also öffentlich sein. Werksreset und OTA-Updates lassen `fctry` unangetastet.
 
 1. **Hersteller-Master anlegen** (einmalig, für alle Geräte): Datei `factory.secret` im
-   Projektordner mit einer langen Zufallszeile (mindestens 16 Zeichen), z. B.
-   `python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret`. Sie liegt
-   nicht in Git und gelangt nie in die Firmware. **Sicher aufbewahren und sichern:** Ohne sie
-   lassen sich Etikett-Passwort und Engineering-Schlüssel nicht mehr aus der MAC berechnen;
-   wer sie hat, kann es für alle Geräte.
+   Projektordner mit einer langen Zufallszeile (mindestens 16 Zeichen), die sonst niemand an dem
+   Rechner lesen kann, z. B.
+   `(umask 077; python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret)`; für
+   eine Datei von früher `chmod 600 factory.secret`. Sie liegt nicht in Git und gelangt nie in die
+   Firmware. **Sicher aufbewahren und sichern:** Ohne sie lassen sich Etikett-Passwort und
+   Engineering-Schlüssel nicht mehr aus der MAC berechnen; wer sie hat, kann es für alle Geräte.
 
 2. **Flashen per USB** (Board noch nicht eingesteckt), Variante passend zum Modul
    (siehe [Modulvarianten](#modulvarianten)):
@@ -379,7 +381,19 @@ Weboberfläche.
   gespeicherten. API-Schlüssel bleiben gültig.
 - **API-Schlüssel** (max. 4) für App, Home Assistant und Skripte, Header `X-API-Key: lgal_…` oder
   `Authorization: Bearer lgal_…`. Der Schlüssel wird nur einmal angezeigt; gespeichert ist nur
-  sein SHA-256. Schlüssel überleben Neustarts und Passwortwechsel.
+  sein SHA-256. Schlüssel überleben Neustarts und Passwortwechsel. Was ein Schlüssel darf, wird beim
+  Erzeugen gewählt:
+
+  | Zugriff | Erlaubt |
+  |---|---|
+  | `read` (Nur lesen) | alle Werte sehen, auch live über den WebSocket; ändert nichts |
+  | `control` (Steuern, die Vorgabe) | zusätzlich das Gerät bedienen: dosieren, füllen und leeren, Zeitpläne, Sperrzeiten, Pumpeneinstellungen, Uhrzeit, Name, LED, Neustart und die Updates der Update-Quelle. Reicht für Home Assistant |
+  | `full` (Alles) | zusätzlich Netzwerk, MQTT, Update-Kanal und tägliche Prüfung, Firmware-Dateien hochladen, den Absturzbericht laden oder löschen und, mit dem Engineering-Schlüssel, den Engineering-Bereich |
+
+  Alles andere bekommt 403 `key_not_allowed`. Was ein Schlüssel darf, lässt sich nicht mehr ändern:
+  einen neuen erzeugen und den alten löschen. Schlüssel von vor Firmware 0.1.8 behalten alles, und
+  eine Firmware vor 0.1.8 kennt die Stufen nicht: Nach dem Zurückgehen auf eine solche darf jeder
+  Schlüssel alles.
 - **Fehlversuche:** 5 frei, danach Wartezeit pro IP ab 1 s, verdoppelt bis 300 s. Eine IP wird
   erst nach 1 h Ruhe vergessen; sind alle 8 Plätze belegt, teilen sich weitere IPs eine
   gemeinsame Wartezeit (viele Adressen bremsen sich gegenseitig aus).
@@ -389,12 +403,13 @@ Weboberfläche.
 - **Engineering** (nur Hersteller): in der Fußzeile der Weboberfläche 7× auf die
   Firmware-Version tippen, Schlüssel pro Gerät aus dem Geräte-Geheimnis abgeleitet
   (`tools/ap_password.py --engineering`). Gilt für die angemeldete Sitzung und sperrt 15 min nach
-  der letzten Engineering-Anfrage. Mit API-Schlüssel zusätzlich Header `X-Engineering-Key`.
-  Die Weboberfläche sperrt beim Start eine Freischaltung, die nicht aus demselben
-  Browser-Tab stammt – ein geschlossener Tab bleibt damit gesperrt.
+  der letzten Engineering-Anfrage. Mit einem API-Schlüssel, der alles darf, öffnet ihn der Header
+  `X-Engineering-Key` für diese eine Anfrage. Die Weboberfläche sperrt beim Start eine
+  Freischaltung, die nicht aus demselben Browser-Tab stammt – ein geschlossener Tab bleibt damit
+  gesperrt.
 
 Browser-Seiten ohne Anmeldung leiten auf die Anmeldung um (`login?next=…`), API-Aufrufe antworten
-mit 401 `unauthorized` bzw. 403 `engineering_locked`.
+mit 401 `unauthorized`, 403 `key_not_allowed` oder 403 `engineering_locked`.
 
 Die Seiten nennen jede Adresse relativ zur Startseite (`api/v1/…`, `ui/…`, `login`), und auch die
 Weiterleitungen des Geräts sind relativ. So funktioniert die Weboberfläche auch hinter einem Pfad
@@ -409,6 +424,13 @@ Passwortwechsel, API-Schlüssel und Engineering-Freischaltung. Das schützt zus�
 ein Link oder die eingetippte Adresse funktioniert; mit `Strict` ließ Safari es dann weg und die
 Seite fiel auf die Anmeldung zurück) vor anderen Geräten unter derselben Heim-Domain. Clients ohne
 Origin-Header (Home Assistant, Apps, Skripte) sind nicht betroffen.
+
+Alle Seiten haben eine Content Security Policy: Der Browser führt nur die Skriptdateien des Geräts
+aus und die Skripte, die in den Seiten stehen; die erkennt er an ihrem Hash (`tools/csp.py` des Core
+berechnet ihn beim Bauen). Text von außen, z. B. der Name eines WLANs, kann kein Skript mitbringen,
+selbst wenn eine Seite ihn ungeschützt anzeigen würde. Attribute mit Code (`onclick="…"`)
+funktionieren in der Weboberfläche deshalb nicht. Andere Webseiten dürfen die Seiten in einem Frame
+zeigen, wie es Home Assistant tut.
 
 Im Werkszustand (`setup_completed = false`) ist das Setup-WLAN immer an und `/` führt
 zur [Ersteinrichtung](#ersteinrichtung-m4). Bis zum Abschluss erreicht ein angemeldeter Browser
@@ -471,7 +493,9 @@ gespeicherte. Fehler: 400 `invalid_param` mit `field` (z. B. `lan.gateway`), 400
 ## WebSocket (M4)
 
 **`/api/v1/ws`** für Echtzeit-Werte, das Füllen und das Leeren. Anmeldung wie bei der REST-API
-(Sitzungs-Cookie oder API-Schlüssel-Header). Nachrichten sind JSON-Textframes.
+(Sitzungs-Cookie oder API-Schlüssel-Header). Ein API-Schlüssel, der nur liest, bekommt die
+Live-Werte und darf pingen; jede andere Nachricht wird mit `key_not_allowed` beantwortet.
+Nachrichten sind JSON-Textframes.
 
 | Thema | Verhalten |
 |---|---|
@@ -525,12 +549,12 @@ gehört (Pumpenfarben, Übersicht, Pumpenseiten, …); Anmelde- und Einrichtungs
 | Sperrzeiten | Nur Profi, in den Einstellungen: Pumpenpaare mit Mindestabstand in Minuten (bis 10 Regeln) und ob eine manuelle Dosis in der Sperrzeit abgelehnt wird oder wartet. Das Gerät prüft beim Speichern alle Zeitpläne gegen die Regeln und meldet Kollisionen. |
 | Uhrzeit | In den Einstellungen: Gerätezeit und Quelle (Zeitserver, Uhrenmodul, von Hand), Warnung bei mehr als 2 min Abweichung zum Browser, stummem Uhrenmodul oder verlorener Uhrzeit (Pufferbatterie), „Uhrzeit von diesem Browser übernehmen“. Zeitzone (Liste wie im Einrichtungsassistenten oder POSIX-Angabe, Vorschlag aus dem Browser) für alle; Zeitserver (NTP) und letzter Abgleich nur in Profi; Datum und Uhrzeit von Hand (Profi) nur ohne Zeitserver – mit Zeitserver stellt das Gerät die Uhr selbst. |
 | Status-LED | In den Einstellungen für alle: was die LED gerade zeigt, die Bedeutung der Farben und der Nachtmodus (Zeitfenster, Bereit-Licht nachts aus / 10 / 25 / 50 %). |
-| Netzwerk | In den Einstellungen: Status (aktive Schnittstelle, LAN- und WLAN-Adresse, Signal, Setup-WLAN, Countdown bis zum WLAN-Ersatz) für alle. Nur Profi: Schnittstelle (automatisch / nur LAN / nur WLAN), DHCP oder feste Adressen je Schnittstelle (vorbelegt mit den aktuellen), WLAN-Suche, Passwort, Verbindungstest und Speichern; ändert sich die feste LAN-Adresse, nennt die Seite die neue. |
+| Netzwerk | In den Einstellungen: Status (aktive Schnittstelle, LAN- und WLAN-Adresse, Signal, Setup-WLAN, Countdown bis zum WLAN-Ersatz) für alle. Nur Profi: Schnittstelle (automatisch / nur LAN / nur WLAN), DHCP oder feste Adressen je Schnittstelle (vorbelegt mit den aktuellen), WLAN-Suche, Passwort, Verbindungstest und Speichern; ändert sich die feste LAN-Adresse, nennt die Seite die neue. Ein Gerät im WLAN verlässt für den Test sein Netz: Die Seite sagt das vorher, wartet dann, bis das Gerät zurück ist, und zeigt das Ergebnis. |
 | MQTT | In den Einstellungen: Verbindungsstatus mit letztem Fehler (Hostname, nicht erreichbar, TLS, Anmeldung) für alle. Nur Profi: Broker und Port, Verschlüsselung (keine / TLS mit öffentlichem Zertifikat / TLS mit eigenem CA-Zertifikat inkl. Hochladen, Ersetzen, Entfernen), Benutzer und Passwort, Basis-Topic, Home-Assistant-Erkennung mit Präfix, „Steuerung über MQTT erlauben“ mit Warnhinweis und die Liste der Topics. Siehe [MQTT / Home Assistant](#mqtt--home-assistant-m6). |
-| Anmeldung | In den Einstellungen: Passwort ändern (bzw. erstmals festlegen) und Abmelden für alle; API-Schlüssel (Liste, erzeugen mit einmaliger Anzeige und Kopieren, löschen) nur in Profi. `/login` bleibt für Anmeldung und Passwort vergessen. |
+| Anmeldung | In den Einstellungen: Passwort ändern (bzw. erstmals festlegen) und Abmelden für alle; API-Schlüssel (Liste, erzeugen mit Auswahl, was der Schlüssel darf, einmaliger Anzeige und Kopieren, löschen) nur in Profi. `/login` bleibt für Anmeldung und Passwort vergessen. |
 | Wartung | Firmware-Version, Erstellungsdatum, Adresse, Laufzeit und Hinweis nach einem Rollback für alle; nur mit [Update-Quelle](#ota-update) die Karte „Updates“: installierte und verfügbare Version (Badge „Aktuell“ / „Neu: x.y.z“), Zeit der letzten Prüfung, Link „Was ist neu“, „Nach Updates suchen“, „x.y.z installieren“ mit Rückfrage und Fortschritt, Schalter „Täglich prüfen“, nur Profi: Update-Kanal Stabil/Beta (Beta mit Warnung, danach Badge „Beta“ und Hinweis in jeder Ansicht); Firmware-Update per `.bin`-Upload mit Fortschritt (gesperrt, solange eine Pumpe läuft), danach wartet die Seite auf den Neustart und lädt neu; Neustart mit Rückfrage; Werkseinstellungen mit erneuter Eingabe des Admin-Passworts; Lizenzen (GPLv3 und Fremdsoftware). Nur Profi: Warnung, solange http für Updates erlaubt ist, Speicherplatz und OTA-Zustand, MAC, letzter Neustart-Grund, Speicher, Log und Absturzbericht (laden, löschen). |
 | Ansicht | **Einfach** / **Profi**, gespeichert pro Browser. Nur in Profi: detaillierte Zeitpläne, Pumpen-Feintuning (Stufe, Rückzug, Tageslimit), Regeln zwischen Pumpen (Sperrzeiten, Vormerken, Stromausfall) sowie Netzwerk- und MQTT-Einstellungen, Zeitserver und API-Schlüssel. In Profi Eingestelltes bleibt in Einfach aktiv. |
-| Live-Werte | Per WebSocket; ohne Verbindung fragt die Seite jede Sekunde ab. |
+| Live-Werte | Per WebSocket; ohne Verbindung fragt die Seite jede Sekunde ab. Antwortet das Gerät nicht, endet eine Abfrage nach 20 s mit „Keine Verbindung zum Gerät“, eine Änderung nach 60 s, und die Seite fragt erst wieder, wenn die letzte Antwort da oder ihre Zeit um ist. |
 | Gerät | In den Einstellungen: Gerätename (bis 32 Bytes, z. B. „Riffbecken“) für Kopfzeile, Home Assistant und mDNS-Dienst. Der Hostname folgt daraus (Kleinbuchstaben, Umlaute als ae/oe/ue/ss, sonst „-“, z. B. `riffbecken.local`); nur Profi: eigener Hostname (a–z, 0–9, „-“, bis 32 Zeichen). Ohne Namen bleibt `lgal-doser-xxxx`. mDNS übernimmt den Namen sofort, der Router nach der nächsten Adressvergabe. MQTT-Topics und Home-Assistant-IDs bleiben, bis man in der MQTT-Karte „Topics auf den Gerätenamen umziehen“ drückt. |
 | Darstellung | Dunkel, hell oder wie das System; Sprache wie auf allen Geräteseiten; Zeitformat 24 Stunden (Standard) oder 12 Stunden mit AM/PM für alle angezeigten Uhrzeiten (im Browser gemerkt; Eingabefelder für Uhrzeiten folgen dem Browser). Im Hintergrund ein Korallenriff in drei Tiefen, das `reef.js` aus dem Marken-Repository beim Laden aus einem festen Startwert zeichnet (gleiches Bild bei jedem Aufruf, ≈ 3 KB statt ≈ 130 KB SVG); Seegras wiegt sich, Luftblasen steigen auf – aus bei „Bewegung reduzieren“. |
 | Service | 7× schnell auf die Firmware-Version im Fuß klicken → Dialog für den Engineering-Schlüssel, danach direkt das [Engineering-Menü](#engineering-menü-m6) (ist der Bereich schon freigeschaltet, sofort). Dort liegen auch die [Datensicherung](#datensicherung-m6) und „Jetzt sperren“. |
@@ -546,20 +570,21 @@ gehört (Pumpenfarben, Übersicht, Pumpenseiten, …); Anmelde- und Einrichtungs
 python3 tools/mock/webui_server.py
 ```
 
-Danach `http://localhost:8767/` öffnen (optional: Projektordner und Port als Argumente). Die
-Seiten kommen direkt aus `components/webui/www/` und `components/lgal_core/www/`; nach einer
-Änderung reicht Neuladen. REST-API und WebSocket laufen mit Zustand im Speicher: Pumpen mit Dosieren, Füllen und Leeren (Totmann) und
-Kalibrieren, Zeitpläne, Verlauf, Netzwerk, Anmeldung, MQTT, Datensicherung und Engineering-Menü,
-dazu Einrichtungsassistent (`/setup`), Anmeldeseite und Notfallseite (`/recovery`).
-Testwerte: Admin-Passwort `test-admin-pw`, Engineering-Schlüssel `test-eng-key`. Er startet
-angemeldet; nach dem Abmelden sperrt er wie das Gerät: Seiten leiten zur Anmeldung um,
-API-Aufrufe antworten 401; nach fünf falschen Passwörtern wartet die Anmeldung 1, 2, 4 … s (429).
-Eine Adresse, die er nicht kennt, beantwortet er mit 404 und dem Header `X-Mock-No-Route`; so findet
-der Vertragstest (siehe Prüfungen) Firmware-Routen, die dem Mock fehlen. Der Zustand geht beim Beenden verloren. Umgebung: `MOCK_FACTORY=1`
-startet im Werkszustand; `MOCK_BOARD_REV=1.1` simuliert Platine v1.1 mit 24-V-Messung,
-`MOCK_SUPPLY=<Volt>` deren Versorgung (Standard 24.1; unter 20 V antworten Dosierungen
-`supply_low`, unter 12 V `supply_missing`). `MOCK_STRICT_AUTH=1` meldet wie die Firmware pro
-Client an (Sitzungs-Cookie oder API-Schlüssel, auch `X-Engineering-Key`) statt mit einem gemeinsamen
+Danach `http://localhost:8767/` öffnen (optional: Projektordner und Port als Argumente). Die Seiten
+kommen direkt aus `components/webui/www/` und `components/lgal_core/www/`, mit den
+Sicherheits-Headern der Firmware; nach einer Änderung reicht Neuladen. REST-API und WebSocket laufen
+mit Zustand im Speicher: Pumpen mit Dosieren, Füllen und Leeren (Totmann) und Kalibrieren,
+Zeitpläne, Verlauf, Netzwerk, Anmeldung, MQTT, Datensicherung und Engineering-Menü, dazu
+Einrichtungsassistent (`/setup`), Anmeldeseite und Notfallseite (`/recovery`). Testwerte:
+Admin-Passwort `test-admin-pw`, Engineering-Schlüssel `test-eng-key`. Er startet angemeldet; nach
+dem Abmelden sperrt er wie das Gerät: Seiten leiten zur Anmeldung um, API-Aufrufe antworten 401;
+nach fünf falschen Passwörtern wartet die Anmeldung 1, 2, 4 … s (429). Eine Adresse, die er nicht
+kennt, beantwortet er mit 404 und dem Header `X-Mock-No-Route`; so findet der Vertragstest (siehe
+Prüfungen) Firmware-Routen, die dem Mock fehlen. Der Zustand geht beim Beenden verloren. Umgebung:
+`MOCK_FACTORY=1` startet im Werkszustand; `MOCK_BOARD_REV=1.1` simuliert Platine v1.1 mit
+24-V-Messung, `MOCK_SUPPLY=<Volt>` deren Versorgung (Standard 24.1; unter 20 V antworten Dosierungen
+`supply_low`, unter 12 V `supply_missing`). `MOCK_STRICT_AUTH=1` meldet wie die Firmware pro Client
+an (Sitzungs-Cookie oder API-Schlüssel, auch `X-Engineering-Key`) statt mit einem gemeinsamen
 Zustand und startet abgemeldet; die Tests des Abnahmeskripts nutzen das. `MOCK_PREFIX=/proxy/d1/`
 liefert die Seiten nur unter diesem Pfad, wie hinter einem Proxy (Home Assistant); jede andere
 Adresse antwortet 404. `MOCK_DEMO=1` ist ein aufgeräumtes Gerät für die Bilder der Anleitungen
@@ -570,13 +595,16 @@ Adresse antwortet 404. `MOCK_DEMO=1` ist ein aufgeräumtes Gerät für die Bilde
 In der Weboberfläche unter Wartung, über die Notfallseite (`/recovery`) per Datei-Upload oder per Skript:
 
 ```bash
-python3 tools/ota_upload.py lgal-doser-xxxx.local --key lgal_...
+python3 tools/ota_upload.py lgal-doser-xxxx.local          # fragt nach dem Admin-Passwort
+python3 tools/ota_upload.py lgal-doser-xxxx.local --key    # fragt nach einem API-Schlüssel
 ```
 
-Anmeldung: `--key` (oder `LGAL_API_KEY`) oder `--password` (oder `LGAL_PASSWORD`,
-Admin-Passwort). Ein neues Gerät braucht zuerst sein Admin-Passwort aus der Einrichtung
-(Schritte 1 und 2); ab dann gehen Updates, auch bevor die restliche Einrichtung erledigt ist. Mit
-Passwort meldet sich das Skript nach dem Neustart selbst wieder an.
+Anmeldung: Was man eintippt, ist nicht zu sehen. Für Skripte nimmt das Werkzeug `LGAL_API_KEY` oder
+`LGAL_PASSWORD` aus der Umgebung; ein Wert direkt hinter `--key` oder `--password` geht auch, bleibt
+aber in der Shell-Historie stehen. Der API-Schlüssel muss einer sein, der alles darf. Ein neues Gerät
+braucht zuerst sein Admin-Passwort aus der Einrichtung (Schritte 1 und 2); ab dann gehen Updates,
+auch bevor die restliche Einrichtung erledigt ist. Mit Passwort meldet sich das Skript nach dem
+Neustart selbst wieder an.
 
 Ablauf und Schutz:
 - Das Image wird vor dem Schreiben geprüft (ESP32-S3, Projektname `lgal_doser`, Flash-Größe, Board) und
@@ -586,6 +614,8 @@ Ablauf und Schutz:
   ist (LAN, WLAN oder Setup-WLAN). Ist er es noch nicht (Router startet neu, WLAN verbindet noch),
   prüft das Gerät 5 min lang alle 10 s erneut. Ob die Pumpentreiber antworten, zählt nicht: Das
   hängt von der Hardware ab und ist ein eigener Alarm.
+- Bis dahin liegt im anderen Slot die Firmware für den Weg zurück; ein weiteres Update wird deshalb
+  abgelehnt (409 `ota_unconfirmed`, „Das letzte Update wird noch geprüft“).
 - Absturz, Watchdog oder Stromausfall vorher, oder die Prüfung schlägt nach diesen 5 min immer noch
   fehl: automatischer **Rollback** auf die vorherige Firmware. Ein Neustart, den der Benutzer in
   dieser Zeit auslöst (Oberfläche, API, Werkseinstellungen), ist kein Fehler: Das Image wird wieder
@@ -594,7 +624,9 @@ Ablauf und Schutz:
   zurückrollt.
 - Ab dem Moment, in dem ein Update angenommen ist, startet keine Dosis mehr: Eine manuelle bekommt
   409 `locked`, eine geplante wartet (höchstens `max_delay_min`). Die Pumpentreiber werden für die
-  Dauer des Updates abgeschaltet.
+  Dauer des Updates abgeschaltet. Ebenso bei einem Rollback nach einer fehlgeschlagenen Prüfung: Die
+  Pumpen arbeiten dann, deshalb darf erst zu Ende gehen, was läuft (höchstens 10 min), bevor das
+  Gerät neu startet.
 
 **Update-Quelle:** Eine feste Adresse für das Release-Manifest, z. B.
 `https://github.com/<owner>/<repo>/releases/latest/download/manifest.json`. Ab Werk aus
@@ -643,8 +675,9 @@ curl -H "Authorization: Bearer lgal_..." -H "X-Engineering-Key: ..." -d '{"url":
   einmal bestätigt: über http kann die Firmware unterwegs unbemerkt ausgetauscht werden. Ohne
   diese Erlaubnis wird auch eine Weiterleitung von https auf http abgelehnt.
 - Fortschritt und Ergebnis kommen zusätzlich auf `<basis>/ota/state` (MQTT).
-- Abgelehnt, solange eine Pumpe läuft (`pump_running`) oder schon ein Update läuft; der Download
-  läuft im Hintergrund, Prüfung, Neustart und Rollback wie beim Upload.
+- Abgelehnt, solange eine Pumpe läuft (`pump_running`), schon ein Update läuft (`ota_in_progress`)
+  oder das letzte noch nicht bestätigt ist (`ota_unconfirmed`); der Download läuft im Hintergrund,
+  Prüfung, Neustart und Rollback wie beim Upload.
 
 ## Abnahmetest am Gerät
 
@@ -652,10 +685,10 @@ curl -H "Authorization: Bearer lgal_..." -H "X-Engineering-Key: ..." -d '{"url":
 Hardwaretest. Es liest nur, solange es nicht dosieren oder aktualisieren soll:
 
 ```bash
-LGAL_API_KEY=lgal_... python3 tools/acceptance.py lgal-doser-xxxx.local --snapshot vorher.json
-LGAL_API_KEY=lgal_... python3 tools/acceptance.py lgal-doser-xxxx.local \
+python3 tools/acceptance.py lgal-doser-xxxx.local --snapshot vorher.json    # fragt nach dem Admin-Passwort
+python3 tools/acceptance.py lgal-doser-xxxx.local \
     --ota build-d5v1-N16R8/lgal_doser.bin --expect-version 0.1.0-rc.9
-python3 tools/acceptance.py lgal-doser-xxxx.local --dose 1:2      # fragt nach dem Passwort, dann vor dem Dosieren
+python3 tools/acceptance.py lgal-doser-xxxx.local --dose 1:2                # fragt vor dem Dosieren noch einmal
 ```
 
 - **Zugang:** Jede GET-Route aus den Firmware-Quellen antwortet ohne Anmeldung mit 401 (offen sind
@@ -680,10 +713,18 @@ python3 tools/acceptance.py lgal-doser-xxxx.local --dose 1:2      # fragt nach d
   Messbecher (`--yes` ohne Nachfrage); geprüft werden Ergebnis und dosierte Menge, die Menge im
   Becher liest du selbst ab.
 
-Anmeldung nur über die Umgebung (`LGAL_API_KEY` oder `LGAL_PASSWORD`, sonst fragt es nach dem
-Passwort), damit kein Geheimnis in der Shell-Historie landet. Exit-Code 0: bestanden (Warnungen
-erlaubt), 1: eine Prüfung fehlgeschlagen, 2: nicht erreichbar oder Anmeldung abgelehnt. Der
-Engineering-Zugang einer Sitzung wird am Ende wieder gesperrt.
+Das Skript fragt nach dem Admin-Passwort oder nimmt `LGAL_API_KEY` oder `LGAL_PASSWORD` aus der
+Umgebung, den Engineering-Schlüssel nur von dort (`LGAL_ENG_KEY`). Für die Prüfungen reicht ein
+API-Schlüssel, der nur liest; `--dose` braucht einen zum Steuern, `--ota` und der
+Engineering-Schlüssel einen, der alles darf. Damit ein Geheimnis nicht in der Shell-Historie stehen
+bleibt, liest man es in die Umgebung ein, statt es in den Befehl zu tippen:
+
+```bash
+read -rs LGAL_ENG_KEY && export LGAL_ENG_KEY    # Schlüssel eintippen (er ist nicht zu sehen), dann Enter
+```
+
+Exit-Code 0: bestanden (Warnungen erlaubt), 1: eine Prüfung fehlgeschlagen, 2: nicht erreichbar oder
+Anmeldung abgelehnt. Der Engineering-Zugang einer Sitzung wird am Ende wieder gesperrt.
 
 ## Langzeittest am Gerät
 
@@ -697,7 +738,7 @@ Lauf vorzeitig und prüft, was bis dahin aufgezeichnet ist. Der Rechner muss den
 bleiben, z. B. auf dem Mac:
 
 ```bash
-LGAL_API_KEY=lgal_... LGAL_ENG_KEY=... caffeinate -i python3 tools/endurance.py lgal-doser-xxxx.local --log lauf.csv
+caffeinate -i python3 tools/endurance.py lgal-doser-xxxx.local --log lauf.csv
 ```
 
 Am Ende prüft es:
@@ -726,11 +767,14 @@ Anmeldung und Exit-Codes wie beim Abnahmetest.
 
 ## API
 
-Alle Endpunkte brauchen eine Sitzung oder einen API-Schlüssel (siehe [Zugang](#zugang)). Ohne
-Anmeldung erreichbar: `/login`, `/setup`, `/api/v1/auth/status`, `/api/v1/auth/login`,
+Alle Endpunkte brauchen eine Sitzung oder einen API-Schlüssel (siehe [Zugang](#zugang)): Für GET
+reicht einer, der nur liest; ändert eine Anfrage etwas, braucht sie einen zum Steuern; wo die Tabelle
+„voller Zugriff“ sagt und bei allen Endpunkten mit Engineering-Freischaltung muss er alles dürfen.
+Ohne Anmeldung erreichbar: `/login`, `/setup`, `/api/v1/auth/status`, `/api/v1/auth/login`,
 `/api/v1/auth/claim`, `/api/v1/auth/recover` und `GET /api/v1/system/language`. Vor dem Abschluss
-der Ersteinrichtung ist nur die Einrichtung offen (409 `setup_required`, siehe [Zugang](#zugang)). Die `engineering`-Endpunkte und
-alle `/api/v1/hw/…`-Endpunkte brauchen zusätzlich die Engineering-Freischaltung.
+der Ersteinrichtung ist nur die Einrichtung offen (409 `setup_required`, siehe [Zugang](#zugang)).
+Die `engineering`-Endpunkte und alle `/api/v1/hw/…`-Endpunkte brauchen zusätzlich die
+Engineering-Freischaltung.
 
 **Parameter:** Ein nicht angegebener Query-Parameter behält seinen Wert (Einstellungen) oder nimmt
 seinen Standard. Eine Zahl, die falsch geschrieben, leer oder außerhalb des Bereichs ist, ein zu
@@ -761,17 +805,17 @@ Anmelde-, Einrichtungs- und `/recovery`-Seite sowie in den Einstellungen der Web
 | GET | `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png` | Icon für den Home-Bildschirm (wie `/ui/apple-touch-icon.png`, das jede Seite nennt; Safari fragt von sich aus nach diesen Pfaden) |
 | GET | `/login` | Anmeldung, Passwort vergessen (Setup-WLAN), erstes eigenes Passwort |
 | GET | `/api/v1/net/status` | aktive Schnittstelle, LAN, WLAN (Zustand, RSSI, Fehlergrund), Setup-WLAN, `fallback_in_s` |
-| GET / PUT | `/api/v1/net/settings` | Einstellungen (JSON, siehe [Netzwerk](#netzwerk-m4)); PUT nimmt Teil-Dokumente |
+| GET / PUT | `/api/v1/net/settings` | Einstellungen (JSON, siehe [Netzwerk](#netzwerk-m4)); PUT (voller Zugriff) nimmt Teil-Dokumente |
 | POST / GET | `/api/v1/net/scan` | WLAN-Suche starten / Ergebnis (`idle\|running\|done\|failed`, stärkstes zuerst) |
-| POST / GET | `/api/v1/net/wlan/test` | Verbindungstest `{"ssid","password"?,"dhcp",…}` / Ergebnis (`ok` mit `ip`, `failed` mit `reason`) |
-| GET | `/api/v1/auth/status` | angemeldet?, Passwort gesetzt?, bleibt dieser Browser angemeldet (`remember`), wie viele tun es (`remembered`), Engineering-Restzeit, Wiederherstellung möglich? |
+| POST / GET | `/api/v1/net/wlan/test` | voller Zugriff: Verbindungstest `{"ssid","password"?,"dhcp",…}`, beginnt 1 s nach der Antwort (über WLAN ist das Gerät so lange nicht erreichbar) / jeder Schlüssel: Ergebnis (`ok` mit `ip`, `failed` mit `reason`) |
+| GET | `/api/v1/auth/status` | angemeldet?, Passwort gesetzt?, bleibt dieser Browser angemeldet (`remember`), wie viele tun es (`remembered`), Engineering-Restzeit, Wiederherstellung möglich?; mit einem API-Schlüssel, was er darf (`access`) |
 | POST | `/api/v1/auth/login` | `{"password","remember"?}` → Sitzungs-Cookie (`remember`: 90 Tage nach der letzten Nutzung angemeldet bleiben, auch über Neustarts); ohne Admin-Passwort 409 `password_not_set` |
 | POST | `/api/v1/auth/claim` | `{"device_password","new","language"?}` erstes Admin-Passwort, nur solange keins gesetzt ist; keine Sitzung |
 | POST | `/api/v1/auth/logout` | Sitzung beenden |
 | POST | `/api/v1/auth/logout_all` | alle Sitzungen beenden, auch gespeicherte (Sitzung); API-Schlüssel bleiben gültig |
 | POST | `/api/v1/auth/password` | `{"current","new"}` |
 | POST | `/api/v1/auth/recover` | `{"device_password","new"}`, nur aus dem Setup-WLAN |
-| GET / POST / DELETE | `/api/v1/auth/keys[?slot=1]` | API-Schlüssel auflisten / `{"name"}` anlegen (nach der Ersteinrichtung) / löschen |
+| GET / POST / DELETE | `/api/v1/auth/keys[?slot=1]` | API-Schlüssel auflisten / `{"name","access"?}` anlegen (`read`, `control` = Vorgabe oder `full`; nach der Ersteinrichtung) / löschen (Sitzung) |
 | POST / DELETE | `/api/v1/auth/engineering` | `{"key"}` freischalten / sperren |
 | GET | `/api/v1/system/info` | Modell und Board, Version, Partition, OTA-Status, Netz, Speicher, Zeit, Sprache, Links; `board_rev` (`"1.1"`), `eeprom_ok` (`false` = das EEPROM antwortet nicht) und auf einer Platine mit 24-V-Messung `supply` (`{"state":"ok"\|"low"\|"missing","volts"}`) |
 | GET / POST | `/api/v1/system/language?lang=en\|de\|fr\|es\|it\|nl\|pl\|tr\|zh` | Sprache der Oberfläche |
@@ -785,15 +829,15 @@ Anmelde-, Einrichtungs- und `/recovery`-Seite sowie in den Einstellungen der Web
 | GET | `/flags.js` | Flaggen der Sprachen und Stile der Sprachauswahl, für die Seiten und die Weboberfläche (ohne Anmeldung) |
 | GET | `/api/v1/system/log` | RAM-Log der letzten ~32 KB |
 | POST | `/api/v1/system/reboot` | Neustart: laufende Aufträge stoppen vorher wie mit dem Stopp-Knopf (die nicht gepumpte Menge wird gutgeschrieben, Verlauf `aborted`), neue warten (`locked`, eine geplante Dosis läuft nach dem Neustart); nach höchstens 2 s startet das Gerät trotzdem neu |
-| GET / DELETE | `/api/v1/system/coredump` | letzter Absturz-Dump (ELF) / löschen |
+| GET / DELETE | `/api/v1/system/coredump` | voller Zugriff: letzter Absturz-Dump (ELF) / löschen |
 | POST | `/api/v1/system/factory_reset` | `{"password":"…"}` – Werksreset mit Neustart; nur mit Browser-Sitzung (kein API-Schlüssel) und Admin-Passwort, Fehlversuche zählen wie beim Login (403 `wrong_password`, 429 `too_many_attempts`) |
-| POST | `/api/v1/ota/firmware` | Firmware-Upload (rohe `.bin`), abgelehnt solange eine Pumpe läuft |
+| POST | `/api/v1/ota/firmware` | voller Zugriff: Firmware-Upload (rohe `.bin`); 409 `pump_running` / `ota_in_progress` / `ota_unconfirmed` (das letzte Update wird noch geprüft, siehe [OTA-Update](#ota-update)) |
 | GET | `/api/v1/ota/release` | letzte Prüfung der Update-Quelle: `{"source","channel"(null = keine Wahl),"board","variant","current","auto_check","checking","checked_at"(null = noch nicht / Uhr unbekannt),"latest"(null = unbekannt),"available","notes"?,"error"?,"detail"?}` |
 | POST | `/api/v1/ota/release/check` | Quelle jetzt prüfen → 202 `started` (Ergebnis bei `GET /api/v1/ota/release`); 400 `no_source` |
-| POST | `/api/v1/ota/release/install` | neuere Version der Quelle installieren → 202 `started`, Fortschritt bei `GET /api/v1/ota/status`; Fehler dort u. a. `no_update`, `sha256_mismatch`, `manifest_invalid`, `no_build`; 409 `pump_running` / `ota_in_progress` |
-| POST | `/api/v1/ota/url` | Engineering. `{"url":"https://…"}` → 202 `started`, das Gerät lädt selbst; 400 `invalid_url` / `http_not_allowed`, 409 `pump_running` / `ota_in_progress` |
+| POST | `/api/v1/ota/release/install` | neuere Version der Quelle installieren → 202 `started`, Fortschritt bei `GET /api/v1/ota/status`; Fehler dort u. a. `no_update`, `sha256_mismatch`, `manifest_invalid`, `no_build`; 409 wie beim Upload |
+| POST | `/api/v1/ota/url` | Engineering. `{"url":"https://…"}` → 202 `started`, das Gerät lädt selbst; 400 `invalid_url` / `http_not_allowed`, 409 wie beim Upload |
 | GET | `/api/v1/ota/status` | `{"state":"idle\|running\|failed\|rebooting","source":"api\|mqtt","http","received","total","error"?,"detail"?}` |
-| GET / PUT | `/api/v1/ota/settings` | `{"source","channel","auto_check","allow_http"}`; `auto_check` ab Werk `true`, `allow_http` ab Werk `false`. `channel` `"stable"` (ab Werk) oder `"beta"`, `null`, solange es keine Wahl gibt; dann 409 `no_channel`. `source` und `allow_http` ändern nur mit Engineering (`source` oder `channel` geändert → sofortige Prüfung) |
+| GET / PUT | `/api/v1/ota/settings` | `{"source","channel","auto_check","allow_http"}`; `auto_check` ab Werk `true`, `allow_http` ab Werk `false`. `channel` `"stable"` (ab Werk) oder `"beta"`, `null`, solange es keine Wahl gibt; dann 409 `no_channel`. PUT braucht vollen Zugriff; `source` und `allow_http` ändern nur mit Engineering (`source` oder `channel` geändert → sofortige Prüfung) |
 | GET | `/api/v1/pumps` | Status, Kalibrierung, Rückzug, Limit, Behälter, Schlauch aller Pumpen; `fitted` = bestückt; `last` = der letzte Lauf, beim Ergebnis `fault` mit der Ursache in `fault` (wie in der [Historie](#historie-m6)) |
 | POST | `/api/v1/pumps/dose?pump=1&ml=1.5` | Dosieren (optional `tier=0..2`, ein anderer Wert: 400 `invalid_param`). Während einer Sperrzeit: 409 `collision_lock` mit `retry_at`/`retry_local`, `pump` (die sperrende Pumpe) und `ask`, oder 202 `queued` (Sperrzeit-Regel „vormerken“). Bei der Regel „nachfragen“ wiederholt der Aufrufer ihn mit `lock=queue` (warten) oder `lock=override` (trotzdem dosieren); bei jeder anderen Regel wird `lock=` abgelehnt (400) |
 | POST | `/api/v1/pumps/stop?pump=1..5` | sanfter Stopp, Rückzug läuft noch; verwirft eine vorgemerkte Dosis. Eine Pumpe nach der anderen, wie in der Weboberfläche (`pump=0` wird abgelehnt) |
@@ -811,8 +855,8 @@ Anmelde-, Einrichtungs- und `/recovery`-Seite sowie in den Einstellungen der Web
 | DELETE | `/api/v1/history` | Historie löschen und die heutigen Mengen und übersprungenen Dosen zurücksetzen (Engineering) |
 | GET | `/api/v1/backup?secrets=0\|1` | Datensicherung der ganzen Konfiguration (Engineering, siehe [Datensicherung](#datensicherung-m6)) |
 | POST | `/api/v1/backup?parts=system,network,pumps,engineering,mqtt,auth` | Sicherung einspielen (Engineering); erst alles prüfen, dann die gewählten Teile übernehmen; 409 `pump_busy` solange eine Pumpe läuft, 409 mit dem Grund, wenn die Zeitpläne danach nicht passen würden (siehe [Datensicherung](#datensicherung-m6)) |
-| GET / PUT | `/api/v1/mqtt` | MQTT-Einstellungen (ohne Passwort, `password_set`), Basis-Topic und Port in Gebrauch, `name_topic` (Basis-Topic mit dem aktuellen Hostnamen), Verbindungsstatus `disabled\|connecting\|connected` mit letztem Fehler, CA-Info; PUT teilweise, Passwort weglassen = behalten, `""` = löschen |
-| PUT / DELETE | `/api/v1/mqtt/ca` | CA-Zertifikat(e) als PEM-Text im Body (max. 8 KB, wird geprüft) bzw. entfernen (409 `ca_in_use`, solange TLS „eigenes CA-Zertifikat“ aktiv ist) |
+| GET / PUT | `/api/v1/mqtt` | MQTT-Einstellungen (ohne Passwort, `password_set`), Basis-Topic und Port in Gebrauch, `name_topic` (Basis-Topic mit dem aktuellen Hostnamen), Verbindungsstatus `disabled\|connecting\|connected` mit letztem Fehler, CA-Info; PUT (voller Zugriff) teilweise, Passwort weglassen = behalten, `""` = löschen; die Antwort kommt sofort, die Verbindung wechselt im Hintergrund |
+| PUT / DELETE | `/api/v1/mqtt/ca` | voller Zugriff: CA-Zertifikat(e) als PEM-Text im Body (max. 8 KB, wird geprüft) bzw. entfernen (409 `ca_in_use`, solange TLS „eigenes CA-Zertifikat“ aktiv ist); unterbrochen wird nur eine Verbindung, die es benutzt |
 | GET / POST | `/api/v1/engineering/dosing?…` | Engineering: `retract_rev`, `calib_ml`, `tier1_rpm`…`tier3_rpm`, `prime_max_s`, `prime_heartbeat_ms`, `min_dose_ml`, `tube_life_h`, `limit_mode=calendar_day\|rolling_24h`, `warn_days` (Warnung, wenn der Behälter weniger Tage reicht, Standard 7), `low_days` (Alarm „fast leer“, Standard 4; je 0 = aus, Alarm höchstens gleich Warnung); 409 `dose_too_small` mit der Pumpe (siehe unten) für ein `min_dose_ml` über einer Dosis eines gespeicherten Zeitplans, und 409 `speed_too_high` für eine Geschwindigkeit, die eine Pumpe mit ihren Mikroschritten nicht erreicht (`pump`, dazu `max_rpm` = die höchste, die sie schafft, siehe [Schritt-Takte](#hardware-m1)); geändert wird dann nichts |
 | GET / PUT | `/api/v1/pumps/schedule?pump=1` | Zeitplan einer Pumpe (JSON, siehe unten) + Zeitraster `grid_min` + heutige Dosen |
 | GET | `/api/v1/pumps/boost?pump=1&days=3` | Vorschau eines jetzt gestarteten Boosts über `days=1..30` oder `doses=1..100`: `doses` = geplante Dosen des Zeitraums (0 = keine, der Start antwortet `no_slots`), `end_utc`/`end_local` = sein Ende (Tage: jetzt + Tage × 24 h, Dosen: die letzte davon) |
@@ -849,7 +893,7 @@ idf.py coredump-info -c coredump.elf
 | Speicherprüfung | Schreibt eine Funktion über das Ende eines Puffers auf ihrem Stack hinaus, gibt es einen Absturzbericht und einen Neustart, die Pumpen zuerst aus, statt mit beschädigten Daten weiterzulaufen (`CONFIG_COMPILER_STACK_CHECK_MODE_NORM`). |
 | Notbetrieb | Ein Gerät, das immer wieder abstürzt, dosiert kaum noch. Nach drei Abstürzen in Folge (oder Neustarts durch den Watchdog, jeweils weniger als 10 min nach dem Start) startet es ohne Netzwerk und alles, was daran hängt (LAN, WLAN, Webserver, MQTT, Updates), und dosiert nach seinen Zeitplänen weiter; die LED blinkt rot, in der Historie steht `emergency`. Nach einer Stunde, sobald keine Pumpe etwas zu tun hat, startet es mit Netzwerk neu. Noch ein Absturz führt sofort zurück in den Notbetrieb, 10 min ohne Absturz beenden das Zählen. Stürzt es ohne Netzwerk auch dreimal ab, liegt es nicht daran, und es startet wieder mit Netzwerk. Strom weg oder der Taster, 3 s gehalten, beendet den Notbetrieb sofort. Der Zähler liegt im RTC-Speicher, den ein Neustart so lässt, wie er ist (`doser/emergency.h`, Host-getestet). |
 | Motor nicht angeschlossen | Ein Lauf endet mit dem Fehler `motor_open`, wenn ein Motor nicht eingesteckt oder eine seiner Leitungen gebrochen ist. Das Open-Load-Flag des Treibers allein sagt das nicht, es kann auch bei einem drehenden Motor gesetzt sein; zusätzlich muss die Stromregelung an ihre Grenze gegangen sein (PWM_SCALE_SUM = 255, ein angeschlossener Motor braucht etwa 150 bei 600 U/min und 1 A), fünf Messungen in Folge. Laut Datenblatt dauert das bis etwa 2 ml; kleinere Dosen zählen zusammen, dann stoppt eine der nächsten. Was die Schritte seit dem Setzen des Flags gemacht haben, zählt nicht als dosiert. Eine erzwungene Fahrt des [Engineering-Menüs](#engineering-menü-m6) läuft auch ohne Motor. Ein verstopfter Schlauch oder ein blockierter Motor wird nicht erkannt. |
-| Uhr | DS3231 speichert UTC. Start: Zeit aus RTC. NTP stellt die RTC nach, und zwar phasengenau zum Sekundenbeginn und erst ab 0,5 s Abweichung oder solange ihr Oszillator-Stopp-Flag gesetzt ist (das Stellen löscht das Flag; solange es gesetzt ist, traut ein Start der RTC-Zeit nicht). Dazwischen misst die Firmware bei jedem NTP-Abgleich die Abweichung an der Sekundenflanke; nach mindestens einem Tag ergibt das die Drift in ppm, die den Aging-Offset korrigiert (etwa 0,1 ppm pro Schritt). Ohne Zeitserver gibt es keine Referenz: dann wird der Aging-Offset im Engineering von Hand gesetzt, mit Zeitserver lehnt die Firmware einen Handwert ab (409 `ntp_active`). Hatte das Uhrenmodul beim Start die Zeit verloren (Oszillator stand, obwohl die Firmware die Uhr schon einmal gestellt hatte), meldet `rtc_lost` in `/api/v1/system/time`: Pufferbatterie prüfen. Findet der erste NTP-Abgleich danach die RTC-Zeit weniger als 0,5 s daneben, lief die RTC weiter und nur ihr Flag war gesetzt: `rtc_lost` wird wieder gelöscht. All das steckt im Core (`lgal/rtc.h`, `lgal/rtc_trim.h`), sein Zustand im NVS (`lgal`/`rtctrim`); der Zustand von Firmware bis 0.1.6 (`hw`/`rtctrim`) wird beim ersten Start übernommen (`doser/rtc_trim_adopt.h`) und bleibt für einen Rollback erhalten. Ohne NTP stündlicher Abgleich aus der RTC. Zeitzone POSIX (`CET-1CEST,M3.5.0,M10.5.0/3`) und NTP-Server (Standard `pool.ntp.org`, leer = aus) über `/api/v1/system/time` einstellbar, gespeichert in NVS. |
+| Uhr | DS3231 speichert UTC. Start: Zeit aus RTC. NTP stellt die RTC nach, und zwar phasengenau zum Sekundenbeginn und erst ab 0,5 s Abweichung oder solange ihr Oszillator-Stopp-Flag gesetzt ist (das Stellen löscht das Flag; solange es gesetzt ist, traut ein Start der RTC-Zeit nicht). Dazwischen misst die Firmware bei jedem NTP-Abgleich die Abweichung an der Sekundenflanke; nach mindestens einem Tag ergibt das die Drift in ppm, die den Aging-Offset korrigiert (etwa 0,1 ppm pro Schritt). Ohne Zeitserver gibt es keine Referenz: dann wird der Aging-Offset im Engineering von Hand gesetzt, mit Zeitserver lehnt die Firmware einen Handwert ab (409 `ntp_active`). Hatte das Uhrenmodul beim Start die Zeit verloren (Oszillator stand, obwohl die Firmware die Uhr schon einmal gestellt hatte), meldet `rtc_lost` in `/api/v1/system/time`: Pufferbatterie prüfen. Findet der erste NTP-Abgleich danach die RTC-Zeit weniger als 0,5 s daneben, lief die RTC weiter und nur ihr Flag war gesetzt: `rtc_lost` wird wieder gelöscht. Im Betrieb fragt das Gerät das Modul jede Minute: Nach drei Fehlern in Folge wird `rtc_ok` false und der Alarm `rtc_fault` beginnt, die erste gute Antwort beendet ihn. All das steckt im Core (`lgal/rtc.h`, `lgal/rtc_trim.h`), sein Zustand im NVS (`lgal`/`rtctrim`); der Zustand von Firmware bis 0.1.6 (`hw`/`rtctrim`) wird beim ersten Start übernommen (`doser/rtc_trim_adopt.h`) und bleibt für einen Rollback erhalten. Ohne NTP stündlicher Abgleich aus der RTC. Zeitzone POSIX (`CET-1CEST,M3.5.0,M10.5.0/3`) und NTP-Server (Standard `pool.ntp.org`, leer = aus) über `/api/v1/system/time` einstellbar, gespeichert in NVS. |
 | EEPROM | AT24C32 auf 0x57 (Adresspins A0–A2 offen) mit Seitenschreiben + ACK-Polling. Hält Laufzustand und Zeitplan-Fortschritt jeder Pumpe (siehe unten). Ein Zugriff macht mehrere Versuche, und jedes Schreiben wird zurückgelesen. Solange der Baustein nicht arbeitet, warnt das Gerät (`eeprom_fault`, LED gelb) und prüft ihn jede Minute erneut. Beim Start listet das Log alle I²C-Adressen, die antworten. |
 | 24-V-Messung | Nur Platine v1.1 (`provision.py --board-rev 1.1`; auf v1.0 ist GPIO 6 offen und wird nie angefasst): GPIO 6 (ADC1, 12 dB, kalibriert, Mittel aus 16 Messungen) × 11. Siehe [24-V-Versorgung](#24-v-versorgung-platine-v11). |
 
@@ -986,7 +1030,7 @@ zurück.
 | `container` | Behälter gesetzt oder nachgefüllt (`remaining_ml`, `capacity_ml`; `since_empty_ml`, wenn seit leer eine Menge dosiert oder ausgelassen wurde) |
 | `calibration` | übernommene Kalibrierung (`ul_per_rev`, `measured_ml`, `target_ml`) |
 | `tube` | Schlauchzähler gesetzt (`hours`) |
-| `alarm` | Beginn eines Alarms: `container_low`, `container_empty` (bei 0 ml zusammen mit `container_low`, beide enden beim Nachfüllen), `tube_worn`, `driver_unavailable` (der Treiber einer Pumpe antwortet nicht), `rtc_fault`, `eeprom_fault`, `supply_missing`, `supply_low` (Pumpe 0 = Gerät); Treiberfehler, Tageslimit und ausgefallene oder verpasste Dosen stehen schon als Ergebnis bzw. ausgelassene Dosis drin |
+| `alarm` | Beginn eines Alarms: `container_low`, `container_empty` (bei 0 ml zusammen mit `container_low`, beide enden beim Nachfüllen), `tube_worn`, `driver_unavailable` (der Treiber einer Pumpe antwortet nicht), `rtc_fault` (das Uhrenmodul antwortet nicht oder hat keine gültige Zeit), `eeprom_fault`, `supply_missing`, `supply_low` (Pumpe 0 = Gerät); Treiberfehler, Tageslimit und ausgefallene oder verpasste Dosen stehen schon als Ergebnis bzw. ausgelassene Dosis drin |
 | `alarm_end` | Ende eines Alarms, gleiche Codes |
 | `boost` | `started` (`total_ml`, `days` oder `doses`), `cancelled` (von Hand, `done_ml` bis dahin), `finished` (von selbst: alle Dosen gegeben oder Zeitraum vorbei, `done_ml`) |
 | `mode` | Betriebsart geändert (`mode`: `auto`, `manual_only`, `disabled`) |
@@ -1089,7 +1133,7 @@ Behälterinhalt, Zähler und Verlauf gehören nicht dazu. Beim Export wählbar:
 | Variante | Inhalt |
 |---|---|
 | ohne Passwörter | kein WLAN- und MQTT-Passwort, keine Zugangsdaten; beim Einspielen bleibt das gespeicherte WLAN-Passwort, wenn das Netz (SSID) gleich ist, und das MQTT-Passwort bei gleichem Broker und Benutzer |
-| mit Passwörtern | zusätzlich WLAN- und MQTT-Passwort (Klartext) sowie Admin-Passwort und API-Schlüssel (nur als PBKDF2- bzw. SHA-256-Hash, wie im Gerät gespeichert) |
+| mit Passwörtern | zusätzlich WLAN- und MQTT-Passwort (Klartext) sowie Admin-Passwort und API-Schlüssel samt ihren Rechten (nur als PBKDF2- bzw. SHA-256-Hash, wie im Gerät gespeichert) |
 
 Beim Einspielen zeigt die Seite Gerät, Firmware und Datum der Sicherung und lässt die Teile
 wählen; Netzwerk und Zugangsdaten sind vorab abgewählt. Die Firmware prüft das ganze Dokument
@@ -1123,15 +1167,15 @@ Eingabe.
 | F · Datensicherung | Ganzes Gerät sichern und wiederherstellen (siehe [Datensicherung](#datensicherung-m6)). |
 
 Der Werksreset (Wartungsseite oder Taster 10 s) stoppt alle Pumpen, löscht das EEPROM (Laufzustand von
-Dosierung und Zeitplan: Zähler, Behälter, Schlauchstunden), NVS und die Datenpartition und
-startet neu im Einrichtungsmodus.
+Dosierung und Zeitplan: Zähler, Behälter, Schlauchstunden), NVS, die Datenpartition und den letzten
+Absturzbericht und startet neu im Einrichtungsmodus.
 
 ## Taster und LED
 
 | Taster (GPIO0) | Aktion beim Loslassen | LED während des Haltens |
 |---|---|---|
 | ≥ 3 s | Setup-WLAN für 30 min (auch zum Zurücksetzen des Admin-Passworts); ohne Webserver (Notbetrieb) stattdessen ein Neustart mit Netzwerk | Weiß |
-| ≥ 10 s | Werkseinstellungen (Pumpen stoppen, EEPROM, NVS und Datenpartition löschen) | Rot |
+| ≥ 10 s | Werkseinstellungen (Pumpen stoppen, EEPROM, NVS, Datenpartition und Absturzbericht löschen) | Rot |
 
 Beim Einschalten gedrückt = ESP-Download-Modus (Hardware). Ein dauerhaft gedrückter
 Taster löst nichts aus, solange er nicht einmal losgelassen wurde.
