@@ -143,6 +143,12 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Saving the MQTT settings no longer holds up the web server. When the broker did not answer, ending the
   old connection took 10 seconds and more, and the device answered nobody in that time, neither the web
   UI nor Home Assistant; the pumps went on dosing. The connection changes in the background now.
+- A ping sensor in Home Assistant that uses the `.local` name could show the device as offline most
+  of the time although it was running. Since 0.1.7 the device also had an internal IPv6 address
+  (`fe80::…`), and Home Assistant may pick that one. Such an address is only valid together with the
+  network interface to send to; that part gets lost in Home Assistant, so the ping did not arrive. Now
+  the device has IPv4 only again and says so when a program asks for IPv6, so the web UI still opens by
+  its name without a wait.
 
 ## 0.1.7 – 2026-12-28
 
