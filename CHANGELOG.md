@@ -52,6 +52,10 @@ All notable changes to the LGAL Doser firmware. The format follows
   empty container, supply …), it was dropped without a trace. The history now names it and the reason.
 - Pump page: when a run had ended because the 24 V supply failed (board v1.1), the line "Last run"
   showed an internal name instead of the reason.
+- Web UI: the settings of a pump kept the values from the moment its page was opened, and saving sent
+  them all. A changed name could therefore put back what had been changed in the meantime in another
+  browser or by Home Assistant, e.g. the mode or the daily limit. Now the open page takes such
+  changes over within seconds, and saving only sends what was changed in it.
 - Memory chip (EEPROM) of the clock module: if it did not answer once at a start, the device went on
   with an old state from the flash, or with none, and container levels, the amounts of the day and the
   progress of the schedules were wrong. Now it tries several times, keeps a copy in the flash that

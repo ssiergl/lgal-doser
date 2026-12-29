@@ -10,7 +10,7 @@ import { add, decimalSep, getLang, num, t } from 'lgal/lib/i18n.js';
 import { usePrefs } from 'lgal/lib/prefs.js';
 import { hub } from 'lgal/lib/hub.js';
 import { useStore } from 'lgal/lib/store.js';
-import { Amount, Ic, Seg, ask, parseNum, useMsg } from 'lgal/lib/ui.js';
+import { Amount, Ic, Seg, ask, parseNum, useDraft, useMsg } from 'lgal/lib/ui.js';
 import { reloadPumps, reloadSched } from '../lib/data.js';
 import { HoldButton } from '../lib/hold.js';
 import { Container, PumpStats, PumpTabs, alerts, dosesText, fittedOf, pumpColor, pumpName, resultOf, sinceEmpty,
@@ -589,38 +589,61 @@ function recalOptions(cur) {
   return ms.map(m => [m, m ? t('pset.recal.m', { m }) : t('pset.recal.off')]);
 }
 
+// Form values of the settings as the device has them
+const settingsOf = p => ({
+  name: p.name, mode: p.mode, tier: p.speed.tier, retract: p.retract.setting,
+  retractRev: numText(p.retract.setting === 'own' ? p.retract.rev : p.retract.global_rev, 3),
+  limit: p.daily.limit_ml ? mlText(p.daily.limit_ml) : '0',
+  dir: p.direction, recal: p.calibration.remind_months, empty: p.container.on_empty || 'continue',
+  warn: p.container.own_warn_days ? String(p.container.own_warn_days) : '',
+  low: p.container.own_low_days ? String(p.container.own_low_days) : '',
+});
+
+// What the user changed in the form, as parameters of the request (null: a value is not valid).
+// Nothing else is sent: what changed elsewhere meanwhile (another browser, Home Assistant) stays.
+function settingsChanges(f, p, pro) {
+  const base = settingsOf(p), edited = k => f[k] !== base[k];
+  const amount = v => (v.trim() === '' ? 0 : parseNum(v));
+  const q = {};
+  if (edited('name')) q.name = f.name.trim();
+  if (edited('mode')) q.mode = f.mode;
+  if (edited('recal')) q.remind_months = f.recal;
+  if (p.container.tracked && edited('empty')) q.on_empty = f.empty;
+  if (!pro) return q;
+  if (edited('tier')) q.tier = f.tier;
+  if (edited('dir')) q.direction = f.dir;
+  if (edited('limit')) {
+    const v = amount(f.limit);
+    if (Number.isNaN(v)) return null;
+    q.daily_limit_ml = dec(v);
+  }
+  if (f.retract !== 'own') {
+    if (edited('retract')) q.retract_rev = f.retract;
+  } else if (edited('retract') || edited('retractRev')) {
+    const v = parseNum(f.retractRev);
+    if (!(v > 0 && v <= 2)) return null;
+    q.retract_rev = dec(v);
+  }
+  for (const k of ['warn', 'low']) {
+    if (!edited(k)) continue;
+    const v = amount(f[k]);
+    if (!(Number.isInteger(v) && v <= 60)) return null;
+    q[k + '_days'] = v;
+  }
+  return q;
+}
+
 function SettingsCard({ p, pro }) {
-  const [f, setF] = useState(null);
+  // Follows the device in the fields the user has not changed
+  const [f, setF] = useDraft(settingsOf(p), [p]);
   const msg = useMsg();
-  // Form values from the device; again after switching pump
-  useEffect(() => {
-    setF({
-      name: p.name, mode: p.mode, tier: p.speed.tier, retract: p.retract.setting,
-      retractRev: numText(p.retract.setting === 'own' ? p.retract.rev : p.retract.global_rev, 3),
-      limit: p.daily.limit_ml ? mlText(p.daily.limit_ml) : '0',
-      dir: p.direction, recal: p.calibration.remind_months, empty: p.container.on_empty || 'continue',
-      warn: p.container.own_warn_days ? String(p.container.own_warn_days) : '',
-      low: p.container.own_low_days ? String(p.container.own_low_days) : '',
-    });
-    msg.clear();
-  }, [p.pump]);
-  if (!f) return null;
   const set = patch => setF(prev => ({ ...prev, ...patch }));
   const save = e => {
     e.preventDefault();
-    const q = { pump: p.pump, name: f.name.trim(), mode: f.mode, remind_months: f.recal };
-    if (p.container.tracked) q.on_empty = f.empty;
-    if (pro) {
-      const lim = f.limit.trim() === '' ? 0 : parseNum(f.limit);
-      const rr = f.retract === 'own' ? parseNum(f.retractRev) : 0;
-      const pc = v => (v.trim() === '' ? 0 : parseNum(v));
-      const w = pc(f.warn), l = pc(f.low);
-      const pcBad = v => !(Number.isInteger(v) && v >= 0 && v <= 60);
-      if (Number.isNaN(lim) || Number.isNaN(rr) || rr > 2 || (f.retract === 'own' && !(rr > 0)) || pcBad(w) || pcBad(l)) { msg.err({ code: 'invalid_param' }); return; }
-      Object.assign(q, { tier: f.tier, daily_limit_ml: dec(lim), retract_rev: f.retract === 'own' ? dec(rr) : f.retract, direction: f.dir,
-        warn_days: w, low_days: l });
-    }
-    api('POST', 'api/v1/pumps/settings?' + qs(q)).then(() => { msg.ok(t('pset.ok')); refresh(); }).catch(msg.err);
+    const q = settingsChanges(f, p, pro);
+    if (!q) { msg.err({ code: 'invalid_param' }); return; }
+    api('POST', 'api/v1/pumps/settings?' + qs({ pump: p.pump, ...q }))
+      .then(() => { msg.ok(t('pset.ok')); refresh(); }).catch(msg.err);
   };
   const hint = !pro && proActive(p);
   return html`<section class="card"><h2>${t('pset.title')}</h2>

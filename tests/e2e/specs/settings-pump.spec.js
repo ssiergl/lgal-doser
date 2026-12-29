@@ -297,6 +297,41 @@ test('off stops the dose that runs at that moment', async ({ page, cleanup }) =>
   await restore();
 });
 
+// Another browser or Home Assistant changes the pump while its page is open
+test('changes made elsewhere stay, and the open form takes them over', async ({ page, cleanup }) => {
+  await open(page, '#/pump/2');
+  const settings = cleanup(await keep(page, 2));
+  const { remaining_ml } = (await pumpOf(page, 2)).container;
+  const content = cleanup(() => page.request.post('/api/v1/pumps/container?pump=2&remaining_ml=' + remaining_ml));
+  const elsewhere = async q => expect((await page.request.post('/api/v1/pumps/settings?pump=2&' + q)).ok()).toBe(true);
+  const sent = [];
+  page.on('request', r => { if (r.url().includes('/pumps/settings?')) sent.push([...new URL(r.url()).searchParams.keys()]); });
+  await proMode(page);
+  const s = card(page, 'Settings');
+  const limit = s.getByRole('textbox', { name: /^Daily limit/ });
+
+  // saved before the page has loaded the change: only the name goes out
+  await s.getByRole('textbox', { name: 'Name' }).fill('Calcium 2');
+  await elsewhere('mode=manual_only&daily_limit_ml=55');
+  await saveSettings(page);
+  expect(await pumpOf(page, 2)).toMatchObject({ name: 'Calcium 2', mode: 'manual_only', daily: { limit_ml: 55 } });
+  await expect(s.getByRole('radio', { name: 'Manual only' })).toHaveAttribute('aria-checked', 'true');
+  await expect(limit).toHaveValue('55');
+
+  // the page loads the pumps again while a value is typed in, but not saved yet: it stays
+  await limit.fill('66');
+  await elsewhere('mode=auto&direction=ccw');
+  await page.locator('section.card.hero').getByRole('button', { name: 'Refilled' }).click();
+  await expect(s.getByRole('radio', { name: 'Automatic' })).toHaveAttribute('aria-checked', 'true');
+  await expect(s.getByRole('radio', { name: 'Counter-clockwise (CCW)' })).toHaveAttribute('aria-checked', 'true');
+  await expect(limit).toHaveValue('66');
+  await saveSettings(page);
+  expect(await pumpOf(page, 2)).toMatchObject({ mode: 'auto', direction: 'ccw', daily: { limit_ml: 66 } });
+  expect(sent).toEqual([['pump', 'name'], ['pump', 'daily_limit_ml']]);
+  await settings();
+  await content();
+});
+
 test('name: an emptied field takes the name away', async ({ page, cleanup }) => {
   await open(page, '#/pump/1');
   const restore = cleanup(await keep(page, 1));
