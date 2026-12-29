@@ -174,6 +174,9 @@ static void test_daily() {
     d.add(ev(Kind::Skip, 2, 500, 0, 1, "daily_limit"), local_at(kDay, 9, 0));
     d.add(ev(Kind::Skip, 2, 0, 0, 4, "missed"), local_at(kDay, 10, 0));
     d.add(ev(Kind::Skip, 2, 500, 0, 1, "plan_changed"), local_at(kDay, 11, 0));  // on purpose: no skipped dose
+    auto by_hand = ev(Kind::Skip, 2, 500, 0, 1, "delay_timeout");  // it waited for a lock time: not of the plan
+    by_hand.source = Source::Api;
+    d.add(by_hand, local_at(kDay, 12, 0));
     d.add(ev(Kind::Dose, 0, 1000, 1000), local_at(kDay, 9, 0));        // no pump
     CHECK(d.dosed_ul[6][0] == 1800 && d.doses[6][0] == 2);
     CHECK(d.dosed_ul[0][2] == 2000 && d.doses[0][2] == 1);

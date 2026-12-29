@@ -37,6 +37,10 @@ enum class Direction : uint8_t { Keep, Cw, Ccw };
 const char* activity_str(Activity a);
 const char* phase_str(Phase p);
 const char* trigger_str(Trigger t);
+// Who a dose comes from, as the history names it
+inline history::Source source_of(Trigger t) { return static_cast<history::Source>(static_cast<uint8_t>(t) + 1); }
+static_assert(static_cast<int>(history::Source::Manual) == 1 + static_cast<int>(Trigger::Manual) &&
+              static_cast<int>(history::Source::Mqtt) == 1 + static_cast<int>(Trigger::Mqtt));
 
 struct Status {
     Activity activity;

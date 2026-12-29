@@ -31,6 +31,8 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Schedule: a dose that was due and waited, e.g. for a lock time, was dropped without a trace when the
   schedule of its pump was saved or a backup restored. Now it stays if the new schedule has it as well;
   otherwise the history says that it did not run.
+- Dose by hand that waits for the end of a lock time: when it could not start then either (daily limit,
+  empty container, supply …), it was dropped without a trace. The history now names it and the reason.
 - Pump page: when a run had ended because the 24 V supply failed (board v1.1), the line "Last run"
   showed an internal name instead of the reason.
 

@@ -174,6 +174,8 @@ test('events: the text of every kind', async ({ page }) => {
     [ev('skip', 1, 'schedule', 'delay_timeout', { target_ml: 2, count: 1 }), 'Skipped', '2 ml', 'waited too long', 'warn'],
     [ev('skip', 2, 'schedule', 'daily_limit', { target_ml: 2, count: 1 }), 'Skipped', '2 ml', 'daily limit reached', 'warn'],
     [ev('skip', 5, 'schedule', 'container_empty', { target_ml: 2, count: 1 }), 'Skipped', '2 ml', 'container empty', 'warn'],
+    [ev('skip', 4, 'schedule', 'plan_changed', { target_ml: 2, count: 1 }), 'Skipped', '2 ml', 'schedule changed', 'mut'],
+    [ev('skip', 4, 'manual', 'delay_timeout', { target_ml: 3, count: 1 }), 'Skipped · manual', '3 ml', 'waited too long', 'warn'],
     [ev('container', 2, 'manual', 'set', { remaining_ml: 1500, capacity_ml: 2000 }), 'Container · manual', /^1,?500 of 2,?000 ml$/, 'changed', 'mut'],
     [ev('container', 5, 'manual', 'set', { remaining_ml: 500, capacity_ml: 500, since_empty_ml: 4.5 }), 'Container · manual', '500 of 500 ml · 4.5 ml since empty', 'changed', 'mut'],
     [ev('calibration', 1, 'manual', 'set', { ul_per_rev: 255.73, measured_ml: 9.87, target_ml: 10 }), 'Calibration · manual', '0.2557 ml/rev. · measured 9.87 of 10 ml', 'changed', 'mut'],

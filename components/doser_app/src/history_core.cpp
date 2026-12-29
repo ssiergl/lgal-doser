@@ -96,7 +96,9 @@ const char* run_fault(const Event& e) {
     return cause && cause < kCodeCount && std::strcmp(code_str(e.code), "fault") == 0 ? kCodes[cause] : nullptr;
 }
 
-bool counted_skip(const Event& e) { return e.kind == Kind::Skip && e.code != code_of(kPlanChanged); }
+bool counted_skip(const Event& e) {
+    return e.kind == Kind::Skip && e.source == Source::Schedule && e.code != code_of(kPlanChanged);
+}
 
 // Layout (little endian): utc u32 | kind u8 | pump u8 | source u8 | code u8 |
 // target u32 | done u32 | value i32 | reserved 3 | crc8 over bytes 0..22

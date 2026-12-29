@@ -131,12 +131,13 @@ void count_skips(PumpRt& r, int n, int64_t now) {
     r.run.skipped += n;
 }
 
-void log_skip(int p, const char* reason, uint32_t ul, int count, int64_t now) {
+void log_skip(int p, const char* reason, uint32_t ul, int count, int64_t now,
+              history::Source source = history::Source::Schedule) {
     history::Event e;
     e.utc = static_cast<uint32_t>(now);
     e.kind = history::Kind::Skip;
     e.pump = static_cast<uint8_t>(p + 1);
-    e.source = history::Source::Schedule;
+    e.source = source;
     e.code = history::code_of(reason);
     e.target_ul = ul;
     e.value = count;
@@ -340,8 +341,14 @@ bool run_queue(int p, int64_t now) {
     const char* e = dosing::dose(p, r.q_ul, r.q_trigger, r.q_tier, &retry);
     if (e && wait_on(p, r.q_wait, e, retry, now)) return false;
     r.queued = false;
-    if (e) ESP_LOGW(TAG, "Pump %d: queued dose dropped: %s", p + 1, is_wait(e) ? "delay_timeout" : e);
-    else ESP_LOGI(TAG, "Pump %d: queued dose started", p + 1);
+    if (!e) {
+        ESP_LOGI(TAG, "Pump %d: queued dose started", p + 1);
+        return true;
+    }
+    // whoever wanted it was told "queued": the history has to say that it did not run
+    const char* why = is_wait(e) ? "delay_timeout" : e;
+    log_skip(p, why, r.q_ul, 1, now, dosing::source_of(r.q_trigger));
+    ESP_LOGW(TAG, "Pump %d: queued dose of %" PRIu32 " ul dropped: %s", p + 1, r.q_ul, why);
     return true;
 }
 

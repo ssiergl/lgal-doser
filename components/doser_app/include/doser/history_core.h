@@ -96,7 +96,8 @@ inline int32_t fault_bits(const char* cause) { return int32_t(code_of(cause)) <<
 const char* run_fault(const Event& e);
 // Reason of a "skip": a dose waited to start, and the plan saved meanwhile does not have it any more
 constexpr const char* kPlanChanged = "plan_changed";
-// A "skip" that counts as a skipped dose: not one that a new plan took away on purpose
+// A "skip" that counts as a skipped dose of the plan: not one that a new plan took away on purpose,
+// nor a dose by hand that was dropped while it waited for a lock time
 bool counted_skip(const Event& e);
 
 void encode(const Event& e, uint8_t (&out)[kRecordSize]);

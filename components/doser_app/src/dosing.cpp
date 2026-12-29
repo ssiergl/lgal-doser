@@ -96,7 +96,7 @@ void log_event(history::Kind kind, int i, Trigger trigger, const char* code, uin
     history::Event e;
     e.kind = kind;
     e.pump = static_cast<uint8_t>(i + 1);
-    e.source = static_cast<history::Source>(static_cast<uint8_t>(trigger) + 1);
+    e.source = source_of(trigger);
     e.code = history::code_of(code);
     e.target_ul = target_ul;
     e.done_ul = done_ul;

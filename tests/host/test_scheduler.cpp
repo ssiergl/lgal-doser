@@ -1013,8 +1013,15 @@ static bool waits(int p, const char* reason) {
 static int skips(int p, size_t n0) {
     int n = 0;
     for (size_t k = n0; k < sim::events.size(); ++k)
-        if (sim::events[k].kind == history::Kind::Skip && sim::events[k].pump == p + 1) n += sim::events[k].value;
+        if (history::counted_skip(sim::events[k]) && sim::events[k].pump == p + 1) n += sim::events[k].value;
     return n;
+}
+
+// The last entry of pump p: a dose by hand (from the web UI) of ul that was dropped while it waited
+static bool dropped(int p, const char* reason, uint32_t ul) {
+    const auto* e = sim::last_event(history::Kind::Skip, p + 1);
+    return e && e->source == history::Source::Manual && e->target_ul == ul && e->value == 1 && is_code(e, reason) &&
+           e->utc + 2 >= uint32_t(sim::utc());
 }
 
 // A lock time ends by itself: a dose waits for it, however long it takes, also when the other pump
@@ -1079,6 +1086,14 @@ static void test_long_lock() {
     sim::run_until(end + 2);
     CHECK(!scheduler::status(3).delayed && !scheduler::status(3).queued && skips(3, e0) == 1);
     CHECK_STR(scheduler::status(3).last_skip_reason, "delay_timeout");
+    int by_hand_n = 0;  // the dose by hand has its own entry, and the count of the schedule goes without it
+    for (size_t k = e0; k < sim::events.size(); ++k) {
+        const auto& e = sim::events[k];
+        if (e.kind != history::Kind::Skip || e.source != history::Source::Manual) continue;
+        CHECK(e.pump == 4 && e.target_ul == 300 && is_code(&e, "delay_timeout"));
+        ++by_hand_n;
+    }
+    CHECK(by_hand_n == 1 && scheduler::status(3).skipped == 1);
     sim::locked = false;
     sim::run_until(at(17, 0));
     CHECK(total(3) == b + 3300);
@@ -1096,6 +1111,24 @@ static void test_long_lock() {
     sim::run_for(10);
     CHECK(total(3) == b + 4300 && !scheduler::status(3).delayed);
 
+    // a dose by hand that the daily limit stops at the end of the lock time is no skipped one either
+    next_day();
+    lock_3_4(60);
+    sim::run_until(at(6, 0));
+    CHECK_STR(by_hand(2, 1000), "started");
+    sim::run_until(at(6, 10));
+    CHECK_STR(by_hand(3, 300), "queued");
+    auto limit = dosing::settings(3);
+    limit.daily_limit_ul = 200;
+    CHECK(dosing::set_settings(3, limit) == nullptr);
+    sim::run_until(at(7, 0, 1));
+    CHECK(!scheduler::status(3).queued && dropped(3, "daily_limit", 300));
+    CHECK(scheduler::status(3).skipped == 0 && skips(3, e0) == 1);
+    limit.daily_limit_ul = 0;
+    CHECK(dosing::set_settings(3, limit) == nullptr);
+    sim::run_until(at(8, 0, 30));
+    CHECK(total(3) == b + 5300);  // the plan goes on
+
     // switched off while its dose waits: the plan rests, nothing waits any more
     next_day();
     lock_3_4(300);
@@ -1103,15 +1136,18 @@ static void test_long_lock() {
     CHECK_STR(by_hand(2, 1000), "started");
     sim::run_until(at(8, 10));
     CHECK(waits(3, "collision_lock"));
+    CHECK_STR(by_hand(3, 300), "queued");
+    scheduler::cancel_queued(3);  // taken back by the user: no entry
     auto set = dosing::settings(3);
     set.mode = dose::Mode::ManualOnly;
     CHECK(dosing::set_settings(3, set) == nullptr);
     sim::run_for(2);
     CHECK(!scheduler::status(3).delayed && skips(3, e0) == 1);
+    CHECK(sim::last_event(history::Kind::Skip, 4)->utc < uint32_t(at(8, 0)));
     set.mode = dose::Mode::Auto;
     CHECK(dosing::set_settings(3, set) == nullptr);
     sim::run_until(at(13, 0));
-    CHECK(total(3) == b + 4300);
+    CHECK(total(3) == b + 5300);
     CHECK(scheduler::set_schedule(3, sched::PumpSchedule{}) == nullptr);
     CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
 }
@@ -1382,6 +1418,8 @@ static void seed_skips() {
     add(2, "missed", local(11, 6, 6, 30));           // pump 2: its count was cleared
     add(3, "container_empty", local(11, 6, 7, 0));   // pump 3: the newest of today
     add(3, "plan_changed", local(11, 6, 8, 0));      // no skipped dose: a new plan did without it
+    add(3, "delay_timeout", local(11, 6, 9, 0));     // nor a dose by hand that waited too long
+    sim::events.back().source = history::Source::Manual;
     g_seeded = sim::events.size();
     const int32_t today = sched::day_of(tz::to_local(g_zone, sim::utc()));
     const auto count = [today](int p, uint32_t n) {

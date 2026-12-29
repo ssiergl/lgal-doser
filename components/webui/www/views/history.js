@@ -338,7 +338,7 @@ function EventsCard({ pump, keep }) {
       <ul class="hi-list">${list.map(e => html`<li style=${{ '--pc': e.pump ? pumpColor(e.pump) : 'var(--mut)' }}>
         <span class="hi-t num small mut">${e.local.slice(8, 10)}.${e.local.slice(5, 7)}. ${hm(e.local.slice(11, 16))}</span>
         <span class="hi-p"><i class="sw"></i>${e.pump ? nameOf(e.pump) : t('hi.device')}</span>
-        <span class="hi-k">${t('hk.' + e.kind)}${e.source && e.kind !== 'skip' ? html` <span class="small mut">· ${t('hs.' + e.source)}</span>` : ''}</span>
+        <span class="hi-k">${t('hk.' + e.kind)}${e.source && !(e.kind === 'skip' && e.source === 'schedule') ? html` <span class="small mut">· ${t('hs.' + e.source)}</span>` : ''}</span>
         <span class="hi-d num">${detail(e, nameOf)}</span>
         <span class=${'hi-c small ' + codeCls(e)}>${codeText(e)}</span>
       </li>`)}</ul>`}
