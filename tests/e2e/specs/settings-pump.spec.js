@@ -281,6 +281,22 @@ test('name and operation: off greys the pump out', async ({ page, cleanup }) => 
   expect((await pumpOf(page, 1)).mode).toBe('auto');
 });
 
+test('off stops the dose that runs at that moment', async ({ page, cleanup }) => {
+  const restore = cleanup(await keep(page, 1));
+  await open(page, '#/pump/1');
+  const d = card(page, 'Dose now');
+  await d.getByRole('textbox', { name: 'Amount' }).fill('50');
+  await d.getByRole('button', { name: 'Dose', exact: true }).click();
+  await expect.poll(async () => (await pumpOf(page, 1)).activity).toBe('dosing');
+  await card(page, 'Settings').getByRole('radio', { name: 'Off' }).first().click();
+  await saveSettings(page);
+  const p = await pumpOf(page, 1);
+  expect(p.activity).toBe('idle');
+  expect(p.last.result).toBe('aborted');
+  expect(p.last.done_ml).toBeLessThan(50);
+  await restore();
+});
+
 test('name: an emptied field takes the name away', async ({ page, cleanup }) => {
   await open(page, '#/pump/1');
   const restore = cleanup(await keep(page, 1));

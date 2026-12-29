@@ -417,15 +417,20 @@ def full(i):
 def err(h, code, msg="x", status=400, **extra):
     return h.send(status, {"error": dict(code=code, message=msg, **extra)})
 
+def stop_pump(i):
+    """Stops what pump i (0-based) does and drops a dose that waits; with LOCK held"""
+    p = P[i]
+    QUEUED[i] = None
+    if p["activity"] == "idle": return
+    p["last"] = {"result": "aborted", "activity": p["activity"], "target_ml": p["target"], "done_ml": round(p["done"], 3), "at": int(time.time())}
+    if p["activity"] == "dosing": LAST_END[i] = time.time()
+    p["activity"] = "idle"; p["owner"] = None
+
 def stop_pumps(n):
     """Stop button of pump n (1..5); 0 = all of them, before a restart (sys_mock.restart)"""
     with LOCK:
-        for i, p in enumerate(P):
-            if n == 0 or n == i + 1: QUEUED[i] = None
-            if (n == 0 or n == i + 1) and p["activity"] != "idle":
-                p["last"] = {"result": "aborted", "activity": p["activity"], "target_ml": p["target"], "done_ml": round(p["done"], 3), "at": int(time.time())}
-                if p["activity"] == "dosing": LAST_END[i] = time.time()
-                p["activity"] = "idle"; p["owner"] = None
+        for i in range(len(P)):
+            if n == 0 or n == i + 1: stop_pump(i)
 
 def pumps_post(h, path, q):
     n = params.whole(q, "pump", 1, 5, params.REQUIRED)
@@ -521,7 +526,9 @@ def pumps_post(h, path, q):
                 new.update({"rset": "own", "rrev": rev} if rev else {"rset": "off"})
             turn = params.word(q, "direction", ("cw", "ccw"))
             if (new["low"] or ENG["low_days"]) > (new["warn"] or ENG["warn_days"]): raise params.Invalid("low_days")
-            if new["mode"] != p["mode"]: note("mode", n, "set", mode=new["mode"])
+            if new["mode"] != p["mode"]:
+                note("mode", n, "set", mode=new["mode"])
+                if new["mode"] == "disabled": stop_pump(i)  # as on the device
             snap = lambda: {"name": NAMES[i], "speed": p["tier"], "retract": (p["rset"], p.get("rrev")),
                             "daily_limit": p["limit"], "thresholds": (p["warn"], p["low"]), "reminder": p["recal"],
                             "direction": eng_mock.CFG[i]["invert"], "on_empty": p["onempty"]}

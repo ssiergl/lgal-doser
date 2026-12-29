@@ -280,6 +280,57 @@ static void test_limits_and_checks() {
     }
 }
 
+// "Off" does not wait for the end of what runs: the pump stops softly, the rest is credited
+static void test_off_stops() {
+    sim::reset();
+    const int p = 2;
+    const auto set_mode = [&](dose::Mode m) {
+        auto set = dosing::settings(p);
+        set.mode = m;
+        CHECK(dosing::set_settings(p, set) == nullptr);
+    };
+    const auto main_running = [&](uint32_t steps) {
+        for (int i = 0; i < 1000 && dosing::status(p).phase != dosing::Phase::Main; ++i) sim::tick();
+        for (int i = 0; i < 1000 && sim::motor[p].position < steps; ++i) sim::tick();
+        CHECK(dosing::status(p).phase == dosing::Phase::Main);
+    };
+    const auto before = dosing::status(p);
+    CHECK(dosing::dose(p, 20000, dosing::Trigger::Schedule) == nullptr);
+    main_running(3000);
+    set_mode(dose::Mode::ManualOnly);  // the schedule pauses, the dose that runs goes on
+    sim::tick();
+    CHECK(dosing::status(p).activity == dosing::Activity::Dosing && sim::motor[p].target > 20000);
+    set_mode(dose::Mode::Disabled);
+    CHECK(sim::run_until_idle(p, 2));
+    auto s = dosing::status(p);
+    CHECK_STR(s.last_result, "aborted");
+    CHECK(s.last_done_ul > 0 && s.last_done_ul < 20000 && s.total_ul == before.total_ul + s.last_done_ul);
+    CHECK(sim::motor[p].moves.back() < 0);  // the retraction still runs
+    CHECK_STR(dosing::dose(p, 1000, dosing::Trigger::Manual), "pump_disabled");
+
+    // filling and a calibration run as well
+    set_mode(dose::Mode::Auto);
+    CHECK(dosing::prime_start(p) == nullptr);
+    set_mode(dose::Mode::Disabled);
+    CHECK(sim::run_until_idle(p, 0.4));  // before the heartbeat runs out
+    CHECK_STR(dosing::status(p).last_result, "success");
+    set_mode(dose::Mode::Auto);
+    CHECK(dosing::calibrate_start(p, 10000) == nullptr);
+    main_running(3000);
+    set_mode(dose::Mode::Disabled);
+    CHECK(sim::run_until_idle(p, 2));
+    s = dosing::status(p);
+    CHECK_STR(s.last_result, "aborted");
+    CHECK(!s.calib_pending);
+
+    // saved again while off: nothing runs, and the next start is not stopped by it
+    set_mode(dose::Mode::Disabled);
+    set_mode(dose::Mode::Auto);
+    CHECK(dosing::dose(p, 1000, dosing::Trigger::Manual) == nullptr);
+    CHECK(sim::run_until_idle(p));
+    CHECK_STR(dosing::status(p).last_result, "success");
+}
+
 // Implausible calibration values in the storage are dropped at the start (set in main)
 static void test_start_values() {
     CHECK(dosing::settings(0).ul_per_rev == 0.0f);    // not a number
@@ -1227,6 +1278,8 @@ int main(int argc, char**) {
     test_reported_counters();
     std::printf("Daily limit and checks\n");
     test_limits_and_checks();
+    std::printf("Dosing: off stops the running job\n");
+    test_off_stops();
     std::printf("Priming (dead-man)\n");
     test_priming();
     std::printf("Draining (dead-man)\n");

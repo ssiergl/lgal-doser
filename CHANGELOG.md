@@ -16,6 +16,11 @@ All notable changes to the LGAL Doser firmware. The format follows
   LED blinks red, and what was not pumped is not counted. The driver takes a few revolutions to tell,
   up to about 2 ml; smaller doses count together. A blocked tube is still not noticed.
 
+### Changed
+
+- Mode "off" also stops the dose, filling or calibration that runs at that moment, on the pump page, over
+  the API and from Home Assistant. Before, the pump went on to its end.
+
 ### Fixed
 
 - Crash while a pump runs: the pumps stop at once now. The device writes its crash report before it

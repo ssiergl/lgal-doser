@@ -120,6 +120,7 @@ void stop(int pump);
 void clear_today();
 void stop_all();
 
+// The mode "disabled" also stops the running job of the pump, like stop().
 // Records a mode change (history "mode") and any other change ("settings",
 // with the groups that changed). source None records nothing (backup restore
 // logs on its own). dir: the direction, which is not in PumpSettings but in

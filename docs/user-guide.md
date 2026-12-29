@@ -164,7 +164,7 @@ Pump → settings: **name** (e.g. "Alkalinity", "Calcium") and **mode**:
 |---|---|
 | automatic | the schedule runs, dosing by hand works too |
 | manual only | no schedule, only dosing by hand |
-| off | the pump does not run at all and reports no alarms |
+| off | the pump does not run at all and reports no alarms; what it does right now stops at once |
 
 ### 6.2 Entering the container
 

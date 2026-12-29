@@ -771,6 +771,8 @@ const char* set_settings(int pump, const dose::PumpSettings& s, history::Source 
     p.set = s;
     p.set.name[sizeof(p.set.name) - 1] = 0;
     const bool saved = dosing_store::save_settings(pump, p.set) == ESP_OK;
+    // "off" also ends what runs now, softly like a stop
+    if (before.mode != dose::Mode::Disabled && p.set.mode == dose::Mode::Disabled) p.job.stop_req = true;
     if (source != history::Source::None) {
         if (saved && before.mode != p.set.mode)
             history::note(history::Kind::Mode, pump, source, "set", 0, 0, static_cast<int32_t>(p.set.mode));
