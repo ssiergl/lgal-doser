@@ -64,7 +64,8 @@ def via(h):
     return "session" if session_of(h) else "api_key" if key_of(h) else None
 ENGKEY = "test-eng-key"
 ENG = {"until": 0}
-SYS = {"coredump": True, "boot": time.time(), "down_until": 0, "version": "0.5.0-dev", "partition": "ota_0", "invalid": None}
+SYS = {"coredump": True, "boot": time.time(), "down_until": 0, "version": "0.5.0-dev", "partition": "ota_0", "invalid": None,
+       "unconfirmed": False}
 # MOCK_BOARD_REV=1.1: board with 24 V sense; MOCK_SUPPLY=<volts> (default 24.1) sets the
 # measured supply: below 12 V "missing" (dosing answers supply_missing), below 20 V "low"
 BOARD_REV = os.environ.get("MOCK_BOARD_REV", "1.0")
@@ -128,7 +129,8 @@ def device_json():
 def info_json():
     return {"device": {"vendor": "LG Aquatic Life", "model": "LGAL Doser 5", "board": "d5v1", "hostname": hostname(), "mac": "AA:BB:CC:00:11:22", "setup_completed": True},
             "firmware": {"project": "lgal_doser", "version": SYS["version"], "idf": "v6.1.1", "built": "Nov  7 2026 10:00:00",
-                         "partition": SYS["partition"], "ota_state": "VALID", "last_invalid_partition": SYS["invalid"]},
+                         "partition": SYS["partition"], "ota_state": "PENDING_VERIFY" if SYS["unconfirmed"] else "VALID",
+                         "last_invalid_partition": SYS["invalid"]},
             "system": {"uptime_s": uptime(), "reset_reason": "SW", "heap_free": 182000,
                        "heap_min_free": 151000, "heap_largest_block": 98000, "psram_free": 8200000, "coredump": SYS["coredump"]},
             "network": {"active": "lan", "eth_present": True, "eth_link": True, "eth_ip": "192.168.1.50", "wlan": "off", "wlan_ip": None, "ap_active": False, "ap_clients": 0},
@@ -153,10 +155,11 @@ if DEMO:
     REL["latest"] = SYS["version"]
 _FW0 = ({k: SYS[k] for k in ("coredump", "version", "partition", "invalid")}, dict(OTA), dict(REL))
 
-def reset_firmware(rolledback=False):
+def reset_firmware(rolledback=False, unconfirmed=False):
     """Tests (POST /mock/firmware): back to the firmware state at start - version, update source and
-    channel, crash report; rolledback marks the other slot invalid like a failed update"""
-    SYS.update(_FW0[0], down_until=0, invalid="ota_1" if rolledback else None)
+    channel, crash report; rolledback marks the other slot invalid like a failed update, unconfirmed
+    is the first minute after an update"""
+    SYS.update(_FW0[0], down_until=0, invalid="ota_1" if rolledback else None, unconfirmed=unconfirmed)
     OTA.update(_FW0[1]); REL.update(_FW0[2])
 
 _TIME0 = dict(TIME)
@@ -209,6 +212,13 @@ def ota_status():
         SYS["version"] = OTA["new_version"]; SYS["partition"] = "ota_1" if SYS["partition"] == "ota_0" else "ota_0"
         threading.Timer(1.0, restart).start()
     return {"state": "rebooting", **s, "received": total}
+
+def update_refused(h):
+    """As the core before every update: one at a time, and the last one has to be confirmed first"""
+    if ota_status()["state"] == "running": err(h, 409, "ota_in_progress", "An update is already in progress")
+    elif SYS["unconfirmed"]: err(h, 409, "ota_unconfirmed", "The last update is still being checked, try again in a minute")
+    else: return False
+    return True
 
 def time_json():
     now = time.time() + OFFSET
@@ -349,7 +359,7 @@ def route(h, method, path, q, body):
         h.send(202, {"status": "started"}); return True
     if path == "/api/v1/ota/release/install" and method == "POST":
         if not OTA["source"]: err(h, 400, "no_source", "No update source set"); return True
-        if ota_status()["state"] == "running": err(h, 409, "ota_in_progress", "An update is already in progress"); return True
+        if update_refused(h): return True
         if not rel_json()["available"]:
             OTA.update(t0=time.time() - 3, url="no_update", http=False, rebooted=False); h.send(202, {"status": "started"}); return True
         OTA.update(t0=time.time(), url="https://example.com/lgal_doser-d5v1-N16R8.bin", http=False, rebooted=False, new_version=REL["latest"])
@@ -360,10 +370,11 @@ def route(h, method, path, q, body):
         u = str(body.get("url", "")).strip()
         if not re.match(r"^https?://[^/\s:?#][^\s]*$", u, re.I) or len(u) > 512: err(h, 400, "invalid_url", "Invalid URL"); return True
         if u.lower().startswith("http://") and not OTA["allow_http"]: err(h, 400, "http_not_allowed", "Plain http is not allowed"); return True
-        if ota_status()["state"] == "running": err(h, 409, "ota_in_progress", "An update is already in progress"); return True
+        if update_refused(h): return True
         OTA.update(t0=time.time(), url=u, http=u.lower().startswith("http://"), rebooted=False, new_version="0.5.1-dev")
         h.send(202, {"status": "started"}); return True
     if path == "/api/v1/ota/firmware" and method == "POST":
+        if update_refused(h): return True
         data = body if isinstance(body, bytes) else b""
         if len(data) < 32: err(h, 400, "file_too_short", "File too short"); return True
         if data[0] != 0xE9: err(h, 400, "not_esp_image", "Not an ESP image"); return True

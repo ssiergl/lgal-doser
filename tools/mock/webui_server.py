@@ -771,8 +771,9 @@ class H(BaseHTTPRequestHandler):
             LANG["v"] = lang
             if DEMO_NAMES: NAMES[:] = DEMO_NAMES.get(lang, DEMO_NAMES["en"])
             return self.send(200, {"language": LANG["v"], "languages": sys_mock.LANGUAGES})
-        if p.startswith("/mock/firmware"):  # tests: firmware state as at start (?rolledback=1: failed update)
-            sys_mock.reset_firmware("rolledback=1" in p); return self.send(200, {"status": "ok"})
+        if p.startswith("/mock/firmware"):  # tests: firmware state as at start (?rolledback=1: failed update,
+            # ?unconfirmed=1: the last update is still being checked)
+            sys_mock.reset_firmware("rolledback=1" in p, "unconfirmed=1" in p); return self.send(200, {"status": "ok"})
         if p.startswith("/mock/time"):  # tests: time settings and clock as at start
             sys_mock.reset_time(); return self.send(200, {"status": "ok"})
         if p.startswith("/mock/motor"):  # tests: no motor at this pump; 0: all connected, their faults forgotten

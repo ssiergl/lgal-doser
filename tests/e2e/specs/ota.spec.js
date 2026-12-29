@@ -183,6 +183,27 @@ test.describe('engineering', () => {
   });
 });
 
+test.describe('in the first minute after an update', () => {
+  test.use({ allowErrors: /status of 409 .*\/api\/v1\/ota\/(release\/install|firmware)/ });
+
+  test('another one is refused and says why', async ({ page, cleanup }) => {
+    reset(page, cleanup);
+    await page.request.post('/mock/firmware?unconfirmed=1');
+    await open(page, '#/maintenance');
+    const wait = 'The last update is still being checked. Please try again in a minute.';
+    const c = card(page, 'Updates');
+    await c.getByRole('button', { name: 'Install 0.6.0' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Install 0.6.0' }).click();
+    await expect(c.getByRole('status')).toContainText(wait);
+
+    const f = card(page, 'Firmware update');
+    await f.locator('input[type=file]').setInputFiles({ name: 'lgal_doser.bin', mimeType: 'application/octet-stream',
+      buffer: Buffer.concat([Buffer.from([0xe9]), Buffer.alloc(63)]) });
+    await f.getByRole('button', { name: 'Install update' }).click();
+    await expect(f.getByRole('status')).toContainText(wait);
+  });
+});
+
 test('a failed update says that the device went back', async ({ page, cleanup }) => {
   reset(page, cleanup);
   await page.request.post('/mock/firmware?rolledback=1');
