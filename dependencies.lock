@@ -63,6 +63,6 @@ direct_dependencies:
 - espressif/w5500
 - idf
 - joltwallet/littlefs
-manifest_hash: f332c7e9a48874580198bfd8998af28bc674c76e93a198fdc2fc78b41196518b
+manifest_hash: 448b70271f26f3c8c98d1e83486229781b6f62439ee4d006c239b41f8045d8d4
 target: esp32s3
 version: 3.0.0
