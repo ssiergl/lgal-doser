@@ -23,6 +23,11 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ### Fixed
 
+- A boost no longer costs scheduled doses: with a daily limit its extra amounts could use the limit up
+  early in the day, and the doses after that were skipped. Now the scheduled doses go first and the
+  boost gets what the limit leaves; the pump page says beforehand about how much of it fits.
+- A boost started while a dose of the pump waited, e.g. for a lock time, passed this dose by. If it was
+  the only one of the period, nothing of the boost was dosed.
 - Crash while a pump runs: the pumps stop at once now. The device writes its crash report before it
   restarts, and until then the pump went on turning.
 - Direction of rotation: the device now checks that the driver of a pump took a change of direction

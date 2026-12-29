@@ -184,6 +184,8 @@ test('events: the text of every kind', async ({ page }) => {
     [ev('boost', 1, 'manual', 'started', { total_ml: 6, days: 3 }), 'Boost · manual', '6 ml over 3 days', 'started', 'mut'],
     [ev('boost', 2, 'mqtt', 'started', { total_ml: 4, doses: 4 }), 'Boost · MQTT', '4 ml over 4 doses', 'started', 'mut'],
     [ev('boost', 1, 'manual', 'cancelled', { total_ml: 6, done_ml: 1 }), 'Boost · manual', '1 of 6 ml', 'cancelled', 'mut'],
+    [ev('boost', 1, 'schedule', 'finished', { total_ml: 6, done_ml: 6 }), 'Boost · schedule', '6 of 6 ml', 'finished', 'mut'],
+    [ev('boost', 1, 'schedule', 'finished', { total_ml: 6, done_ml: 3 }), 'Boost · schedule', '3 of 6 ml', 'finished', 'warn'],
     [ev('mode', 3, 'api', 'set', { mode: 'manual_only' }), 'Mode · API', 'Manual only', 'changed', 'mut'],
     [ev('schedule', 2, 'manual', 'set', { daily_ml: 12, doses: 6 }), 'Schedule · manual', '12 ml/day · 6 doses', 'changed', 'mut'],
     [ev('schedule', 2, 'manual', 'cleared'), 'Schedule · manual', '', 'deleted', 'mut'],

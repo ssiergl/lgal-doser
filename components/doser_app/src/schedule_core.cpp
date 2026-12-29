@@ -511,6 +511,27 @@ int count_due(const PumpSchedule& s, const tz::Zone& z, uint16_t grid_min, const
     return n;
 }
 
+void planned_by_hour(const PumpSchedule& s, const tz::Zone& z, uint16_t grid_min, const Cursor& after, int64_t hour0,
+                     uint32_t* ul, int hours) {
+    const int64_t until = hour0 + int64_t(hours) * 3600 - 1;
+    Slot slots[kMaxSlotsPerDay];
+    const int k = until < after.utc ? 0 : expand(s, grid_min, 0, slots, kMaxSlotsPerDay, nullptr);
+    if (k <= 0) return;
+    const DayRange days = due_days(z, after.utc, until);
+    const Offsets o = offsets(z);
+    for (int32_t d = days.first; d <= days.last; ++d) {
+        if (!active_on(s.days, d)) continue;
+        for (int i = 0; i < k; ++i) {
+            const int64_t local = int64_t(d) * 86400 + slots[i].minute * 60;
+            if (local - o.lo < after.utc) continue;  // before the cursor for sure
+            if (local - o.hi > until) break;         // this and the later ones: after `until`
+            const int64_t utc = tz::to_utc(z, local);
+            if (before(after.utc, after.tag, utc, tag_of(slots[i])) && utc <= until)
+                ul[std::max<int64_t>(utc - hour0, 0) / 3600] += slots[i].ul;
+        }
+    }
+}
+
 Cursor resume_point(const PumpSchedule& s, const Cursor& c, int64_t now) {
     const int64_t window = s.power_loss == PowerLoss::CatchUpWindow ? int64_t(s.catch_up_min) * 60 : kOnTimeTolerance;
     // Everything before now - window would be skipped anyway
@@ -550,20 +571,7 @@ uint32_t boost_share(const Boost& b) {
     return b.slots_left == 1 ? b.remaining_ul : b.remaining_ul / b.slots_left;
 }
 
-uint32_t boost_take(Boost& b, int64_t slot_utc) {
-    if (!b.remaining_ul) return 0;
-    if (slot_utc > boost_end(b) || !b.slots_left) {  // window over
-        b = Boost{};
-        return 0;
-    }
-    const uint32_t share = boost_share(b);
-    b.remaining_ul -= share;
-    return share;
-}
-
-void boost_refund(Boost& b, uint32_t ul) {
-    if (ul && b.total_ul) b.remaining_ul += ul;
-}
+void boost_give(Boost& b, uint32_t ul) { b.remaining_ul -= std::min(ul, b.remaining_ul); }
 
 void boost_pass(Boost& b, int64_t slot_utc, int n) {
     if (!b.total_ul || n <= 0) return;

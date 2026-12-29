@@ -317,7 +317,8 @@ void write_status(Json& j, int p) {
             .kv("start", d)
             .kv("doses_left", s.boost.slots_left)
             .kv("per_dose_ml", ml(sched::boost_share(s.boost)), 3)
-            .kv("today_ml", ml(s.boost_today_ul), 3);
+            .kv("today_ml", ml(s.boost_today_ul), 3)
+            .kv("limited", s.boost.limited != 0);
         write_instant(j, "start_utc", "start_local", s.boost.start_utc);
         if (s.boost_until > 0) write_instant(j, "end_utc", "end_local", s.boost_until);
         else j.null("end_utc").null("end_local");

@@ -85,6 +85,11 @@ esp_err_t init();  // after motion::init and eeprom::init
 // knows how much of it came out) and its lock time counts.
 void settle_interrupted();
 
+// The most that a dose of the plan at the time `at` can take on top (a boost) without costing itself
+// or a dose planned after it its place under the daily limit; UINT32_MAX without a limit.
+// planned: see dose::room_beside
+uint32_t room_beside(int pump, int64_t at, const dose::HourAmounts& planned);
+
 // Start guard of the device (24 V supply, lgal/supply.h; an update in progress):
 // returns the reason code that blocks every new job ("supply_missing",
 // "supply_low", "locked") or nullptr.

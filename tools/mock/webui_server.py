@@ -220,7 +220,7 @@ def boost_json(i):
     loc = lambda u: time.strftime("%Y-%m-%d %H:%M", time.localtime(u))
     return {"active": now <= end and share > 0, "total_ml": b["total_ml"], "remaining_ml": b["remaining_ml"], "days": b["days"], "doses": b["doses"],
             "start": time.strftime("%Y-%m-%d", time.localtime(b["start_utc"])), "doses_left": len(slots_between(i, now, end)),
-            "per_dose_ml": round(share / 1000, 3), "today_ml": round(share * len(today) / 1000, 3),
+            "per_dose_ml": round(share / 1000, 3), "today_ml": round(share * len(today) / 1000, 3), "limited": False,
             "start_utc": b["start_utc"], "start_local": loc(b["start_utc"]), "end_utc": end, "end_local": loc(end)}
 
 def remaining_days(i):

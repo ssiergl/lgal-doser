@@ -3,6 +3,7 @@
 
 #include "doser/dosing_core.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -148,6 +149,25 @@ uint32_t window_start_hour(LimitMode m, int64_t now_utc, int64_t local_midnight_
         return now_h >= 23 ? now_h - 23 : 0;
     }
     return ledger_hour(local_midnight_utc, local_midnight_utc);
+}
+
+int64_t hour_start(uint32_t hour, int64_t local_midnight_utc) {
+    return int64_t(hour) * 3600 + (local_midnight_utc % 3600 + 3600) % 3600;
+}
+
+uint32_t room_beside(const Ledger& l, LimitMode m, uint32_t limit_ul, uint32_t hour, uint32_t day_start,
+                     uint32_t day_end, const HourAmounts& planned) {
+    const bool rolling = m == LimitMode::Rolling24h;
+    // the hours from which a dose looks back on this one: 24, or the rest of the day
+    const uint32_t hours = std::min<uint32_t>(rolling ? 24 : day_end > hour ? day_end - hour : 1, Ledger::kBuckets);
+    uint64_t planned_sum = 0, most = 0;  // the fullest of the windows that hold this dose
+    for (uint32_t h = 0; h < hours; ++h) {
+        if (!planned[h]) continue;  // the limit is checked when a dose starts
+        planned_sum += planned[h];
+        const uint32_t from = rolling ? (hour + h >= 23 ? hour + h - 23 : 0) : day_start;
+        most = std::max(most, l.sum_from(from) + planned_sum);
+    }
+    return most < limit_ul ? static_cast<uint32_t>(limit_ul - most) : 0;
 }
 
 const char* check_dose(uint32_t ul, const PumpSettings& p, const Engineering& e, const PumpState& s,

@@ -228,6 +228,11 @@ inline Cursor cursor_of(const Due& d) { return Cursor{d.utc, d.tag}; }
 int count_due(const PumpSchedule& s, const lgal::tz::Zone& z, uint16_t grid_min, const Cursor& after, int64_t until,
               Due* last = nullptr);
 
+// Amounts of the slots after the cursor, hour by hour from hour0 (UTC) on; those before it go into
+// the first hour
+void planned_by_hour(const PumpSchedule& s, const lgal::tz::Zone& z, uint16_t grid_min, const Cursor& after,
+                     int64_t hour0, uint32_t* ul, int hours);
+
 enum class Action : uint8_t { Run, SkipMissed };
 // What to do with a slot that becomes due at `now` (power loss, clock jump)
 Action on_due(const PumpSchedule& s, const Due& d, int64_t now);
@@ -238,8 +243,9 @@ Cursor resume_point(const PumpSchedule& s, const Cursor& c, int64_t now);
 // ---------------------------------------------------------------------------
 // Boost: extra amount on top of the existing slots, spread evenly over the
 // slots of its window: either `days` x 24 h from its start or the next
-// `doses` slots. Every slot gets remaining / slots_left; the share of a
-// skipped or failed slot goes to the slots after it.
+// `doses` slots. Every slot gets remaining / slots_left, or less if the daily
+// limit has no room for it beside the plan (dose::room_beside). What a slot
+// does not get goes to the slots after it, also the share of a skipped one.
 inline constexpr uint16_t kMaxBoostDoses = 100;
 struct Boost {
     uint32_t remaining_ul = 0;  // 0 = no boost active
@@ -247,7 +253,7 @@ struct Boost {
     uint16_t days = 0;          // window in days, 0 = window in doses
     uint16_t slots_left = 0;    // slots of the window not processed yet
     uint16_t doses = 0;         // window in doses (days == 0), as started
-    uint16_t reserved = 0;
+    uint16_t limited = 0;       // 1 = the daily limit had no room for the share of a slot (up to 0.1.7: 0)
     int64_t start_utc = 0;
 };
 static_assert(sizeof(Boost) == 24);
@@ -259,12 +265,12 @@ inline int64_t boost_end(const Boost& b) {
 // days == 0: window of the next `slots` slots (1..kMaxBoostDoses)
 void boost_start(Boost& b, uint32_t total_ul, uint16_t days, int64_t now, int slots);
 bool boost_active(const Boost& b, int64_t now);
-// Share of the next slot of the window (display)
+// Even share of the next slot of the window
 uint32_t boost_share(const Boost& b);
-// Share for the slot due at slot_utc; reduces the boost. 0 after the window.
-uint32_t boost_take(Boost& b, int64_t slot_utc);
-// Dose failed or was aborted: give the share back (it goes to later slots)
-void boost_refund(Boost& b, uint32_t ul);
+// of the slot due at slot_utc: none after the window
+inline uint32_t boost_share(const Boost& b, int64_t slot_utc) { return slot_utc > boost_end(b) ? 0 : boost_share(b); }
+// A dose with ul of the boost has started
+void boost_give(Boost& b, uint32_t ul);
 // n slots up to slot_utc were processed (run or skipped). The boost ends
 // with the last slot of its window.
 void boost_pass(Boost& b, int64_t slot_utc, int n);

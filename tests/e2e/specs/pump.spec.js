@@ -180,13 +180,18 @@ test('a boost above the daily limit warns before it starts', async ({ page, clea
   cleanup(() => page.request.post(`/api/v1/pumps/settings?pump=1&daily_limit_ml=${limit}`));
   const planned = (await (await page.request.get('/api/v1/schedule/status')).json()).pumps[0].planned_today_ml;
   expect(planned).toBeGreaterThan(0);
-  await page.request.post(`/api/v1/pumps/settings?pump=1&daily_limit_ml=${+(planned + 5).toFixed(2)}`);
+  const setLimit = ml => page.request.post(`/api/v1/pumps/settings?pump=1&daily_limit_ml=${+ml.toFixed(2)}`);
+  await setLimit(planned + 5);
   await open(page, '#/pump/1');
   const c = card(page, 'Boost');
   await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('30');
   await c.getByRole('textbox', { name: 'Spread over days' }).fill('3');
-  // 10 ml a day on top of the plan, 5 ml are allowed
-  await expect(c.getByText(`With the boost up to about ${+(planned + 10).toFixed(2)} ml on one day – more than the daily limit of ${+(planned + 5).toFixed(2)} ml. Doses above the limit are skipped.`)).toBeVisible();
+  // 10 ml a day on top of the plan, there is room for 5 ml
+  await expect(c.getByText(`The daily limit of ${+(planned + 5).toFixed(2)} ml has room for only about 15 ml of it: the scheduled doses go first, and the rest is not dosed.`)).toBeVisible();
   await c.getByRole('textbox', { name: 'Spread over days' }).fill('30');  // 1 ml a day fits
-  await expect(c.getByText(/more than the daily limit/)).toHaveCount(0);
+  await expect(c.getByText(/The daily limit of/)).toHaveCount(0);
+  await setLimit(planned);
+  await page.reload();
+  await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('30');
+  await expect(c.getByText(`The daily limit of ${+planned.toFixed(2)} ml has no room for a boost: the schedule uses it up.`)).toBeVisible();
 });

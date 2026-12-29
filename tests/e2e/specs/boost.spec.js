@@ -100,8 +100,26 @@ test('boost for a plan that does not run every day', async ({ page, cleanup }) =
   await expect(c.getByRole('button', { name: 'Start boost' })).toBeEnabled();
   // the daily limit of 20 ml: the whole boost lands on the one dose day, 5 + 18 ml
   await c.getByRole('textbox', { name: 'Extra amount ml' }).fill('18');
-  await expect(c.getByText('With the boost up to about 23 ml on one day – more than the daily limit of 20 ml. Doses above the limit are skipped.')).toBeVisible();
+  await expect(c.getByText('The daily limit of 20 ml has room for only about 15 ml of it: the scheduled doses go first, and the rest is not dosed.')).toBeVisible();
   await restore();
+});
+
+// The scheduled doses go first: a running boost says that the daily limit cuts it
+test('a running boost that the daily limit cuts', async ({ page }) => {
+  let limited = false;
+  await page.route('**/api/v1/schedule/status', async route => {
+    const j = await (await route.fetch()).json();
+    j.pumps[1].boost = { active: true, total_ml: 6, remaining_ml: 4.5, days: 3, doses: 0, start: '2026-11-07', doses_left: 9,
+      per_dose_ml: 0.5, today_ml: 1, limited, start_utc: 1794000000, start_local: '2026-11-07 07:20', end_utc: 1794259200, end_local: '2026-11-10 07:20' };
+    await route.fulfill({ json: j });
+  });
+  await open(page, '#/pump/2');
+  const hint = card(page).getByText('The daily limit has no room for all of it: the scheduled doses go first.');
+  await expect(card(page).getByText('4.5 of 6 ml still to dose')).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  limited = true;
+  await page.reload();
+  await expect(hint).toBeVisible();
 });
 
 test('boost needs a valid amount', async ({ page }) => {

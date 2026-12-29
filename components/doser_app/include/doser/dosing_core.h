@@ -128,6 +128,16 @@ uint32_t ledger_hour(int64_t utc, int64_t local_midnight_utc);
 //   the 23 before it. A dose drops out 23 to 24 h later, before the dose at
 //   the same time on the next day.
 uint32_t window_start_hour(LimitMode m, int64_t now_utc, int64_t local_midnight_utc);
+// Start (UTC) of a ledger hour, with the shift of the time zone as above
+int64_t hour_start(uint32_t hour, int64_t local_midnight_utc);
+
+// Amounts planned from an hour on, hour by hour: [0] = that hour
+using HourAmounts = uint32_t[Ledger::kBuckets];
+// The most a dose in the hour `hour` can take on top of its planned amount so that it and the doses
+// planned after it still fit under the daily limit; 0 = nothing. planned: from `hour` on, that dose
+// included. day_start, day_end: first hour of its calendar day and of the next one.
+uint32_t room_beside(const Ledger& l, LimitMode m, uint32_t limit_ul, uint32_t hour, uint32_t day_start,
+                     uint32_t day_end, const HourAmounts& planned);
 
 // ---------------------------------------------------------------------------
 // Run state (written often -> EEPROM, NVS as fallback)

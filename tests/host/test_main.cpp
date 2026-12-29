@@ -270,6 +270,66 @@ static void test_dose_conversion() {
     CHECK(validate(e, 600) != nullptr);
 }
 
+// A boost beside the daily limit. The property itself, on random plans and amounts: with what
+// room_beside() allows on top of the first dose every planned one still passes the limit, with 1 ul
+// more one of them does not.
+static void test_room_beside() {
+    using namespace dose;
+    uint32_t seed = 11;
+    const auto rnd = [&seed](uint32_t n) {
+        seed = seed * 1103515245u + 12345u;
+        return (seed >> 8) % n;
+    };
+    int spare = 0, tight = 0, broken = 0;
+    for (int run = 0; run < 20000; ++run) {
+        const bool rolling = rnd(2);
+        const uint32_t day_start = 498000, day_end = day_start + 23 + rnd(3);  // 23 to 25 hours (DST)
+        const uint32_t hour = day_start + rnd(day_end - day_start), limit = 1 + rnd(5000);
+        Ledger given{};
+        for (uint32_t h = hour - 25; h <= hour; ++h)
+            if (!rnd(4)) given.add(h, rnd(400));
+        HourAmounts planned{};
+        planned[0] = 1 + rnd(300);
+        for (int h = 1; h < Ledger::kBuckets; ++h)
+            if (!rnd(4)) planned[h] = 1 + rnd(300);
+        // as far as a window reaches that holds the first dose
+        const auto all_run = [&](uint32_t extra) {
+            Ledger l = given;
+            for (uint32_t h = 0; h < Ledger::kBuckets; ++h) {
+                const uint32_t now = hour + h, ul = planned[h] + (h ? 0 : extra);
+                if (rolling ? h >= 24 : now >= day_end) break;
+                if (!planned[h]) continue;
+                if (uint64_t(l.sum_from(rolling ? now - 23 : day_start)) + ul > limit) return false;
+                l.add(now, ul);
+            }
+            return true;
+        };
+        const LimitMode m = rolling ? LimitMode::Rolling24h : LimitMode::CalendarDay;
+        const uint32_t room = room_beside(given, m, limit, hour, day_start, day_end, planned);
+        const bool fits = all_run(0);
+        if (fits ? !all_run(room) || all_run(room + 1) : room != 0) ++broken;
+        if (room) ++spare;
+        else ++tight;
+    }
+    CHECK(broken == 0);
+    CHECK(spare > 3000 && tight > 3000);  // both really happened
+
+    // 4 ml planned today, 1 ml of them given, 1 ml due now; limit 5 ml: 1 ml to spare
+    Ledger l{};
+    l.add(1000 + 8, 1000);
+    HourAmounts p{};
+    p[0] = p[4] = p[8] = 1000;
+    p[20] = p[24] = 1000;  // tomorrow
+    CHECK(room_beside(l, LimitMode::CalendarDay, 5000, 1012, 1000, 1024, p) == 1000);
+    // rolling 24 h: the dose of tomorrow 08:00 comes when that of today is out of the window
+    CHECK(room_beside(l, LimitMode::Rolling24h, 5000, 1012, 1000, 1024, p) == 1000);
+    CHECK(room_beside(l, LimitMode::Rolling24h, 3000, 1012, 1000, 1024, p) == 0);
+    // the hours of the ledger start at the full hours of local time
+    const int64_t mid = 1793919600 + 3600 - (5 * 3600 + 2700);  // Nepal, +5:45
+    CHECK(hour_start(ledger_hour(mid, mid), mid) == mid);
+    CHECK(hour_start(ledger_hour(mid + 7199, mid), mid) == mid + 3600);
+}
+
 static void test_ledger() {
     using namespace dose;
     const int64_t t0 = 1793968215;  // 2026-11-06 12:30:15 UTC
@@ -416,6 +476,7 @@ int main() {
     test_dose_conversion();
     std::printf("Daily limit\n");
     test_ledger();
+    test_room_beside();
     std::printf("Container since empty\n");
     test_since_empty();
     std::printf("EEPROM records\n");

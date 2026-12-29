@@ -288,6 +288,7 @@ function codeCls(e) {
   if (e.kind === 'alarm_end') return 'ok';
   if (e.kind === 'system' && e.code === 'boot') return e.reason === 'crash' || e.reason === 'watchdog' || e.reason === 'brownout' ? 'warn' : 'mut';
   if (e.kind === 'skip') return e.code === 'plan_changed' ? 'mut' : 'warn';
+  if (e.kind === 'boost' && e.code === 'finished' && e.done_ml < e.total_ml) return 'warn';  // ended with a rest
   if (e.from_empty && e.code === 'success') return 'err';  // (part of) it from an empty container: probably not delivered
   return kBad.includes(e.code) ? 'err' : 'mut';
 }

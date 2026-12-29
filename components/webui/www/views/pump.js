@@ -99,7 +99,9 @@ add({
     'bo.mode.disabled': 'The pump is off – no boost possible.',
     'bo.paused.manual_only': 'The pump is set to “manual only” – the boost is paused.',
     'bo.paused.disabled': 'The pump is off – the boost is paused.',
-    'bo.limit': 'With the boost up to about {p} ml on one day – more than the daily limit of {l} ml. Doses above the limit are skipped.',
+    'bo.limit': 'The daily limit of {l} ml has room for only about {f} ml of it: the scheduled doses go first, and the rest is not dosed.',
+    'bo.limit0': 'The daily limit of {l} ml has no room for a boost: the schedule uses it up.',
+    'bo.limited': 'The daily limit has no room for all of it: the scheduled doses go first.',
     'err.no_slots': 'No scheduled doses in this period',
     'chip.boost': 'Boost',
   },
@@ -136,6 +138,12 @@ const boostUnit = sp => (sp && sp.plan && !sp.plan.every_day ? 'doses' : 'days')
 // About the most one day gets with a boost of v ml over n doses: a dose day of
 // the plan plus the share of at most its doses (for the daily limit warning)
 const boostDay = (plan, v, n) => plan.day_ml + (Math.min(plan.day_doses, n) * v) / n;
+// Hint for a boost over n doses that the daily limit has no room for: the device lets the scheduled
+// doses go first, so about how much of it fits beside them
+const limitHint = (plan, lim, n) => {
+  const free = (lim - plan.day_ml) * Math.max(1, n / (plan.day_doses || 1));
+  return free > 0.005 ? t('bo.limit', { l: num(lim, 2), f: num(free, 2) }) : t('bo.limit0', { l: num(lim, 2) });
+};
 
 // The boost card takes an amount and its window from the catch-up question ("Adjust…")
 let boostPrefill = null;  // {pump, ml, by: 'days' or 'doses', n}
@@ -157,7 +165,7 @@ function offerCatchUp(p, sp, since, doses, paused, ok, msg, nowLocal) {
   const b = sp.boost;
   const total = r((since + (b ? b.remaining_ml : 0)) * 100) / 100;
   const by = boostUnit(sp);
-  let n, point, top;
+  let n, point, top, cnt;
   if (by === 'days') {
     const ms = l => Date.parse(l.slice(0, 16).replace(' ', 'T') + ':00Z');
     const toNext = sp.next.local && nowLocal ? Math.ceil((ms(sp.next.local) - ms(nowLocal)) / 86400000) : 1;
@@ -165,17 +173,19 @@ function offerCatchUp(p, sp, since, doses, paused, ok, msg, nowLocal) {
     point = n === 1 ? t('cu.plan1', { total: num(total, 2) })
       : t('cu.plan', { total: num(total, 2), d: n, ml: num(total / n, 2) });
     top = plan.day_ml + total / n;
+    cnt = n * plan.day_doses;
   } else {
     const dose = plan.day_doses > 0 && plan.day_ml > 0 ? plan.day_ml / plan.day_doses : total;
     n = Math.min(kMaxBoostDoses, Math.max(1, Math.ceil(total / dose - 1e-9)));
     point = n === 1 ? t('cu.dose1', { total: num(total, 2) })
       : t('cu.doses', { total: num(total, 2), n, ml: num(total / n, 2) });
     top = boostDay(plan, total, n);
+    cnt = n;
   }
   const points = [point];
   if (b) points.push(t('cu.boost', { ml: num(b.remaining_ml, 2) }));
   const lim = p.daily.limit_ml;
-  if (lim > 0 && top > lim) points.push(t('bo.limit', { p: num(top, 2), l: num(lim, 2) }));
+  if (lim > 0 && top > lim) points.push(limitHint(plan, lim, cnt));
   msg.ok(ok);
   return ask(t('cu.text.' + (paused ? 'pause' : 'continue'), { ml: num(since, 2), doses: dosesText(doses) }),
     // "Adjust…" fills the boost form, which a running boost hides
@@ -517,6 +527,7 @@ function BoostCard({ p, sp, nowLocal, pro }) {
       <div class="bar"><i style=${{ width: Math.min(100, (done / (b.total_ml || 1)) * 100) + '%' }}></i></div>
       ${b.end_local && html`<p class="small mut">${t('bo.until', { end: whenLocal(b.end_local, nowLocal), n: b.doses_left, ml: num(b.per_dose_ml, 2) })}</p>`}
       ${!b.active && auto && html`<p class="small mut">${t('bo.wait')}</p>`}
+      ${b.limited && html`<p class="small warn">${t('bo.limited')}</p>`}
       <div class="row"><button type="button" class="sec" onClick=${stop} disabled=${busy}>${t('bo.stop')}</button></div>`;
   } else if (!auto) {
     body = null;  // the plan does not run, so the device takes no boost (no_slots)
@@ -547,7 +558,7 @@ function BoostCard({ p, sp, nowLocal, pro }) {
         </div>
         ${share}
         ${ok && none && html`<p class="small warn">${t('err.no_slots')}</p>`}
-        ${lim > 0 && top > lim && html`<p class="small warn">${t('bo.limit', { p: num(top, 2), l: num(lim, 2) })}</p>`}
+        ${lim > 0 && top > lim && html`<p class="small warn">${limitHint(plan, lim, cnt)}</p>`}
         ${sp && !plan && html`<p class="small warn">${t('bo.noplan')}</p>`}
         <div class="row"><button type="submit" disabled=${busy || !ok || none}>${t('bo.start')}</button></div>
       </form>`;

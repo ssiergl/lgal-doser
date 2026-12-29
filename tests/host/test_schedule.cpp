@@ -492,7 +492,7 @@ static void test_due_counting() {
     CHECK(changes[0] == 0 && changes[1] == 6 && changes[5] == 6);
 
     // the same count and latest slot as looking at every slot, also around DST changes
-    int differ = 0, differ_next = 0, counted = 0;
+    int differ = 0, differ_next = 0, differ_hours = 0, counted = 0;
     for (int run = 0; run < 4000; ++run) {
         const int zi = static_cast<int>(rnd(kZones));
         const tz::Zone& z = zone[zi];
@@ -516,9 +516,20 @@ static void test_due_counting() {
             if (!differ_next) std::printf("  first other next slot: run %d\n", run);
             ++differ_next;
         }
+        // and the same amounts in the 26 hours from one on that starts up to a day after the cursor
+        const int64_t hour0 = from + rnd(86400);
+        uint32_t hours[26] = {}, by_slot[26] = {};
+        planned_by_hour(s, z, 5, after, hour0, hours, 26);
+        for (Cursor c = after; next_due(s, z, 5, c, hour0 + 26 * 3600 - 1, &next); c = cursor_of(next))
+            by_slot[next.utc < hour0 ? 0 : (next.utc - hour0) / 3600] += next.ul;
+        if (std::memcmp(hours, by_slot, sizeof(hours)) != 0) {
+            if (!differ_hours) std::printf("  first other amounts per hour: run %d\n", run);
+            ++differ_hours;
+        }
     }
     CHECK(differ == 0);
     CHECK(differ_next == 0);
+    CHECK(differ_hours == 0);
     CHECK(counted > 100000);  // the runs really counted something
 
     // The made-up zone jumps from Sunday 29 March 2026 23:30 to Monday 00:30: Sunday's 23:45
@@ -564,28 +575,31 @@ static void test_boost() {
     uint32_t sum = 0, first = 0;
     for (int i = 0; i < 36; ++i) {
         const int64_t at = t0 + 60 + i * 7200;
-        const uint32_t s = boost_take(b, at);
+        const uint32_t s = boost_share(b, at);
         if (!i) first = s;
         sum += s;
+        boost_give(b, s);
         boost_pass(b, at, 1);
     }
     CHECK(first == 277 && sum == 10000 && b.remaining_ul == 0 && !boost_active(b, t0));
 
-    // failed dose: refunded, its share goes to the later slots; so does a missed one
+    // a skipped dose: its share goes to the later slots; so does what one could not take
     boost_start(b, 9000, 1, t0, 3);
-    const uint32_t s1 = boost_take(b, t0 + 100);
-    CHECK(s1 == 3000);
-    boost_refund(b, s1);
+    CHECK(boost_share(b, t0 + 100) == 3000);
     boost_pass(b, t0 + 100, 1);
     CHECK(boost_share(b) == 4500 && b.remaining_ul == 9000);
+    boost_give(b, 500);
     boost_pass(b, t0 + 200, 1);
-    CHECK(boost_share(b) == 9000 && b.slots_left == 1);
-    CHECK(boost_take(b, t0 + 300) == 9000);
+    CHECK(boost_share(b) == 8500 && b.slots_left == 1);
+    boost_give(b, 9000);  // never more than there is
+    CHECK(b.remaining_ul == 0 && b.total_ul == 9000);
     boost_pass(b, t0 + 300, 1);
     CHECK(b.remaining_ul == 0 && b.total_ul == 0);
     // after the window: the rest is dropped
     boost_start(b, 9000, 1, t0, 2);
-    CHECK(boost_take(b, t0 + 86401) == 0 && b.remaining_ul == 0);
+    CHECK(boost_share(b, t0 + 86400) == 4500 && boost_share(b, t0 + 86401) == 0);
+    boost_pass(b, t0 + 86401, 1);
+    CHECK(b.remaining_ul == 0 && b.total_ul == 0);
     // the last slot of the window passed with a rest (skipped): over
     boost_start(b, 6000, 2, t0, 2);
     boost_pass(b, t0 + 10, 2);
@@ -603,7 +617,8 @@ static void test_boost() {
     // window of the next 13 doses: no time limit, ends with the 13th slot
     boost_start(b, 13000, 0, t0, 13);
     CHECK(boost_active(b, t0 + 40 * 86400) && b.doses == 13 && b.slots_left == 13 && boost_end(b) == INT64_MAX);
-    CHECK(boost_take(b, t0 + 20 * 86400) == 1000);  // a slot far ahead still belongs to it
+    CHECK(boost_share(b, t0 + 20 * 86400) == 1000);  // a slot far ahead still belongs to it
+    boost_give(b, 1000);
     boost_pass(b, t0 + 20 * 86400, 1);
     boost_recount(b, 40);  // schedule changed: the count of doses stays
     CHECK(b.slots_left == 12 && boost_share(b) == 1000);

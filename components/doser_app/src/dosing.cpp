@@ -191,10 +191,12 @@ int restore_last_runs(int* doses) {
 bool time_valid() { return lgal::timesync::status().valid; }
 int64_t now_utc() { return lgal::timesync::status().utc; }
 
-int64_t local_midnight(int64_t utc) {
+// Start of the local day of utc, or of the `days`-th one after it
+int64_t local_midnight(int64_t utc, int days = 0) {
     time_t t = static_cast<time_t>(utc);
     tm lt{};
     localtime_r(&t, &lt);
+    lt.tm_mday += days;
     lt.tm_hour = lt.tm_min = lt.tm_sec = 0;
     lt.tm_isdst = -1;
     return static_cast<int64_t>(mktime(&lt));
@@ -568,6 +570,16 @@ void settle_interrupted() {
     Guard g;
     for (int i = 0; i < kN; ++i)
         if (cut >> i & 1) save(i);
+}
+
+uint32_t room_beside(int pump, int64_t at, const dose::HourAmounts& planned) {
+    if (!valid_pump(pump)) return 0;
+    Guard g;
+    const Pump& p = s_p[pump];
+    if (!p.set.daily_limit_ul) return UINT32_MAX;
+    const int64_t day = local_midnight(at);
+    return dose::room_beside(p.st.ledger, s_eng.limit_mode, p.set.daily_limit_ul, dose::ledger_hour(at, day),
+                             dose::ledger_hour(day, day), dose::ledger_hour(local_midnight(at, 1), day), planned);
 }
 
 const char* dose(int pump, uint32_t ul, Trigger trigger, int tier, int64_t* retry_at, int* lock_pump,

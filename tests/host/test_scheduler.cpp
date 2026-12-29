@@ -1213,10 +1213,10 @@ static void test_plan_change_while_waiting() {
     CHECK(scheduler::boost_start(p, 1000, 0, 4) == nullptr);
     CHECK_STR(by_hand(2, 1000), "started");
     sim::run_until(at(8, 20));
-    CHECK(waits(p, "collision_lock") && scheduler::status(p).boost.remaining_ul == 750);
+    CHECK(waits(p, "collision_lock") && scheduler::status(p).boost.remaining_ul == 1000);
     b = total(p);
     CHECK(scheduler::set_schedule(p, plan({single(480, 500), single(1080, 1000)})) == nullptr);  // stays
-    CHECK(scheduler::status(p).boost.remaining_ul == 750 && scheduler::status(p).boost.slots_left == 4);
+    CHECK(scheduler::status(p).boost.remaining_ul == 1000 && scheduler::status(p).boost.slots_left == 4);
     CHECK(scheduler::set_schedule(p, plan({single(1080, 1000)})) == nullptr);  // gone
     CHECK(scheduler::status(p).boost.remaining_ul == 1000 && scheduler::status(p).boost.slots_left == 4);
     sim::run_until(at(18, 0, 30));
@@ -1233,11 +1233,150 @@ static void test_plan_change_while_waiting() {
     b = total(p);
     CHECK(scheduler::set_schedule(p, plan({single(480, 1000), single(490, 100), single(495, 100),
                                            single(1080, 1000)})) == nullptr);
-    CHECK(scheduler::status(p).boost.slots_left == 2 && scheduler::status(p).boost.remaining_ul == 500);
+    CHECK(scheduler::status(p).boost.slots_left == 2 && scheduler::status(p).boost.remaining_ul == 1000);
     sim::run_until(at(18, 0, 30));
     CHECK(total(p) == b + 3000 && !scheduler::status(p).boost.total_ul);
     CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
     CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
+}
+
+// The scheduled doses go before a boost: it only takes what they leave of the daily limit
+static void test_boost_beside_limit() {
+    const int p = 3;
+    CHECK(scheduler::set_schedule(p, spread(480, 1200, 4, 4000)) == nullptr);  // 08, 12, 16, 20 h, 1 ml each
+    auto set = dosing::settings(p);
+    const auto before = set;
+    auto eng = dosing::engineering();
+    const auto eng_before = eng;
+    set.daily_limit_ul = 5000;
+    CHECK(dosing::set_settings(p, set) == nullptr);
+    next_day();
+    sim::run_until(at(7, 0));
+    dosing::clear_today();
+    size_t e0 = sim::events.size();
+    uint64_t b = total(p);
+    CHECK(scheduler::boost_start(p, 6000, 3) == nullptr);  // 12 doses, 0.5 ml each: 6 ml a day
+    auto st = scheduler::status(p);
+    CHECK(st.next_boost_ul == 500 && st.boost_today_ul == 1000 && !st.boost.limited);
+    sim::run_until(at(8, 0, 30));
+    CHECK(total(p) == b + 1500);
+    sim::run_until(at(12, 0, 30));
+    CHECK(total(p) == b + 3000 && !scheduler::status(p).boost.limited);
+    CHECK(scheduler::status(p).next_boost_ul == 0);  // 2 ml are left today, for 16:00 and 20:00
+    sim::run_until(at(16, 0, 30));
+    CHECK(total(p) == b + 4000 && scheduler::status(p).boost.limited);
+    CHECK(sim::last_event(history::Kind::Dose, 4)->source == history::Source::Schedule);
+    sim::run_until(at(20, 0, 30));
+    CHECK(total(p) == b + 5000);
+    // 5 ml for the 8 doses left: the next day takes 0.625 and 0.375 ml of them
+    st = scheduler::status(p);
+    CHECK(st.boost.remaining_ul == 5000 && st.next_boost_ul == 625 && st.boost.limited);
+    next_day();
+    sim::run_until(at(12, 0, 30));
+    CHECK(total(p) == b + 5000 + 3000);
+    CHECK(sim::last_event(history::Kind::Dose, 4)->source == history::Source::Boost);
+    next_day();
+    sim::run_until(at(20, 0, 30));
+    CHECK(total(p) == b + 3 * 5000 && skips(p, e0) == 0);  // every scheduled dose ran
+    const auto* e = sim::last_event(history::Kind::Boost, 4);  // 3 of the 6 ml had room
+    CHECK(is_code(e, "finished") && e->target_ul == 6000 && e->done_ul == 3000);
+    CHECK(!scheduler::status(p).boost.total_ul && !scheduler::status(p).boost.limited);
+
+    // what is dosed by hand counts as well: the boost gives way, no scheduled dose does
+    next_day();
+    sim::run_until(at(7, 0));
+    b = total(p);
+    CHECK_STR(by_hand(p, 600), "started");
+    sim::run_until(at(7, 30));
+    CHECK(scheduler::boost_start(p, 4000, 0, 1) == nullptr);
+    sim::run_until(at(20, 0, 30));
+    CHECK(total(p) == b + 5000 && skips(p, e0) == 0);
+
+    // rolling 24 h: the evening leaves the doses of the next morning their room
+    eng.limit_mode = dose::LimitMode::Rolling24h;
+    CHECK(dosing::set_engineering(eng) == nullptr);
+    next_day();
+    sim::run_until(at(18, 0));
+    CHECK(scheduler::boost_start(p, 9000, 2) == nullptr);
+    e0 = sim::events.size();
+    b = total(p);
+    for (int day = 0; day < 4; ++day) next_day(), sim::run_until(at(18, 0));
+    CHECK(total(p) > b + 4 * 4000 && skips(p, e0) == 0);
+    CHECK(is_code(sim::last_event(history::Kind::Boost, 4), "finished"));
+    CHECK(dosing::set_engineering(eng_before) == nullptr);
+
+    // a boost that starts while a dose waits counts it and is dosed with it
+    CHECK(dosing::set_settings(p, before) == nullptr);
+    CHECK(scheduler::set_schedule(p, plan({single(480, 1000)})) == nullptr);
+    next_day();
+    lock_3_4(60);
+    sim::run_until(at(7, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    sim::run_until(at(8, 20));
+    CHECK(waits(p, "collision_lock"));
+    b = total(p);
+    CHECK(scheduler::boost_start(p, 500, 0, 1) == nullptr && scheduler::status(p).next_boost_ul == 500);
+    sim::run_until(at(8, 50, 30));
+    CHECK(total(p) == b + 1500);
+    CHECK(sim::last_event(history::Kind::Boost, 4)->done_ul == 500);
+    // and one that is ended or replaced meanwhile leaves nothing behind
+    next_day();
+    sim::run_until(at(7, 50));
+    CHECK(scheduler::boost_start(p, 500, 0, 2) == nullptr);
+    CHECK_STR(by_hand(2, 1000), "started");
+    sim::run_until(at(8, 20));
+    CHECK(waits(p, "collision_lock") && scheduler::boost_start(p, 800, 0, 2) == nullptr);
+    CHECK(sim::last_event(history::Kind::Boost, 4)->done_ul == 0);
+    set = dosing::settings(p);
+    set.mode = dose::Mode::ManualOnly;
+    CHECK(dosing::set_settings(p, set) == nullptr);  // the waiting dose does not run
+    sim::run_until(at(8, 50, 30));
+    CHECK(scheduler::status(p).boost.remaining_ul == 800 && scheduler::status(p).boost.slots_left == 1);
+    scheduler::boost_stop(p);
+    CHECK(dosing::set_settings(p, before) == nullptr);
+    CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
+
+    // one dose is at most 1 l: the share gives way, not the dose
+    next_day();
+    sim::run_until(at(7, 0));
+    b = total(p);
+    CHECK(scheduler::boost_start(p, 2000000, 0, 2) == nullptr && scheduler::status(p).next_boost_ul == 999000);
+    sim::run_until(at(9, 0));
+    CHECK(total(p) == b + 1000000 && !scheduler::status(p).boost.limited);  // it was not the daily limit
+    scheduler::boost_stop(p);
+
+    // doses that will not run any more keep nothing free: 08:10 comes due while the one of 08:00
+    // waits until 08:50, and is skipped then
+    set = before;
+    set.daily_limit_ul = 4000;
+    CHECK(dosing::set_settings(p, set) == nullptr);
+    CHECK(scheduler::set_schedule(p, plan({single(480, 1000), single(490, 1000), single(720, 1000)})) == nullptr);
+    next_day();
+    lock_3_4(60);
+    sim::run_until(at(7, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    CHECK(scheduler::boost_start(p, 5000, 0, 1) == nullptr);
+    b = total(p);
+    sim::run_until(at(8, 50, 30));
+    CHECK(total(p) == b + 1000 + 2000);
+    // nor do the times of a plan saved meanwhile that have passed, although it would catch them up
+    auto catch_up = plan({single(480, 1000), single(495, 1000), single(720, 1000)});
+    catch_up.power_loss = sched::PowerLoss::CatchUpWindow;
+    catch_up.catch_up_min = 60;
+    next_day();
+    sim::run_until(at(7, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    CHECK(scheduler::boost_start(p, 5000, 0, 1) == nullptr);
+    b = total(p);
+    sim::run_until(at(8, 20));
+    CHECK(waits(p, "collision_lock") && scheduler::set_schedule(p, catch_up) == nullptr && waits(p, "collision_lock"));
+    sim::run_until(at(8, 50, 30));
+    CHECK(total(p) == b + 1000 + 2000);
+    sim::run_until(at(12, 0, 30));
+    CHECK(total(p) == b + 4000);
+    CHECK(dosing::set_settings(p, before) == nullptr);
+    CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
+    CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
 }
 
 // Slots that come due while one waits are skipped at its end, in one entry with what it waited for.
@@ -1509,6 +1648,8 @@ int main(int argc, char**) {
     test_skipped_behind();
     std::printf("Scheduler: plan saved while a dose waits\n");
     test_plan_change_while_waiting();
+    std::printf("Scheduler: boost beside the daily limit\n");
+    test_boost_beside_limit();
     std::printf("Scheduler: slot due during a long dose of the pump\n");
     test_long_dose();
     std::printf("Scheduler: queued dose without a valid clock\n");

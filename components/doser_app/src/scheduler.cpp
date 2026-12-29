@@ -41,7 +41,6 @@ struct PumpRt {
     // slot that is due but could not start yet
     bool pending = false;
     sched::Due due{};
-    uint32_t share = 0;  // boost share taken for it
     int64_t pending_since = 0;
     int64_t plan_from = 0;  // a plan saved while it waits starts here, 0 = none: nothing between the two
     Wait wait;
@@ -114,11 +113,24 @@ void pass_boost(int p, int64_t slot_utc, int n) {
     boost_ended(p, before);
 }
 
-uint32_t take_boost(int p, int64_t slot_utc) {
-    const sched::Boost before = s_rt[p].run.boost;
-    const uint32_t share = sched::boost_take(s_rt[p].run.boost, slot_utc);
-    boost_ended(p, before);
-    return share;
+// What the slot d gets of the boost when it starts at `at`. The scheduled doses go first: of the daily
+// limit it only takes what this one and those after it leave free (*cut: less than its even share).
+uint32_t boost_part(int p, const sched::Due& d, int64_t at, bool* cut = nullptr) {
+    const PumpRt& r = s_rt[p];
+    const uint32_t share = std::min(sched::boost_share(r.run.boost, d.utc),
+                                    dose::kMaxDoseUl - std::min(d.ul, dose::kMaxDoseUl));
+    if (!share || !dosing::settings(p).daily_limit_ul) return share;
+    sched::Cursor after = sched::cursor_of(d);
+    if (r.pending && after.utc <= r.plan_from) after = sched::Cursor{r.plan_from, UINT32_MAX};
+    after = sched::resume_point(r.sch, after, at);  // those before it came due meanwhile and will not run
+    const int64_t midnight = tz::to_utc(s_zone, int64_t(local_day(at)) * 86400);
+    const int64_t hour0 = dose::hour_start(dose::ledger_hour(at, midnight), midnight);
+    dose::HourAmounts planned{};
+    sched::planned_by_hour(r.sch, s_zone, s_cfg.grid_min, after, hour0, planned, dose::Ledger::kBuckets);
+    planned[0] += d.ul;
+    const uint32_t room = dosing::room_beside(p, at, planned);
+    if (cut) *cut = room < share;
+    return std::min(room, share);
 }
 
 // Counts n skipped slots for the local day of now; a new day starts the count again.
@@ -245,9 +257,8 @@ uint32_t boost_today(const PumpRt& r, int32_t day, int64_t until) {
     return share * k;
 }
 
-// The waiting slot will not start; its boost share goes to the next ones
+// The waiting slot will not start
 void drop_pending(PumpRt& r) {
-    sched::boost_refund(r.run.boost, r.share);
     r.pending = false;
     r.plan_from = 0;
     r.wait = Wait{};
@@ -295,9 +306,16 @@ bool wait_on(int p, Wait& w, const char* e, int64_t retry, int64_t now) {
 void try_start(int p, int64_t now) {
     PumpRt& r = s_rt[p];
     int64_t retry = 0;
-    const uint32_t ul = r.due.ul + r.share;
-    const char* e = dosing::dose(p, ul, r.share ? dosing::Trigger::Boost : dosing::Trigger::Schedule, -1, &retry);
+    bool cut = false;
+    const uint32_t extra = boost_part(p, r.due, now, &cut);
+    const auto trigger = extra ? dosing::Trigger::Boost : dosing::Trigger::Schedule;
+    const char* e = dosing::dose(p, r.due.ul + extra, trigger, -1, &retry);
     if (!e) {
+        sched::boost_give(r.run.boost, extra);
+        if (cut) {
+            if (!r.run.boost.limited) ESP_LOGW(TAG, "Pump %d: boost cut by the daily limit", p + 1);
+            r.run.boost.limited = 1;
+        }
         slot_done(p, r.due);
         r.pending = false;
         r.wait = Wait{};
@@ -317,7 +335,6 @@ void try_start(int p, int64_t now) {
         if (!is(before, r.wait.reason)) ESP_LOGI(TAG, "Pump %d: slot delayed (%s)", p + 1, r.wait.reason);
         return;
     }
-    sched::boost_refund(r.run.boost, r.share);
     r.pending = false;
     r.wait = Wait{};
     if (is(e, "pump_manual_only") || is(e, "pump_disabled")) {
@@ -385,7 +402,6 @@ void process(int p, int64_t now) {
         return;
     }
     r.due = d;
-    r.share = take_boost(p, d.utc);
     r.pending = true;
     r.pending_since = now;
     r.wait = Wait{nullptr, 0, now};
@@ -806,12 +822,15 @@ Status status(int pump) {
         s.has_next = true;
         s.next_utc = d.utc;
         s.next_ul = d.ul;
-        s.next_boost_ul = d.utc <= sched::boost_end(r.run.boost) ? sched::boost_share(r.run.boost) : 0;
+        s.next_boost_ul = boost_part(pump, d, std::max(ts.utc, d.utc));
     }
     if (r.run.boost.remaining_ul) s.boost_until = boost_until(r, ts.utc);
     if (aut) {
         s.planned_today_ul = sched::day_total(r.sch, day);
         s.boost_today_ul = boost_today(r, day, s.boost_until);
+        if (set.daily_limit_ul)
+            s.boost_today_ul = std::min(s.boost_today_ul, set.daily_limit_ul - std::min(set.daily_limit_ul,
+                                                                                        s.planned_today_ul));
         if (set.capacity_ul)
             s.remaining_days = sched::remaining_days(r.sch, r.run.boost, s.boost_until, day, ts.utc, remaining_ul);
     }
