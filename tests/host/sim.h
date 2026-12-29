@@ -69,10 +69,7 @@ void advance(int64_t dt_us) {
 // One tick of the engine (20 ms)
 void tick() {
     advance(20000);
-    try {
-        task(nullptr);
-    } catch (const TaskYield&) {
-    }
+    run_once(task);
 }
 
 // Ticks until pump i is done (max. seconds)
@@ -91,18 +88,10 @@ void set_utc(int64_t t) {
     if (t > utc()) now_us = (t - kUtc0 - utc_offset) * 1000000;
 }
 
-void run_task(TaskFunction_t fn) {
-    if (!fn) return;
-    try {
-        fn(nullptr);
-    } catch (const TaskYield&) {
-    }
-}
-
 bool moving() {
-    for (int i = 0; i < 5; ++i)
-        if (motor[i].running || dosing::status(i).activity != dosing::Activity::Idle) return true;
-    return false;
+    for (const auto& m : motor)
+        if (m.running) return true;
+    return dosing::busy();  // status() would work out the amounts of today for every pump and tick
 }
 
 // Both tasks for `seconds`: 20 ms ticks while something moves, otherwise
@@ -115,7 +104,7 @@ void run_for(double seconds) {
         else advance(std::min<int64_t>(1000000 - now_us % 1000000, end - now_us));
         if (utc() != last_sec) {
             last_sec = utc();
-            run_task(sched_task);
+            if (sched_task) run_once(sched_task);
         }
     }
 }
