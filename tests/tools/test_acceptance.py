@@ -14,30 +14,15 @@ import time
 
 import pytest
 
-from test_api_contract import ROOT, Client, _free_port, _key
+from test_api_contract import ROOT, _key, running_mock
 
 SCRIPT = ROOT / "tools" / "acceptance.py"
 
 
 @pytest.fixture(scope="module")
 def device():
-    port = _free_port()
-    env = dict(os.environ, MOCK_STRICT_AUTH="1", MOCK_BOARD_REV="1.1")
-    proc = subprocess.Popen([sys.executable, str(ROOT / "tools" / "mock" / "webui_server.py"), str(ROOT), str(port)],
-                            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    c = Client(port)
-    try:
-        for _ in range(100):
-            try:
-                c.call("GET", "/api/v1/auth/status")
-                break
-            except OSError:
-                time.sleep(0.1)
-        c.login()
+    with running_mock(MOCK_STRICT_AUTH="1") as c:
         yield c
-    finally:
-        proc.terminate()
-        proc.wait(10)
 
 
 def run(device, *args, key=None, eng=False, password=True):

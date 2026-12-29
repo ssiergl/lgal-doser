@@ -14,6 +14,7 @@
 # catches a renamed or invented field. The WebSocket (/api/v1/ws) gets the same check for its status frame and
 # its replies, and the reply shape of ws.cpp (an "error" reply without the id for a broken message).
 import base64
+import contextlib
 import http.cookiejar
 import json
 import os
@@ -145,12 +146,13 @@ class Client:
             return e.code, dict(e.headers), e.read()
 
 
-@pytest.fixture(scope="module")
-def mock():
+@contextlib.contextmanager
+def running_mock(**env):
+    """The mock with these settings (MOCK_...) as a process of its own; gives a signed-in client. Board
+    1.1: the answers include the 24 V supply fields as well."""
     port = _free_port()
-    # board 1.1: the answers include the 24 V supply fields as well
-    env = dict(os.environ, MOCK_BOARD_REV="1.1")
-    proc = subprocess.Popen([sys.executable, str(MOCK / "webui_server.py"), str(ROOT), str(port)], env=env,
+    proc = subprocess.Popen([sys.executable, str(MOCK / "webui_server.py"), str(ROOT), str(port)],
+                            env=dict(os.environ, MOCK_BOARD_REV="1.1", **env),
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     c = Client(port)
     try:
@@ -161,12 +163,18 @@ def mock():
             except OSError:
                 time.sleep(0.1)
         c.login()
-        status, _, _ = c.call("POST", "/api/v1/auth/engineering", {"key": _key(r'ENGKEY = "([^"]+)"')})
-        assert status == 200
         yield c
     finally:
         proc.terminate()
         proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def mock():
+    with running_mock() as c:
+        status, _, _ = c.call("POST", "/api/v1/auth/engineering", {"key": _key(r'ENGKEY = "([^"]+)"')})
+        assert status == 200
+        yield c
 
 
 class WebSocket:
