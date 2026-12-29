@@ -94,6 +94,14 @@ esp_err_t save_run(int pump, const sched::RunState& s) {
 // ---------------------------------------------------------------------------
 static tz::Zone g_zone;
 
+// The time zone of the device, from the next look at it on
+static void set_zone(const char* tz) {
+    sim::tz = tz;
+    setenv("TZ", tz, 1);
+    tzset();
+    CHECK(tz::parse(tz, &g_zone));
+}
+
 // Local wall-clock time (CET/CEST) -> UTC
 static int64_t local(int mo, int d, int h, int mi, int s = 0) {
     return tz::to_utc(g_zone, civil::to_unix({2026, mo, d, h, mi, s, 0}));
@@ -985,19 +993,13 @@ static void test_limit_window() {
     eng.limit_mode = dose::LimitMode::CalendarDay;
     CHECK(dosing::set_engineering(eng) == nullptr);
     const char* cet = sim::tz;
-    sim::tz = "IST-5:30";
-    setenv("TZ", sim::tz, 1);
-    tzset();
-    CHECK(tz::parse(sim::tz, &g_zone));
+    set_zone("IST-5:30");
     dosing::clear_today();
     CHECK(scheduler::set_schedule(3, plan({single(720, 500), single(1425, 500)})) == nullptr);
     r = run_pump4_until(scheduler::status(3).next_utc + 3 * 86400 + 60);
     CHECK(r.ul == 3500 && r.skipped == 0);
     CHECK(scheduler::set_schedule(3, sched::PumpSchedule{}) == nullptr);
-    sim::tz = cet;
-    setenv("TZ", sim::tz, 1);
-    tzset();
-    CHECK(tz::parse(sim::tz, &g_zone));
+    set_zone(cet);
     set.daily_limit_ul = 0;
     CHECK(dosing::set_settings(3, set) == nullptr);
 }
@@ -1526,6 +1528,108 @@ static void test_boost_after_fault() {
     CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
 }
 
+// The time zone is changed. Further west the clock shows times again: a slot that had its turn does not
+// come a second time. Further east it leaves hours out, whose slots do not run.
+static void test_zone_change() {
+    const int p = 3;
+    const char* const cet = sim::tz;
+    const char* const new_york = "EST5EDT,M3.2.0,M11.1.0";  // 6 h west of CET
+    const auto plan4 = spread(480, 1200, 4, 4000);          // 08, 12, 16, 20 h, 1 ml each
+    const auto next = [] { return scheduler::status(p).next_utc; };
+    next_day();
+    const int32_t day = g_day;
+    sim::run_until(at(7, 0));
+    CHECK(scheduler::set_schedule(p, plan4) == nullptr);
+    uint64_t b = total(p);
+    sim::run_until(at(10, 0));
+    CHECK(scheduler::boost_start(p, 1000, 1) == nullptr);  // 12, 16, 20 h and 08 h tomorrow, 0.25 ml each
+    sim::run_until(at(13, 0));
+    CHECK(total(p) == b + 2250);
+    size_t e0 = sim::events.size();
+    set_zone(new_york);  // 07:00 there: 08 and 12 h come again
+    CHECK(tz::to_local(g_zone, sim::utc()) % 86400 / 60 == 7 * 60 && scheduler::today() == day);
+    CHECK(next() == at(16, 0));
+    // the boost ends at 04:00 there: 16 and 20 h get the rest
+    CHECK(scheduler::status(p).boost.slots_left == 2 && scheduler::status(p).next_boost_ul == 375);
+    CHECK(store::run[p].boost.slots_left == 2);
+    sim::run_until(at(15, 59));
+    CHECK(total(p) == b + 2250);
+    sim::run_until(at(21, 0));
+    CHECK(total(p) == b + 5000 && skips(p, e0) == 0 && !scheduler::status(p).boost.total_ul);
+    CHECK(next() == tz::to_utc(g_zone, int64_t(day + 1) * 86400 + 8 * 3600));
+    // back again at 09:00, 15:00 in CET: 12 h is left out
+    next_day();
+    b = total(p);
+    sim::run_until(at(9, 0));
+    set_zone(cet);
+    CHECK(next() == at(16, 0));
+    sim::run_until(at(21, 0));
+    CHECK(total(p) == b + 3000);
+
+    // west and back within the hour: as if nothing had happened
+    next_day();
+    b = total(p);
+    e0 = sim::events.size();
+    sim::run_until(at(8, 10));
+    set_zone(new_york);
+    sim::run_for(600);
+    CHECK(next() == at(12, 0));
+    set_zone(cet);
+    CHECK(next() == at(12, 0));
+    sim::run_until(at(12, 5));
+    CHECK(total(p) == b + 2000 && skips(p, e0) == 0);
+    // the plan is saved with another amount before the change: still no dose twice, also over a restore,
+    // which sets the plan first and the time zone after it
+    CHECK(scheduler::set_schedule(p, spread(480, 1200, 4, 6000)) == nullptr);
+    set_zone(new_york);
+    CHECK(next() == at(16, 0) && scheduler::status(p).next_ul == 1500);
+    CHECK(scheduler::set_schedule(p, spread(480, 1200, 4, 8000)) == nullptr);  // and after it
+    CHECK(next() == at(16, 0) && scheduler::status(p).next_ul == 2000);
+    CHECK(store::run[p].cursor.done == uint32_t(g_day) * 1440 + 720);  // known after a restart as well
+    // a plan that is new on the pump starts at once: nothing of it had its turn
+    CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
+    CHECK(scheduler::set_schedule(p, plan4) == nullptr);
+    CHECK(next() == at(8, 0));
+    set_zone(cet);
+
+    // a slot waits for a lock time while the time zone changes: it runs once
+    CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
+    CHECK(scheduler::set_schedule(p, plan4) == nullptr);
+    lock_3_4(60);
+    next_day();
+    sim::run_until(at(11, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    b = total(p);
+    e0 = sim::events.size();
+    sim::run_until(at(12, 10));
+    CHECK(waits(p, "collision_lock") && total(p) == b);
+    set_zone(new_york);
+    CHECK(waits(p, "collision_lock"));
+    sim::run_for(3600);
+    CHECK(total(p) == b + 1000 && next() == at(16, 0));
+    sim::run_until(at(16, 1));
+    CHECK(total(p) == b + 2000 && skips(p, e0) == 0);
+    set_zone(cet);
+    // the same with a plan saved while it waits
+    next_day();
+    sim::run_until(at(11, 50));
+    CHECK_STR(by_hand(2, 1000), "started");
+    b = total(p);
+    sim::run_until(at(12, 10));
+    CHECK(scheduler::set_schedule(p, spread(480, 1200, 4, 6000)) == nullptr);
+    CHECK(waits(p, "collision_lock"));
+    set_zone(new_york);
+    CHECK(next() == at(12, 0));  // the one that waits, not 08 h
+    set_zone(cet);
+    sim::run_until(at(13, 0));
+    CHECK(total(p) == b + 1500);
+    set_zone(new_york);
+    CHECK(next() == at(16, 0));
+    set_zone(cet);
+    CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
+    CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
+}
+
 // Slots that come due while one waits are skipped at its end, in one entry with what it waited for.
 // "missed" stays for a device that was off.
 static void test_skipped_behind() {
@@ -1930,6 +2034,8 @@ int main(int argc, char**) {
     test_boost_beside_limit();
     std::printf("Scheduler: boost after a dose that failed\n");
     test_boost_after_fault();
+    std::printf("Scheduler: time zone changed\n");
+    test_zone_change();
     std::printf("Scheduler: slot due during a long dose of the pump\n");
     test_long_dose();
     std::printf("Scheduler: queued dose without a valid clock\n");

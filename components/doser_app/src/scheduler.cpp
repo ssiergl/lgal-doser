@@ -86,19 +86,12 @@ bool is(const char* a, const char* b) { return a && std::strcmp(a, b) == 0; }
 // Reasons to wait instead of skipping
 bool is_wait(const char* e) { return is(e, "collision_lock") || is(e, "pump_busy") || is(e, "locked"); }
 
-void refresh_zone() {
-    const char* tz = lgal::timesync::timezone();
-    if (!tz || !*tz || std::strncmp(tz, s_tz, sizeof(s_tz)) == 0) return;
-    std::strncpy(s_tz, tz, sizeof(s_tz) - 1);
-    if (!tz::parse(tz, &s_zone)) {
-        s_zone = tz::Zone{};
-        ESP_LOGW(TAG, "Time zone '%s' not understood, schedules run on UTC", tz);
-    }
-}
-
 int32_t local_day(int64_t utc) { return sched::day_of(tz::to_local(s_zone, utc)); }
 
 void save(int p) { schedule_store::save_run(p, s_rt[p].run); }
+
+// The plan of a pump goes on after this one
+sched::Cursor handled(const PumpRt& r) { return sched::handled_until(r.run.cursor, s_zone); }
 
 // Boost window for the history: days, or the number of doses as negative value
 int32_t boost_value(const sched::Boost& b) { return b.days ? b.days : -int32_t(b.doses); }
@@ -184,7 +177,7 @@ const char* late_reason(const PumpRt& r, int64_t utc) {
 void slot_done(int p, const sched::Due& d) {
     PumpRt& r = s_rt[p];
     r.run.cursor = sched::cursor_of(d);
-    if (r.run.cursor.utc <= r.plan_from) r.run.cursor = sched::Cursor{r.plan_from, UINT32_MAX};
+    if (r.run.cursor.utc <= r.plan_from) r.run.cursor = sched::Cursor{r.plan_from, UINT32_MAX, r.run.cursor.done};
     r.plan_from = 0;
     pass_boost(p, d.utc, 1);
 }
@@ -204,16 +197,15 @@ void skip(int p, const char* reason, const sched::Due& d, int64_t now) {
 
 // New schedule or first valid clock: slots before now never existed
 void start_from_now(PumpRt& r, int64_t now) {
-    const sched::Cursor c{now, UINT32_MAX};
+    const sched::Cursor c{now, UINT32_MAX, r.run.cursor.done};
     if (r.run.cursor.utc < c.utc) r.run.cursor = c;
 }
 
 // First slot not processed yet: the pending one, otherwise from now on
 sched::Cursor open_from(const PumpRt& r, int64_t now) {
-    sched::Cursor from = r.pending ? r.run.cursor : sched::Cursor{now, UINT32_MAX};
-    if (from.utc < r.run.cursor.utc || (from.utc == r.run.cursor.utc && from.tag < r.run.cursor.tag))
-        from = r.run.cursor;
-    return from;
+    const sched::Cursor c = handled(r);
+    const bool ahead = c.utc > now || (c.utc == now && c.tag == UINT32_MAX);
+    return r.pending || ahead ? c : sched::Cursor{now, UINT32_MAX};
 }
 
 // Slots of the plan from `from` up to the end of `until`
@@ -235,8 +227,24 @@ void recount_boost(PumpRt& r) {
     sched::Boost& b = r.run.boost;
     if (!b.remaining_ul) return;
     const sched::Boost before = b;
-    sched::boost_recount(b, b.days ? slots_until(r, r.run.cursor, sched::boost_end(b)) : has_slot(r, r.run.cursor));
+    sched::boost_recount(b, b.days ? slots_until(r, handled(r), sched::boost_end(b)) : has_slot(r, handled(r)));
     boost_ended(static_cast<int>(&r - s_rt), before);
+}
+
+// Takes over a time zone that was changed: a running boost gets other doses with it
+void refresh_zone() {
+    const char* tz = lgal::timesync::timezone();
+    if (!tz || !*tz || std::strncmp(tz, s_tz, sizeof(s_tz)) == 0) return;
+    std::strncpy(s_tz, tz, sizeof(s_tz) - 1);
+    if (!tz::parse(tz, &s_zone)) {
+        s_zone = tz::Zone{};
+        ESP_LOGW(TAG, "Time zone '%s' not understood, schedules run on UTC", tz);
+    }
+    for (int p = 0; p < kN && s_ready; ++p) {
+        if (!s_rt[p].run.boost.remaining_ul) continue;
+        recount_boost(s_rt[p]);
+        save(p);
+    }
 }
 
 // Time of the last of the next `count` slots from `c` (0 = none found)
@@ -404,16 +412,16 @@ void process(int p, int64_t now) {
     // (counted day by day, so months cost little). The cursor only moves to the
     // last skipped slot: without slots to skip nothing changes and nothing is
     // written (the window moves every second).
-    const sched::Cursor rp = sched::resume_point(r.sch, r.run.cursor, now);
+    const sched::Cursor from = handled(r);
+    const sched::Cursor rp = sched::resume_point(r.sch, from, now);
     sched::Due d;
-    if (rp.utc != r.run.cursor.utc || rp.tag != r.run.cursor.tag) {
-        const int n = sched::count_due(r.sch, s_zone, s_cfg.grid_min, r.run.cursor, rp.utc, &d);
+    if (rp.utc != from.utc || rp.tag != from.tag) {
+        const int n = sched::count_due(r.sch, s_zone, s_cfg.grid_min, from, rp.utc, &d);
         if (n) {
-            const sched::Cursor c = sched::cursor_of(d);
-            r.run.cursor = c;
-            pass_boost(p, c.utc, n);
+            r.run.cursor = sched::cursor_of(d);
+            pass_boost(p, d.utc, n);
             count_skips(r, n, now);
-            r.last_skip_reason = late_reason(r, c.utc);
+            r.last_skip_reason = late_reason(r, d.utc);
             r.last_skip_at = now;
             save(p);
             dosing::set_dose_alarm(p, r.last_skip_reason);
@@ -421,7 +429,7 @@ void process(int p, int64_t now) {
             ESP_LOGW(TAG, "Pump %d: %d late slots skipped: %s", p + 1, n, r.last_skip_reason);
         }
     }
-    if (!sched::next_due(r.sch, s_zone, s_cfg.grid_min, r.run.cursor, now, &d)) return;
+    if (!sched::next_due(r.sch, s_zone, s_cfg.grid_min, handled(r), now, &d)) return;
     if (d.utc <= r.unsure || sched::on_due(r.sch, d, now) == sched::Action::SkipMissed) {
         skip(p, late_reason(r, d.utc), d, now);
         return;
@@ -488,9 +496,10 @@ const char* check_all(const sched::Locks& locks, const sched::Config& cfg, const
 void adopt(int pump, const sched::PumpSchedule& s, const lgal::timesync::Status& ts) {
     PumpRt& rt = s_rt[pump];
     rt.sch = s;
+    if (s.kind == sched::Kind::None) rt.run.cursor.done = 0;  // no plan, no last slot
     if (rt.pending) {
         sched::Due d;
-        const sched::Cursor before{rt.due.utc, rt.due.tag - 1};
+        const sched::Cursor before{rt.due.utc, rt.due.tag - 1, rt.run.cursor.done};
         if (sched::next_due(s, s_zone, s_cfg.grid_min, before, rt.due.utc, &d) && d.tag == rt.due.tag) {
             rt.due = d;
             rt.run.cursor = before;
@@ -844,6 +853,7 @@ Status status(int pump) {
     const int32_t remaining_ul = ds.state.remaining_ul;
     const auto ts = lgal::timesync::status();
     Guard g;
+    refresh_zone();
     const PumpRt& r = s_rt[pump];
     s.clock_valid = ts.valid;
     s.delayed = r.pending && r.wait.reason;
@@ -866,7 +876,6 @@ Status status(int pump) {
     s.plan_day_doses = static_cast<uint16_t>(sched::plan_day_doses(r.sch));
     s.remaining_days = -1.0f;
     if (!ts.valid) return s;
-    refresh_zone();
     const int32_t day = local_day(ts.utc);
     s.skipped = r.run.skip_day == day ? r.run.skipped : 0;
     s.boost_active = sched::boost_active(r.run.boost, ts.utc);

@@ -65,6 +65,8 @@ All notable changes to the LGAL Doser firmware. The format follows
   progress of the schedules were wrong. Now it tries several times, keeps a copy in the flash that
   follows within about 10 minutes, and always takes the newest state. While the chip does not answer,
   the device warns: yellow LED, overview, history and MQTT (`eeprom_fault`).
+- Time zone changed to one further west: doses that had already run that day came a second time. Now the
+  schedule goes on after the last of them.
 - Calibration: when the measured amount was taken over while a dose ran and that dose was stopped, the
   container level forgot the amount in the measuring cup. Now it is only taken over while the pump
   stands still; what was typed in stays in the field.

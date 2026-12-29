@@ -54,7 +54,7 @@ bool before(int64_t utc_a, uint32_t tag_a, int64_t utc_b, uint32_t tag_b) {
 
 // Minutes are unique within a plan; the factor 16 keeps run-state cursors of
 // older firmware (minute * 16 + program + 1) valid.
-uint32_t tag_of(const Slot& s) { return s.minute * 16u + 1u; }
+uint32_t tag_of(uint32_t minute) { return minute * 16u + 1u; }
 
 // Duration of one move with a trapezoidal (or triangular) ramp
 double move_seconds(double revs, double rps, double accel_rps2) {
@@ -439,7 +439,7 @@ bool latest_due(const PumpSchedule& s, const tz::Zone& z, const Slot* slots, int
             if (local - o.lo < after.utc) break;          // this and the earlier ones: before the cursor
             if (found && local - o.lo < out->utc) break;  // this and the earlier ones: before the latest
             const int64_t utc = tz::to_utc(z, local);
-            const uint32_t tag = tag_of(slots[i]);
+            const uint32_t tag = tag_of(slots[i].minute);
             if (!before(after.utc, after.tag, utc, tag) || utc > until) continue;
             if (found && !before(out->utc, out->tag, utc, tag)) continue;
             *out = Due{utc, d, slots[i].minute, slots[i].ul, tag, k - i};
@@ -470,7 +470,7 @@ bool next_due(const PumpSchedule& s, const tz::Zone& z, uint16_t grid_min, const
             if (local - o.hi > until) break;              // this and the later ones: after `until`
             if (found && local - o.hi > out->utc) break;  // this and the later ones: after the earliest
             const int64_t utc = tz::to_utc(z, local);
-            const uint32_t tag = tag_of(slots[i]);
+            const uint32_t tag = tag_of(slots[i].minute);
             if (!before(after.utc, after.tag, utc, tag) || utc > until) continue;
             if (found && !before(utc, tag, out->utc, out->tag)) continue;
             *out = Due{utc, d, slots[i].minute, slots[i].ul, tag, k - i};
@@ -504,7 +504,7 @@ int count_due(const PumpSchedule& s, const tz::Zone& z, uint16_t grid_min, const
             if (local - o.lo < after.utc) continue;  // before the cursor for sure
             if (local - o.hi > until) break;         // this and the later ones: after `until`
             const int64_t utc = tz::to_utc(z, local);
-            if (before(after.utc, after.tag, utc, tag_of(slots[i])) && utc <= until) ++n;
+            if (before(after.utc, after.tag, utc, tag_of(slots[i].minute)) && utc <= until) ++n;
         }
     }
     if (n && last) latest_due(s, z, slots, k, after, until, last);  // found: the same slots match the same test
@@ -526,10 +526,16 @@ void planned_by_hour(const PumpSchedule& s, const tz::Zone& z, uint16_t grid_min
             if (local - o.lo < after.utc) continue;  // before the cursor for sure
             if (local - o.hi > until) break;         // this and the later ones: after `until`
             const int64_t utc = tz::to_utc(z, local);
-            if (before(after.utc, after.tag, utc, tag_of(slots[i])) && utc <= until)
+            if (before(after.utc, after.tag, utc, tag_of(slots[i].minute)) && utc <= until)
                 ul[std::max<int64_t>(utc - hour0, 0) / 3600] += slots[i].ul;
         }
     }
+}
+
+Cursor handled_until(const Cursor& c, const tz::Zone& z) {
+    if (!c.done) return c;
+    const Cursor last{tz::to_utc(z, int64_t(c.done) * 60), tag_of(c.done % 1440), c.done};
+    return before(c.utc, c.tag, last.utc, last.tag) ? last : c;
 }
 
 Cursor resume_point(const PumpSchedule& s, const Cursor& c, int64_t now) {

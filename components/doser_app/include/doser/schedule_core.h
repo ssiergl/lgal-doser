@@ -205,7 +205,9 @@ Validation validate(const PumpSchedule (&all)[kPumps], const Locks& locks, const
 struct Cursor {
     int64_t utc = 0;
     uint32_t tag = 0;  // minute * 16 + 1 (minutes are unique per plan), 0 = before all slots of that second
-    uint32_t reserved = 0;  // explicit padding (CRC over defined bytes)
+    // local time of the last slot that was started or skipped, in minutes since 1970; 0 = none yet
+    // (or the state is from an older firmware)
+    uint32_t done = 0;
 };
 
 struct Due {
@@ -219,7 +221,11 @@ struct Due {
 // Earliest slot after the cursor with utc <= until. false = none.
 bool next_due(const PumpSchedule& s, const lgal::tz::Zone& z, uint16_t grid_min, const Cursor& after, int64_t until,
               Due* out);
-inline Cursor cursor_of(const Due& d) { return Cursor{d.utc, d.tag}; }
+inline Cursor cursor_of(const Due& d) { return Cursor{d.utc, d.tag, uint32_t(d.day) * 1440 + d.minute}; }
+
+// Where the plan goes on: at the cursor. When the time zone was changed to one further west, the clock
+// shows times again that it had shown before: there it goes on after the last slot that had its turn.
+Cursor handled_until(const Cursor& c, const lgal::tz::Zone& z);
 
 // Number of slots in (after, until] (e.g. how many were skipped); *last
 // (optional): the latest of them, set when the count is not 0. Counted day by

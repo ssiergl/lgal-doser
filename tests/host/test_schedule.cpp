@@ -4,12 +4,14 @@
 // Host tests for the schedule logic (components/doser_app/src/schedule_core.cpp).
 //   tests/host/run.sh
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 #include <string_view>
+#include <vector>
 
 #include "doser/schedule_core.h"
 #include "lgal/civil_time.h"
@@ -565,6 +567,79 @@ static void test_due_counting() {
     CHECK(ms.count() < 100);
 }
 
+// The time zone is changed, any number of times: every slot has its turn once at most, and one whose
+// time comes for the first time runs
+static void test_zone_change() {
+    // without DST changes in the days of the walk, 15 minutes to 25 hours apart
+    static const char* const kZones[] = {"UTC0",      "CET-1CEST,M3.5.0,M10.5.0/3", "EST5EDT,M3.2.0,M11.1.0",
+                                         "JST-9",     "IST-5:30",                   "<+0545>-5:45",
+                                         "<-11>11",   "<+14>-14",                   "WET0WEST,M3.5.0/1,M10.5.0",
+                                         "NST3:30NDT,M3.2.0,M11.1.0"};
+    constexpr int kCount = sizeof(kZones) / sizeof(*kZones);
+    tz::Zone zone[kCount];
+    for (int i = 0; i < kCount; ++i) CHECK(tz::parse(kZones[i], &zone[i]));
+    const auto minute_of = [](const Due& d) { return int64_t(d.day) * 1440 + d.minute; };
+    int runs = 0, late = 0, twice = 0, lost = 0, changes = 0;
+    for (int round = 0; round < 300; ++round) {
+        PumpSchedule p = random_plan();
+        p.days = DayRule{};
+        const int64_t start = utc_of(2026, 11, 10, 0, 0) + 300 * int64_t(rnd(288));
+        int z = static_cast<int>(rnd(kCount));
+        Cursor c{start, UINT32_MAX};
+        int64_t shown = 0;  // the latest local time so far, in minutes
+        std::vector<int64_t> had;
+        Slot slots[kMaxSlotsPerDay];
+        const int k = expand(p, 5, 0, slots, kMaxSlotsPerDay, nullptr);
+        for (int64_t now = start + 300; now < start + 4 * 86400; now += 300) {
+            int64_t from = tz::to_local(zone[z], now - 300) / 60;
+            if (rnd(150) == 0) {  // between two steps
+                z = static_cast<int>(rnd(kCount));
+                from = tz::to_local(zone[z], now - 300) / 60;
+                ++changes;
+            }
+            const int64_t to = tz::to_local(zone[z], now) / 60;
+            Due d;
+            size_t had_before = had.size();
+            while (next_due(p, zone[z], 5, handled_until(c, zone[z]), now, &d)) {
+                c = cursor_of(d);
+                const int64_t m = minute_of(d);
+                for (const int64_t h : had) twice += h == m;
+                had.push_back(m);
+                now - d.utc < 300 ? ++runs : ++late;
+            }
+            // slots in the last five minutes whose time the clock had never shown before
+            for (int i = 0; i < k; ++i)
+                for (int64_t day = from / 1440; day <= to / 1440; ++day) {
+                    const int64_t m = day * 1440 + slots[i].minute;
+                    if (m <= from || m > to || m <= shown) continue;
+                    bool ran = false;
+                    for (size_t h = had_before; h < had.size(); ++h) ran |= had[h] == m;
+                    lost += !ran;
+                }
+            shown = std::max(shown, to);
+        }
+    }
+    CHECK(twice == 0 && lost == 0);
+    CHECK(runs > 5000 && late > 100 && changes > 1000);
+
+    // without a change the plan goes on at the cursor, whatever the days of a DST change do
+    int moved = 0;
+    for (int i = 0; i < kCount; ++i) {
+        const PumpSchedule dense = spread(0, 1435, 96, 96000);
+        Cursor c{utc_of(2026, 3, 1, 0, 0), 0};
+        Due d;
+        while (next_due(dense, zone[i], 5, c, utc_of(2026, 11, 10, 0, 0), &d)) {
+            c = cursor_of(d);
+            const Cursor same = handled_until(c, zone[i]);
+            moved += same.utc != c.utc || same.tag != c.tag;
+        }
+    }
+    CHECK(moved == 0);
+    // a state from an older firmware, or a plan without a slot so far: the cursor as it is
+    const Cursor old{utc_of(2026, 11, 6, 7, 0), 480 * 16 + 1};
+    CHECK(handled_until(old, zone[2]).utc == old.utc && handled_until(old, zone[2]).tag == old.tag);
+}
+
 static void test_boost() {
     // 10 ml over 3 days, started 18:01 with 12 doses a day: 36 doses get the same share
     const int64_t t0 = utc_of(2026, 11, 6, 17, 1);
@@ -753,6 +828,8 @@ int main() {
     test_due();
     std::printf("Schedule: counting due slots day by day\n");
     test_due_counting();
+    std::printf("Schedule: time zone changed\n");
+    test_zone_change();
     std::printf("Schedule: boost\n");
     test_boost();
     std::printf("Schedule: forecast\n");

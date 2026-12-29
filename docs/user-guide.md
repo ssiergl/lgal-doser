@@ -338,7 +338,7 @@ export.
 | Area | Content |
 |---|---|
 | Device | device name (e.g. "Reef tank"); the address follows from it, e.g. `reef-tank.local` |
-| Time | device time and source, time zone, take the time from the browser; in pro time server and time by hand |
+| Time | device time and source, time zone, take the time from the browser; in pro time server and time by hand. After a change of the time zone the schedules go on in the new time; a dose that has already had its turn that day does not run again |
 | Status LED | meaning of the colours, **night mode**: dim the ready light in a time window or switch it off (alarms stay visible) |
 | Lock times (pro) | minimum gap between two pumps, e.g. alkalinity and calcium at least 30 min apart; a scheduled dose waits until the lock time is over; plus whether a manual dose during a lock time is rejected, waits too or asks |
 | Network | status; in pro LAN/Wi-Fi, static addresses, scan and test Wi-Fi |
