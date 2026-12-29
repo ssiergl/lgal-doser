@@ -250,7 +250,9 @@ Pump → settings in pro:
 <p align="center"><img src="images/en/pump-settings-pro.png" width="576" alt="Pump settings in the pro view with the fine-tuning"></p>
 
 - **Daily limit:** hard upper limit per day for all doses together. A dose that would go beyond
-  it is skipped and reported. **Strongly recommended.**
+  it is skipped and reported. **Strongly recommended.** While a pump with a schedule has none, the
+  card "Schedule" says so; "Suggest a limit" fills in twice the planned amount of a day. Change it
+  if you like, then save.
 - **Speed** when dosing (three tiers).
 - **Retract:** pulls back a little after every dose so that nothing drips (off by default).
 - **Warning and alarm threshold** of the container in days of range.

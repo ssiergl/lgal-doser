@@ -23,6 +23,8 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Watchdog for the dosing: if motor control, dosing or schedule hang for 10 seconds, the pumps stop,
   and the device restarts and goes on. Until now it would have gone on without dosing. After an update
   the device also checks that they run; if not, it goes back to the previous version by itself.
+- Web UI, pro view: a pump that has a schedule but no daily limit says so on its page. A button suggests
+  a limit, twice the planned amount of a day; it can be changed before it is saved.
 
 ### Changed
 

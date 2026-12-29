@@ -75,6 +75,7 @@ add({
     'pset.pro': 'Fine-tuning', 'pset.tier': 'Speed', 'pset.retract': 'Anti-drip retraction', 'pset.retract.def': 'Standard ({r} rev.)', 'pset.retract.off': 'Off',
     'pset.retract.hint': 'Pulls the liquid back a little after each dose so the tube end does not drip.',
     'pset.retract.own': 'Own value', 'pset.rev': 'revolutions', 'pset.limit': 'Daily limit', 'pset.limit.hint': '0 = no limit',
+    'pset.limit.sug': 'Suggestion: twice the {ml} ml planned for a day. Change it if you like, then save.',
     'pset.dir': 'Direction of rotation', 'pset.dir.cw': 'Clockwise (CW)', 'pset.dir.ccw': 'Counter-clockwise (CCW)', 'pset.dir.hint': 'Changes only while the pump stands still. Check the flow direction afterwards by filling the tube briefly.', 'pset.save': 'Save', 'pset.ok': 'Settings saved',
     'pset.thr': 'Container lasts fewer than', 'pset.warn': 'Warning', 'pset.low': 'Alarm', 'pset.thr.def': 'standard', 'pset.days': 'days',
     'pset.thr.hint': 'Days of supply from the schedule. Empty = standard. The alarm ("almost empty", yellow LED, MQTT) must not be above the warning.',
@@ -145,9 +146,13 @@ const limitHint = (plan, lim, n) => {
   return free > 0.005 ? t('bo.limit', { l: num(lim, 2), f: num(free, 2) }) : t('bo.limit0', { l: num(lim, 2) });
 };
 
-// The boost card takes an amount and its window from the catch-up question ("Adjust…")
+// What another card fills into a form of the page: the boost card takes an amount and its window from
+// the catch-up question ("Adjust…"), the settings take a daily limit from the hint of the schedule
 let boostPrefill = null;  // {pump, ml, by: 'days' or 'doses', n}
+let limitPrefill = null;  // {pump, day_ml}
 const prefillHub = hub();
+const kMaxLimitMl = 10000;  // of the settings (dosing_api.cpp)
+const suggestLimit = (pump, day_ml) => { limitPrefill = { pump, day_ml }; prefillHub.emit(); };
 
 // After a refill: make up what the aquarium missed while the container was
 // empty, as a boost over the scheduled doses (a running boost is replaced and
@@ -636,8 +641,22 @@ function settingsChanges(f, p, pro) {
 function SettingsCard({ p, pro }) {
   // Follows the device in the fields the user has not changed
   const [f, setF] = useDraft(settingsOf(p), [p]);
+  const [suggested, setSuggested] = useState(null);  // the daily limit the hint of the schedule filled in
+  const limit = useRef(null);
   const msg = useMsg();
   const set = patch => setF(prev => ({ ...prev, ...patch }));
+  prefillHub.use();
+  useEffect(() => {
+    const s = limitPrefill;
+    if (!s || s.pump !== p.pump || !limit.current) return;
+    limitPrefill = null;
+    const v = mlText(Math.min(2 * s.day_ml, kMaxLimitMl));
+    set({ limit: v });
+    setSuggested({ v, day_ml: s.day_ml });
+    msg.clear();
+    limit.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    limit.current.querySelector('input').focus({ preventScroll: true });
+  });
   const save = e => {
     e.preventDefault();
     const q = settingsChanges(f, p, pro);
@@ -668,8 +687,9 @@ function SettingsCard({ p, pro }) {
             ['global', t('pset.retract.def', { r: num(p.retract.global_rev, 3) })], ['own', t('pset.retract.own')]]}/>
           ${f.retract === 'own' && html`<${Amount} value=${f.retractRev} onInput=${v => set({ retractRev: v })} unit=${t('pset.rev')} label=${t('pset.retract')}/>`}
           <span class="mut small">${t('pset.retract.hint')}</span></div>
-        <label class="field">${t('pset.limit')}<${Amount} value=${f.limit} onInput=${v => set({ limit: v })} unit="ml"/>
-          <span class="mut small">${t('pset.limit.hint')}</span></label>
+        <label ref=${limit} class="field">${t('pset.limit')}<${Amount} value=${f.limit} onInput=${v => set({ limit: v })} unit="ml"/>
+          <span class="mut small">${suggested && f.limit === suggested.v && !p.daily.limit_ml
+            ? t('pset.limit.sug', { ml: num(suggested.day_ml, 2) }) : t('pset.limit.hint')}</span></label>
         <div class="field"><span class="lbl">${t('pset.thr')}</span>
           <div class="form-row">
             <label>${t('pset.warn')}<${Amount} value=${f.warn} onInput=${v => set({ warn: v })} unit=${t('pset.days')}
@@ -710,7 +730,7 @@ export function PumpView({ pump }) {
       <div class="col">
         <${ContainerCard} p=${p} sp=${sp} nowLocal=${nowLocal}/>
         <${PumpAlerts} p=${p} sp=${sp}/>
-        <${ScheduleCard} p=${p} pro=${pro} nowLocal=${nowLocal}/>
+        <${ScheduleCard} p=${p} sp=${sp} pro=${pro} nowLocal=${nowLocal} onSuggestLimit=${suggestLimit}/>
         <${BoostCard} p=${p} sp=${sp} nowLocal=${nowLocal} pro=${pro}/>
         <${UsageCard} p=${p} pro=${pro}/>
       </div>

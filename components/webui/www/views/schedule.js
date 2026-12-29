@@ -35,6 +35,7 @@ add({
     'sc.mode.manual_only': 'The pump is set to “manual only” – the schedule is paused.',
     'sc.mode.disabled': 'The pump is off – the schedule is paused.',
     'sc.limit': 'Daily limit {l} ml – planned {p} ml', 'sc.unsaved': 'Unsaved changes',
+    'sc.nolimit': 'No daily limit set. A limit protects against too much, e.g. after a typing error.', 'sc.nolimit.btn': 'Suggest a limit',
     'sc.kind': 'Plan', 'sc.kind.spread': 'Spread', 'sc.kind.times': 'Single times',
     'sc.kind.hint.spread': 'A daily amount, split evenly over several doses.',
     'sc.kind.hint.times': 'Fixed times, each with its own amount.',
@@ -457,7 +458,9 @@ function ScheduleIO({ p, s, onSaved }) {
 
 // ---------------------------------------------------------------------------
 
-export function ScheduleCard({ p, pro, nowLocal }) {
+// sp: status of the pump's schedule; onSuggestLimit(pump, planned ml of a day) fills a daily limit
+// into the settings of the pump
+export function ScheduleCard({ p, sp, pro, nowLocal, onSuggestLimit }) {
   const [s, setS] = useState(null);
   const [draft, setDraft] = useState(null);
   const pump = p.pump;
@@ -478,6 +481,9 @@ export function ScheduleCard({ p, pro, nowLocal }) {
     ${!s ? html`<p class="mut">${t('sc.loading')}</p>`
       : s.error ? html`<p class="msg err">${errText(s.error)}</p>`
         : html`<${DayBar} slots=${slots} nowMin=${nowMin}/>
+          ${pro && sp && sp.plan && !p.daily.limit_ml && html`<div class="prohint small row">
+            <span>${t('sc.nolimit')}</span>
+            <button type="button" class="sec" onClick=${() => onSuggestLimit(pump, sp.plan.day_ml)}>${t('sc.nolimit.btn')}</button></div>`}
           ${pro ? draft && html`<${ProEditor} pump=${pump} s=${s} draft=${draft} setDraft=${setDraft} onSaved=${setS}
               today=${today} limit=${p.daily.limit_ml}/>`
             : html`<${SimpleEditor} pump=${pump} s=${s} onSaved=${setS} limit=${p.daily.limit_ml}/>`}

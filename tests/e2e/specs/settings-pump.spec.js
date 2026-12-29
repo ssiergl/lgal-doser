@@ -402,6 +402,41 @@ test('fine-tuning (pro view) and the hint in the simple view', async ({ page, cl
   await restore();
 });
 
+// A pump with a schedule but without a daily limit: pro suggests one, twice the plan of a day
+test('no daily limit: the schedule card suggests one (pro view)', async ({ page, cleanup }) => {
+  const restore = cleanup(await keep(page, 1));
+  await page.request.post('/api/v1/pumps/settings?pump=1&daily_limit_ml=0');
+  const planned = (await (await page.request.get('/api/v1/schedule/status')).json()).pumps[0].plan.day_ml;
+  await open(page, '#/pump/1');
+  const plan = card(page, 'Schedule'), s = card(page, 'Settings');
+  const hint = plan.getByText('No daily limit set.'), limit = s.getByRole('textbox', { name: /^Daily limit/ });
+  await expect(plan.getByText(/^Planned today/)).toBeVisible();
+  await expect(hint).toHaveCount(0);  // the simple view has no field for it
+  await proMode(page);
+  await expect(hint).toBeVisible();
+
+  await plan.getByRole('button', { name: 'Suggest a limit' }).click();
+  await expect(limit).toHaveValue(String(2 * planned));
+  await expect(limit).toBeFocused();
+  await expect(limit).toBeInViewport();
+  const why = s.getByText(`Suggestion: twice the ${planned} ml planned for a day.`);
+  await expect(why).toBeVisible();
+  expect((await pumpOf(page, 1)).daily.limit_ml).toBe(0);  // only filled in
+  await limit.fill('100');
+  await expect(why).toHaveCount(0);
+  await saveSettings(page);
+  expect((await pumpOf(page, 1)).daily.limit_ml).toBe(100);
+  await expect(hint).toHaveCount(0);
+
+  // nothing to suggest without a schedule
+  expect((await pumpOf(page, 4)).daily.limit_ml).toBe(0);
+  await page.goto('/#/pump/4');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pump 4');
+  await expect(plan.getByText(/^Planned today/)).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  await restore();
+});
+
 test('fine-tuning in German: the fields take and show a decimal comma', async ({ page, cleanup }) => {
   const restore = cleanup(await keep(page, 3));
   const english = cleanup(() => page.request.post('/api/v1/system/language?lang=en'));
