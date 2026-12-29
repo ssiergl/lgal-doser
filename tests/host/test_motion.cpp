@@ -21,6 +21,7 @@
 #include "doser/safe_init.h"
 #include "doser/stepgen.h"
 #include "doser/tmc2209.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 
 using namespace doser;
@@ -408,6 +409,26 @@ static void test_silent_driver() {
     CHECK(answers(kP));
 }
 
+// Every pass of the task tells the watchdog; one that is stuck (here at the mutex, which run()
+// holds while it switches EN on) does not
+static void test_watchdog() {
+    std::printf("Motion: watchdog\n");
+    const int before = TaskWdt::resets;
+    CHECK(wait_for([&] { return TaskWdt::resets >= before + 5; }, 3000));
+    int stuck = 0;
+    g_hook_after_on = true;
+    g_hook = [&stuck] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        const int at = TaskWdt::resets;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        stuck = TaskWdt::resets - at;
+        ++stuck;  // the hook ran
+    };
+    CHECK(motion::run(1, kMove) == ESP_OK);
+    CHECK(stuck == 1);
+    pump(1).stop(true);
+}
+
 int main(int argc, char**) {
     g_log_verbose = argc > 1;
     test_lock_without_init();
@@ -422,6 +443,7 @@ int main(int argc, char**) {
     test_direction_lost();
     test_motor_open();
     test_silent_driver();
+    test_watchdog();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);
     std::fflush(stdout);
     std::_Exit(g_fail ? 1 : 0);  // the motion task keeps running: no static destructors under it

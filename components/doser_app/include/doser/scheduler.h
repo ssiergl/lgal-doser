@@ -38,6 +38,7 @@ struct SaveResult {
 };
 
 esp_err_t init();   // after dosing::init
+inline constexpr char kTask[] = "sched";  // under the task watchdog, like motion::kTask
 bool copy_state();  // as dosing::copy_state(), of the progress of the schedules
 
 // Schedules and lock times are validated together with everything else

@@ -35,6 +35,7 @@ bool g_log_verbose = false;
 #include "doser/backup_json.h"
 #include "doser/schedule_store.h"
 #include "doser/scheduler.h"
+#include "esp_task_wdt.h"
 #include "lgal/civil_time.h"
 #include "sim.h"
 
@@ -727,6 +728,9 @@ static void test_older_copy() {
 static void test_cursor_in_future() {
     sim::run_for(1);
     CHECK(store::run[4].cursor.utc <= sim::utc());
+    const int resets = TaskWdt::resets;
+    run_once(sim::sched_task);
+    CHECK(TaskWdt::resets == resets + 1);  // every pass tells the watchdog
 }
 
 // Queued manual doses that do not run, a time zone the device does not

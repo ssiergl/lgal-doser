@@ -36,6 +36,7 @@ bool g_log_verbose = false;
     } while (0)
 
 #include "doser/alarms.h"
+#include "esp_task_wdt.h"
 #include "sim.h"
 
 // ---------------------------------------------------------------------------
@@ -1362,6 +1363,16 @@ static void test_last_runs() {
     sim::events.clear();
 }
 
+// Every pass of the engine tells the watchdog, also while a pump doses
+static void test_watchdog() {
+    sim::reset();
+    CHECK(dosing::dose(0, 1000, dosing::Trigger::Manual) == nullptr);
+    const int before = TaskWdt::resets;
+    for (int i = 0; i < 5; ++i) sim::tick();
+    CHECK(TaskWdt::resets == before + 5);
+    CHECK(sim::run_until_idle(0));
+}
+
 int main(int argc, char**) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     g_log_verbose = argc > 1;
@@ -1422,6 +1433,8 @@ int main(int argc, char**) {
     std::printf("Alarm of a dose that failed\n");
     test_dose_alarm();
     test_driver_silent();
+    std::printf("Watchdog\n");
+    test_watchdog();
     std::printf("Stop before a requested restart\n");
     test_stop_for_restart();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);

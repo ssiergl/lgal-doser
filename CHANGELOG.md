@@ -20,6 +20,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   for a dose that was missed (device off, waited too long, amount too small) it blinks yellow. The pump
   page names the reason, the API (`dose_alarm`) and MQTT have it as well. The alarm stays until a dose
   of the pump runs again.
+- Watchdog for the dosing: if motor control, dosing or schedule hang for 10 seconds, the pumps stop,
+  and the device restarts and goes on. Until now it would have gone on without dosing. After an update
+  the device also checks that they run; if not, it goes back to the previous version by itself.
 
 ### Changed
 

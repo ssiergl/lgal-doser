@@ -15,6 +15,7 @@
 #include "doser/hwconfig.h"
 #include "doser/motion.h"
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -478,7 +479,9 @@ void tick_pump(int i) {
 }
 
 void task(void*) {
+    esp_task_wdt_add(nullptr);
     while (true) {
+        esp_task_wdt_reset();
         {
             Guard g;
             for (int i = 0; i < kN; ++i) tick_pump(i);
@@ -544,7 +547,7 @@ esp_err_t init() {
              (esp_timer_get_time() - t0) / 1000);
     ESP_LOGI(TAG, "Ready: tiers %u/%u/%u rpm, retraction %u/1000 rev, calibration %" PRIu32 " ul", s_eng.tier_rpm[0],
              s_eng.tier_rpm[1], s_eng.tier_rpm[2], s_eng.retract_mrev, s_eng.calib_target_ul);
-    if (xTaskCreate(task, "dosing", 4096, nullptr, 6, nullptr) != pdPASS) return ESP_ERR_NO_MEM;
+    if (xTaskCreate(task, kTask, 4096, nullptr, 6, nullptr) != pdPASS) return ESP_ERR_NO_MEM;
     return ESP_OK;
 }
 

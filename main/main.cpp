@@ -33,6 +33,7 @@
 #include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -352,6 +353,19 @@ void init_hardware(bool powered) {
     if (doser::dosing::init() != ESP_OK) ESP_LOGE(TAG, "Dosing engine not ready");
 }
 
+// Do the tasks run that make the pumps dose? Whether the drivers answer is another matter: that
+// depends on the hardware and is an alarm. Without 24 V the motion layer is not started.
+bool dosing_runs(bool powered) {
+    for (const char* name : {doser::motion::kTask, doser::dosing::kTask, doser::scheduler::kTask}) {
+        if (!powered && name == doser::motion::kTask) continue;
+        const TaskHandle_t t = xTaskGetHandle(name);
+        if (t && esp_task_wdt_status(t) == ESP_OK) continue;
+        ESP_LOGE(TAG, "Task %s does not run", name);
+        return false;
+    }
+    return true;
+}
+
 void init_time() {
     doser::adopt_rtc_trim();
     lgal::rtc_trim::init();
@@ -457,10 +471,11 @@ extern "C" void app_main(void) {
     lgal::ota::set_change_hook(doser::mqtt_ha::update_changed);
     lgal::ota::register_handlers(lgal::http::handle());
 
-    // A new image only counts as valid once the device is reachable.
-    lgal::ota::start_rollback_guard([] {
+    // A new image only counts as valid once it can dose and the device is reachable.
+    lgal::ota::start_rollback_guard([powered] {
         const auto ns = lgal::net::status();
-        return lgal::http::handle() != nullptr && (ns.active != lgal::net::Iface::None || ns.ap_active);
+        return dosing_runs(powered) && lgal::http::handle() != nullptr &&
+               (ns.active != lgal::net::Iface::None || ns.ap_active);
     });
 
     // 7. Button: 3 s = setup AP, 10 s = factory reset

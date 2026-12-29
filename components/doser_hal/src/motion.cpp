@@ -14,6 +14,7 @@
 #include "doser/tmc2209.h"
 #include "esp_check.h"
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -276,10 +277,12 @@ void task(void*) {
         return;
     }
 
+    esp_task_wdt_add(nullptr);
     int64_t next_sg = 0;
     int64_t next_health = 0;
     int health_idx = 0;
     while (true) {
+        esp_task_wdt_reset();
         vTaskDelay(kLoop);
         const int64_t now = esp_timer_get_time();
         Lock l;
@@ -323,7 +326,7 @@ esp_err_t init(const PumpConfig (&configs)[kMaxPumps], uint8_t fitted) {
         s_pump[i].fitted = fitted >> i & 1;
         s_pump[i].ok_us = esp_timer_get_time();
     }
-    if (xTaskCreatePinnedToCore(task, "motion", 4096, nullptr, 10, nullptr, 1) != pdPASS) return ESP_ERR_NO_MEM;
+    if (xTaskCreatePinnedToCore(task, kTask, 4096, nullptr, 10, nullptr, 1) != pdPASS) return ESP_ERR_NO_MEM;
     if (xSemaphoreTake(s_ready, pdMS_TO_TICKS(5000)) != pdTRUE) return ESP_ERR_TIMEOUT;
     return s_init_err;
 }

@@ -74,6 +74,8 @@ inline constexpr char kMotorOpen[] = "motor_open";
 // Starts buses, drivers, step clocks and the monitoring task (core 1).
 // fitted: bit i = pump i+1 is fitted; the others are never probed or moved.
 esp_err_t init(const PumpConfig (&configs)[kMaxPumps], uint8_t fitted = (1u << kMaxPumps) - 1);
+// The monitoring task, under the task watchdog while it runs (main.cpp checks that after an update)
+inline constexpr char kTask[] = "motion";
 
 esp_err_t run(int pump, const Move& move);
 void stop(int pump, bool immediate);

@@ -82,6 +82,7 @@ struct Status {
 };
 
 esp_err_t init();  // after motion::init and eeprom::init
+inline constexpr char kTask[] = "dosing";  // under the task watchdog, like motion::kTask
 
 // Once after init(), as soon as the clock is up and before anything can start a dose: a dose that a
 // power cut or a crash ended gets its entry in the history. Its amount stays booked in full (nobody

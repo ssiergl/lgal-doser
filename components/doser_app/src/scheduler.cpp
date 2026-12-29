@@ -12,6 +12,7 @@
 #include "doser/hwconfig.h"
 #include "doser/schedule_store.h"
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -444,7 +445,9 @@ void tick() {
 }
 
 void task(void*) {
+    esp_task_wdt_add(nullptr);
     while (true) {
+        esp_task_wdt_reset();
         tick();
         vTaskDelay(pdMS_TO_TICKS(kTickMs));
     }
@@ -573,7 +576,7 @@ esp_err_t init() {
     // the history is mounted before (main.cpp); the task starts below, so no lock
     if (const int n = restore_last_skips()) ESP_LOGI(TAG, "Last skip of %d pumps from the history", n);
     ESP_LOGI(TAG, "Ready: %d plans, %u lock rules, grid %u min", plans, s_locks.count, s_cfg.grid_min);
-    if (xTaskCreate(task, "sched", 6144, nullptr, 5, nullptr) != pdPASS) return ESP_ERR_NO_MEM;
+    if (xTaskCreate(task, kTask, 6144, nullptr, 5, nullptr) != pdPASS) return ESP_ERR_NO_MEM;
     return ESP_OK;
 }
 

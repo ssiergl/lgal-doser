@@ -52,7 +52,8 @@ CONFIG_LGAL_OTA_SOURCE_BETA="https://github.com/ssiergl/lgal-doser/releases/down
 CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
 
-# Watchdogs: hanging tasks lead to a reboot (driver EN OFF via pull-up)
+# Watchdogs: a hanging task leads to a reboot. The idle tasks of both cores are watched, and the
+# tasks that make the pumps dose (motion, dosing, sched)
 CONFIG_ESP_TASK_WDT_EN=y
 CONFIG_ESP_TASK_WDT_PANIC=y
 CONFIG_ESP_TASK_WDT_TIMEOUT_S=10
