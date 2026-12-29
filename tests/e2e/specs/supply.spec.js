@@ -7,9 +7,9 @@ import { expect, open, test } from './fixtures.js';
 // supply that is too low. Every pump start is refused like on the device.
 const cases = [
   { name: 'no 24 V supply', url: 'http://127.0.0.1:8773', banner: /^No 24 V supply – pumps, LAN and clock module are off/, err: 'No 24 V supply',
-    volts: '8 V · missing', cls: /\berr\b/ },
+    volts: '8 V · missing', cls: /\berr\b/, code: 'supply_missing', res: 'no 24 V supply' },
   { name: '24 V supply too low', url: 'http://127.0.0.1:8774', banner: /^The 24 V supply is too low \(18 V\)/, err: '24 V supply too low',
-    volts: '18 V · too low', cls: /\bwarn\b/ },
+    volts: '18 V · too low', cls: /\bwarn\b/, code: 'supply_low', res: '24 V supply too low' },
 ];
 
 for (const c of cases) {
@@ -37,6 +37,16 @@ for (const c of cases) {
       const v = page.locator('dt', { hasText: /^Supply$/ }).locator('xpath=following-sibling::dd[1]');
       await expect(v).toHaveText(c.volts);
       await expect(v).toHaveClass(c.cls);
+    });
+
+    test(`${c.name}: the last run names it when it ended a dose`, async ({ page }) => {
+      await page.route('**/api/v1/pumps', async route => {
+        const j = await (await route.fetch()).json();
+        j.pumps[0].last = { result: c.code, activity: 'dosing', target_ml: 2, done_ml: 0.8, at: 1794000000 };
+        await route.fulfill({ json: j });
+      });
+      await open(page, '#/pump/1');
+      await expect(page.locator('section.usage').getByText(`Dose · 0.8 ml · ${c.res}`)).toBeVisible();
     });
   });
 }
