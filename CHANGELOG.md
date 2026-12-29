@@ -121,6 +121,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 - An update right after another one says why it has to wait: "The last update is still being checked.
   Please try again in a minute." (409 `ota_unconfirmed`). It ended in "Flash write error", as if the
   memory of the device was broken.
+- Web UI: a device that does not answer no longer leaves a page waiting for minutes. A question ends
+  after 20 seconds with "No connection to the device", a change after 60. The questions a page asks
+  regularly no longer pile up in the browser in the meantime, where they held up the next click.
 
 ## 0.1.7 – 2026-12-28
 

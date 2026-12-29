@@ -13,7 +13,7 @@
 // Live data is polled only while the user is active, so the device still
 // locks the area 15 min after the last real use.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api, qs } from 'lgal/lib/api.js';
+import { api, qs, single } from 'lgal/lib/api.js';
 import { html } from 'lgal/lib/html.js';
 import { add, errText, getLang, num, t } from 'lgal/lib/i18n.js';
 import { hourCycle } from 'lgal/lib/prefs.js';
@@ -697,6 +697,7 @@ export function ServiceView() {
     const mark = () => { active.current = Date.now(); };
     const evs = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
     evs.forEach(e => addEventListener(e, mark, { passive: true }));
+    const nextHw = single(() => loadHw().catch(() => {})), nextTel = single(() => loadTel().catch(() => {}));
     let tick = 0;
     const id = setInterval(() => {
       tick++;
@@ -704,8 +705,8 @@ export function ServiceView() {
       setPaused(idle);
       if (idle) return;
       const running = hwRef.current && hwRef.current.pumps.some(p => p.running);
-      if (running || tick % 3 === 0) loadHw().catch(() => {});
-      if (tick % 5 === 0) loadTel().catch(() => {});
+      if (running || tick % 3 === 0) nextHw();
+      if (tick % 5 === 0) nextTel();
     }, 1000);
     return () => { clearInterval(id); evs.forEach(e => removeEventListener(e, mark)); };
   }, []);

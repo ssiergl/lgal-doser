@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { adminPassword, expect, open, proMode, test } from './fixtures.js';
+import { adminPassword, expect, open, proMode, test, unlockEngineering } from './fixtures.js';
 
 // Safari reports the dropped connection in the console
 test.use({ allowErrors: /WebSocket connection to .* failed/ });
@@ -23,6 +23,62 @@ test('live connection drops and comes back by itself', async ({ page }) => {
   // live values arrive again: a dose shows its progress on the overview
   await page.request.post('/api/v1/pumps/dose?pump=1&ml=2');
   await expect(page.locator('a.pump-card').first().locator('.running')).toBeVisible();
+});
+
+// The clock of the page runs through seconds in a moment, and what the page asks for on the way gets
+// here a little later. The answer to a request of our own says that all before it have arrived.
+const arrived = page => page.evaluate(() => fetch('login').then(r => r.text()).then(() => {}));
+
+// The device is gone without closing its connections (Wi-Fi off, power cut): requests get no answer
+test('a device that does not answer', async ({ page }) => {
+  await page.clock.install();
+  await open(page, '#/settings');
+  const time = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Time', level: 2, exact: true }) });
+  const mqtt = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'MQTT / Home Assistant', level: 2, exact: true }) });
+  await expect(time).toContainText('Device time');
+  await page.goto('/#/');
+  const asked = {}, silent = [];
+  await page.route('**/api/v1/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    asked[path] = (asked[path] || 0) + 1;
+    silent.push(route);
+  });
+  await page.goto('/#/settings');
+  await expect(time).toContainText('…');
+  await page.clock.runFor(15000);
+  await expect(time).toContainText('…');
+  // one question at a time, although the page asks every 3 seconds
+  await arrived(page);
+  expect(asked['/api/v1/net/status']).toBe(1);
+  expect(asked['/api/v1/mqtt']).toBe(1);
+  await page.clock.runFor(6000);
+  await expect(time).toContainText('No connection to the device');
+  await expect(mqtt).toContainText('No connection to the device');
+
+  // it is back: the cards fill by themselves
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  for (const r of silent) await r.abort().catch(() => {});
+  await page.clock.runFor(16000);
+  await expect(time).toContainText('Device time');
+  await expect(mqtt).not.toContainText('No connection to the device');
+});
+
+test('the engineering area waits for an answer before it asks again', async ({ page, cleanup }) => {
+  // what the page asks for when it opens gets an answer, what its timers ask for after that does not
+  const asked = {}, silent = [];
+  await page.route(/\/api\/v1\/(hw\/status|engineering\/telemetry)$/, route => {
+    const path = new URL(route.request().url()).pathname;
+    asked[path] = (asked[path] || 0) + 1;
+    return asked[path] === 1 ? route.continue() : silent.push(route);
+  });
+  await page.clock.install();
+  await unlockEngineering(page, cleanup);
+  await expect(page.getByRole('heading', { name: 'Clock module (DS3231)' })).toBeVisible();
+  await page.clock.runFor(12000);  // the timers: every 3 seconds for the drivers, every 5 for the telemetry
+  await arrived(page);
+  expect(asked).toEqual({ '/api/v1/hw/status': 2, '/api/v1/engineering/telemetry': 2 });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  for (const r of silent) await r.abort().catch(() => {});
 });
 
 // Dead man: priming must stop when the browser is gone
