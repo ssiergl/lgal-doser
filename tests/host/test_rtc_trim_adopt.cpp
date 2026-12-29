@@ -16,6 +16,7 @@
 
 #include "doser/rtc_trim_adopt.h"
 #include "freertos/task.h"
+#include "lgal/i2c_bus.h"
 #include "lgal/rtc.h"
 #include "lgal/rtc_trim.h"
 #include "nvs.h"
@@ -70,7 +71,10 @@ esp_err_t nvs_commit(nvs_handle_t) { return ESP_OK; }
 void nvs_close(nvs_handle_t) {}
 
 // ---------------------------------------------------------------------------
-// Clock module that lost its time while the device was off
+// Clock module that lost its time while the device was off: it answers, but has none
+namespace lgal::i2c {
+bool probe(uint8_t) { return true; }
+}  // namespace lgal::i2c
 namespace lgal::rtc {
 bool present() { return true; }
 bool lost_at_boot() { return true; }

@@ -29,6 +29,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   have restarted again and again, and the pumps would hardly have dosed.
 - Web UI, pro view: a pump that has a schedule but no daily limit says so on its page. A button suggests
   a limit, twice the planned amount of a day; it can be changed before it is saved.
+- The clock module is checked every minute while the device runs. When it stops working, e.g. because it
+  came loose, the LED blinks red within a few minutes, and the settings of the time, the history and
+  MQTT (`rtc_fault`) say so. Until now that showed at the next start, when the time was already gone.
 
 ### Changed
 

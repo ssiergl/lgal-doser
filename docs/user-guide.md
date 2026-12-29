@@ -428,6 +428,7 @@ offers firmware upload, restart and log.
 | Pump does not dose as planned | Mode "automatic"? Valid time? Daily limit or lock time? The history (pro) names the reason of every skipped dose. |
 | Amount is wrong | Tube filled up to its end? Calibrate again; always after a pump tube change. An old pump tube delivers less. |
 | Pump hums but does not turn | Tube stuck or pump head blocked; set the pump to "off" and check. |
+| "The clock module does not answer" in settings → time (LED red) | The device goes on dosing with the time it has, but would lose it with the next power cut until a time server answers. Unplug the power supply and check that the clock module sits firmly; if the message comes back, the module is faulty. |
 | Time wrong after a power cut | Backup battery of the clock module flat (hint in settings → time) or no time server reachable. |
 | "The memory of the clock module does not answer" (LED yellow) | The device keeps container levels and the progress of the schedules in its own flash meanwhile and goes on dosing. Unplug the power supply and check that the clock module sits firmly; if the message comes back, the module is faulty. |
 | Update cannot be started | Is a pump running? Does the file match the module (message "wrong variant")? |
