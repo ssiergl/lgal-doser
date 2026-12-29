@@ -761,7 +761,9 @@ Am Ende prüft es:
   ihrer Pumpe plus die längste Verzögerung des Schedulers (Engineering-Wert, ohne Engineering-Key
   30 Minuten) später starten.
 - **Hardware** (mit `LGAL_ENG_KEY`): jeder bestückte Treiber antwortet den ganzen Lauf ohne
-  Fehler, Fehlerquote beider UART-Busse im Lauf, Chiptemperatur, keine verworfenen Verlaufseinträge.
+  Fehler, Fehlerquote beider UART-Busse im Lauf, Chiptemperatur, der Stack, der jedem Task der
+  Firmware im knappsten Moment noch blieb (unter 300 Byte eine Warnung), keine verworfenen
+  Verlaufseinträge.
 
 Anmeldung und Exit-Codes wie beim Abnahmetest.
 
