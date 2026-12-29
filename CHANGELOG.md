@@ -59,6 +59,8 @@ All notable changes to the LGAL Doser firmware. The format follows
 - When a new firmware does not become reachable and the device goes back to the previous one, it lets a
   running dose end first (10 minutes at most) and starts no other. A dose that is due in that time runs
   after the restart. Until now the restart came at once and cut the dose off.
+- Web UI: the borders of input fields and switches stand out more, in the dark and the light theme. An
+  empty field was hard to see until now, above all on a phone in bright light.
 - Firmware: the parts that the doser shares with the other LG Aquatic Life devices come from
   [LGAL Core 3.2.0](https://github.com/ssiergl/lgal-core/blob/v3.2.0/CHANGELOG.md) now. What this
   changes for the doser is in this list.
