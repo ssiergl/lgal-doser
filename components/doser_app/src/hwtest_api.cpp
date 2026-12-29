@@ -38,6 +38,11 @@ esp_err_t bad(httpd_req_t* req, const char* msg) { return http::send_error(req, 
 // Pumps of the board (doser/pins.h); the API covers only those
 constexpr int kN = pins::kPumpCount;
 
+// Longest raw run in revolutions: one minute at 300 rpm, about 80 ml. It goes on when the page is
+// closed, and neither the container nor the daily limit counts it.
+constexpr int kMaxRawRevs = 300;
+int64_t max_raw_steps(const motion::PumpConfig& c) { return int64_t(kMaxRawRevs) * c.steps_per_rev(); }
+
 // Read pump number 1..kN from ?key= -> index 0..kN-1, otherwise -1
 int pump_arg(httpd_req_t* req, const char* key = "pump") {
     int64_t p = 0;
@@ -112,6 +117,7 @@ void write_pump(Json& j, int i) {
         .kv("v_start", static_cast<int64_t>(c.v_start_or_default()))
         .kv("steps_per_rev", static_cast<int64_t>(c.steps_per_rev()))
         .kv("max_sps", static_cast<int64_t>(c.max_sps()))
+        .kv("max_steps", max_raw_steps(c))
         .end();
     j.end();
 }
@@ -211,8 +217,9 @@ esp_err_t post_run(httpd_req_t* req) {
     if (p < 0) return bad(req, "pump=1..5 required");
     int64_t steps = 0, sps = 0;
     int force = 0;
-    if (!http::query_int(req, "steps", &steps) || steps == 0 || steps > 20000000 || steps < -20000000)
-        return bad(req, "steps=±1..20000000 required");
+    const int64_t most = max_raw_steps(motion::config(p));
+    if (!http::query_int(req, "steps", &steps) || steps == 0 || steps > most || steps < -most)
+        return bad(req, "steps=±1..max_steps required (300 revolutions)");
     if (!http::query_int(req, "sps", &sps) || sps <= 0 || sps > UINT32_MAX) return bad(req, "sps (steps/s) required");
     // the ramp is the pump's (driver configuration), as in the web UI
     if (http::query_has(req, "accel") || http::query_has(req, "vstart"))

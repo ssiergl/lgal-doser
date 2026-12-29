@@ -7,7 +7,8 @@
 //
 //   GET  /api/v1/hw/status             board, fitting, drivers, pumps, RTC, EEPROM, UART
 //   POST /api/v1/hw/channels           ?pumps=1,2,3,4  fitted pumps, in effect after a restart
-//   POST /api/v1/hw/pump/run           ?pump=1..5&steps=±N&sps=N[&force=1] (ramp of the configuration)
+//   POST /api/v1/hw/pump/run           ?pump=1..5&steps=±N&sps=N[&force=1] (ramp of the configuration;
+//                                      at most 300 revolutions, "max_steps" of the status)
 //   POST /api/v1/hw/pump/stop          ?pump=1..5[&mode=soft|hard]
 //   POST /api/v1/hw/pump/config        ?pump=&run_ma=&hold_ma=&microsteps=&full_steps=&invert=&accel=&vstart=
 //   GET  /api/v1/hw/tmc                ?pump=1..5  raw registers

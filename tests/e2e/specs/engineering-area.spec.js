@@ -353,6 +353,9 @@ test('raw stepper test, driver diagnosis, clock module', async ({ page, cleanup 
   await raw.getByRole('textbox', { name: /^Frequency/ }).fill('0');
   await raw.getByRole('button', { name: 'Start' }).click();
   await expect(raw.getByRole('status')).toHaveText(/^Please check: Frequency \(1 … 32,000\)$/);
+  await raw.getByRole('textbox', { name: /^Steps/ }).fill('960001');  // one step more than 300 revolutions
+  await raw.getByRole('button', { name: 'Start' }).click();
+  await expect(raw.getByRole('status')).toHaveText('Please check: Steps (1 … 960,000)');
   await raw.getByRole('textbox', { name: /^Steps/ }).fill('320000');
   await raw.getByRole('textbox', { name: /^Frequency/ }).fill('1600');
   await raw.getByRole('button', { name: 'Start' }).click();

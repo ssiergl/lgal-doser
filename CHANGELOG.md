@@ -31,6 +31,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Mode "off" also stops the dose, filling or calibration that runs at that moment, on the pump page, over
   the API and from Home Assistant. Before, the pump went on to its end.
 - A due dose waits up to 30 seconds for a driver that does not answer. Before, it was skipped at once.
+- Engineering area: the raw stepper test turns a pump at most 300 times per start (a minute at 300 rpm,
+  about 80 ml). Before, one wrong number could pump more than 1.5 litres, past the container and the
+  daily limit.
 
 ### Fixed
 

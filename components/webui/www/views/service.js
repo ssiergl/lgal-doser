@@ -506,7 +506,7 @@ function RawCard({ hw, pumps, fit, nominal, reload }) {
   const msg = useMsg();
   const p = hw.pumps[n - 1];
   const c = p.config;
-  const fields = [{ k: 'steps', l: 'sv.steps', min: 1, max: 20000000 }, { k: 'sps', l: 'sv.sps', min: 1, max: c.max_sps, u: 'u.sps' }];
+  const fields = [{ k: 'steps', l: 'sv.steps', min: 1, max: c.max_steps }, { k: 'sps', l: 'sv.sps', min: 1, max: c.max_sps, u: 'u.sps' }];
   const bad = invalid(fields, d);
   const set = x => setD(o => ({ ...o, ...x }));
   const steps = parse(d.steps), sps = parse(d.sps);

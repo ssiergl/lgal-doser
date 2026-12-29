@@ -328,6 +328,7 @@ REFUSED = {
     "POST /api/v1/hw/pump/config?pump=5": (
         "run_ma=49", "hold_ma=1501", "microsteps=3", "full_steps=1001", "invert=yes", "accel=-1", "vstart=1000001"),
     "POST /api/v1/hw/pump/run?pump=5&steps=100&sps=100": ("force=yes", "accel=500", "vstart="),
+    "POST /api/v1/hw/pump/run?pump=5&sps=100": ("steps=0", "steps=960001", "steps=-960001", "steps=1e5"),
     "POST /api/v1/hw/pump/stop?pump=5": ("mode=now",),
     "GET /api/v1/history": (
         "pump=6", "pump=x", "kind=dose,", "kind=doses", "days=0", "days=91", "from=-1", "to=x",

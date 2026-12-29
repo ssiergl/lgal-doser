@@ -50,7 +50,7 @@ def _pump(i):
             "fault": "driver_lost" if i == 3 else None,
             "flags": {"standstill": not r["running"], "stealth": True, "cs_actual": 20, "overtemp_warn": False, "overtemp": False,
                       "short": False, "open_load_a": False, "open_load_b": False, "temp_over_120": False},
-            "config": {**c, "steps_per_rev": spr, "max_sps": min(spr * 10, 100000)}}
+            "config": {**c, "steps_per_rev": spr, "max_sps": min(spr * 10, 100000), "max_steps": 300 * spr}}
 
 def _status():
     return {"board": {"id": "d5v1", "rev": __import__("sys_mock").BOARD_REV, "model": "LGAL Doser 5", "pumps": 5},
@@ -133,9 +133,9 @@ def route(h, method, path, q, eng_ok):
         h.send(200, {"status": "ok"}); return True
     if path == "/api/v1/hw/pump/run" and method == "POST":
         i = pump()
-        steps = params.whole(q, "steps", -20000000, 20000000, params.REQUIRED)
+        steps = params.whole(q, "steps", -300 * _spr(i), 300 * _spr(i), params.REQUIRED)
         sps = params.whole(q, "sps", 1, 2**32 - 1, params.REQUIRED)
-        if steps == 0: raise params.Invalid("steps=±1..20000000 required")
+        if steps == 0: raise params.Invalid("steps=±1..max_steps required (300 revolutions)")
         if "accel" in q or "vstart" in q: raise params.Invalid("no accel/vstart: the run uses the ramp of the driver configuration")
         force = params.whole(q, "force", 0, 1, 0)
         if sps > min(_spr(i) * 10, 100000): _err(h, "speed_out_of_range", "Speed outside 1..max_sps"); return True
