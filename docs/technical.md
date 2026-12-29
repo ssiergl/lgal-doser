@@ -791,7 +791,7 @@ setup and `/recovery` pages and in the settings of the web UI.
 | POST | `/api/v1/backup?parts=system,network,pumps,engineering,mqtt,auth` | restore a backup (engineering); everything checked first, then the chosen parts applied; 409 `pump_busy` while a pump runs, 409 with the reason when the schedules would not fit afterwards (see [Backup](#backup-m6)) |
 | GET / PUT | `/api/v1/mqtt` | MQTT settings (without password, `password_set`), base topic and port in use, `name_topic` (base topic with the current host name), connection status `disabled\|connecting\|connected` with the last error, CA info; PUT partial, leave out the password = keep, `""` = delete |
 | PUT / DELETE | `/api/v1/mqtt/ca` | CA certificate(s) as PEM text in the body (max. 8 KB, checked) or remove (409 `ca_in_use` while TLS "own CA certificate" is active) |
-| GET / POST | `/api/v1/engineering/dosing?…` | engineering: `retract_rev`, `calib_ml`, `tier1_rpm`…`tier3_rpm`, `prime_max_s`, `prime_heartbeat_ms`, `min_dose_ml`, `tube_life_h`, `limit_mode=calendar_day\|rolling_24h`, `warn_days` (warning when the container lasts fewer days, default 7), `low_days` (alarm "almost empty", default 4; 0 = off each, alarm at most equal to warning); 409 `dose_too_small` with the pump (see below) for a `min_dose_ml` above a dose of a saved schedule, nothing is changed then |
+| GET / POST | `/api/v1/engineering/dosing?…` | engineering: `retract_rev`, `calib_ml`, `tier1_rpm`…`tier3_rpm`, `prime_max_s`, `prime_heartbeat_ms`, `min_dose_ml`, `tube_life_h`, `limit_mode=calendar_day\|rolling_24h`, `warn_days` (warning when the container lasts fewer days, default 7), `low_days` (alarm "almost empty", default 4; 0 = off each, alarm at most equal to warning); 409 `dose_too_small` with the pump (see below) for a `min_dose_ml` above a dose of a saved schedule, and 409 `speed_too_high` for a speed that a pump cannot reach with its microsteps (`pump`, and `max_rpm` = the highest speed it can, see [step clocks](#hardware-m1)); nothing is changed then |
 | GET / PUT | `/api/v1/pumps/schedule?pump=1` | schedule of a pump (JSON, see below) + time grid `grid_min` + today's doses |
 | GET | `/api/v1/pumps/boost?pump=1&days=3` | preview of a boost started now over `days=1..30` or `doses=1..100`: `doses` = scheduled doses of the period (0 = none, the start answers `no_slots`), `end_utc`/`end_local` = its end (days: now + days × 24 h, doses: the last of them) |
 | POST | `/api/v1/pumps/boost?pump=1&ml=30&days=3` | start a boost, spread over `days=1..30` days or the next `doses=1..100` doses; `action=stop` ends it |
@@ -804,7 +804,7 @@ setup and `/recovery` pages and in the settings of the web UI.
 | POST | `/api/v1/hw/channels?pumps=1,2,3,4` | save the fitting (at least one pump), applies after a restart |
 | POST | `/api/v1/hw/pump/run?pump=1&steps=±N&sps=N` | raw run with the ramp of the driver configuration (optional `force=1`; `accel`/`vstart` are refused with 400 `invalid_param`, the ramp is set with `config`) |
 | POST | `/api/v1/hw/pump/stop?pump=1..5&mode=soft\|hard` | stop of one pump |
-| POST | `/api/v1/hw/pump/config?pump=1&run_ma=…` | `run_ma`, `hold_ma`, `microsteps`, `full_steps`, `invert`, `accel`, `vstart`; only while no job of the pump runs (409 `pump_busy`). Saved also when the driver does not answer (502 `driver_config_failed`, it gets the values when it is configured again); if they cannot be saved, the old values stay (500 `storage_error`) |
+| POST | `/api/v1/hw/pump/config?pump=1&run_ma=…` | `run_ma`, `hold_ma`, `microsteps`, `full_steps`, `invert`, `accel`, `vstart`; only while no job of the pump runs (409 `pump_busy`). Saved also when the driver does not answer (502 `driver_config_failed`, it gets the values when it is configured again); if they cannot be saved, the old values stay (500 `storage_error`). 409 `speed_too_high` as above, when the speeds in use are too high for the new microsteps |
 | GET | `/api/v1/hw/tmc?pump=1` | TMC2209 raw registers |
 | POST | `/api/v1/hw/rtc/aging?offset=…` | DS3231 aging offset by hand (−128…127), only without time server (otherwise 409 `ntp_active`: automatic trimming) |
 | POST | `/api/v1/hw/eeprom/test` | EEPROM write/read test |
@@ -820,7 +820,7 @@ idf.py coredump-info -c coredump.elf
 | Assembly | Implementation |
 |---|---|
 | TMC2209 | UART on GPIO38/GPIO4 (TX/RX, pumps 1–4) and GPIO39/GPIO5 (pump 5), 115200 Bd; TX through 1 kΩ, RX directly on the bus. The echo of every request is checked and discarded; reply delay SENDDELAY = 24 bits (several drivers on one bus). Configuration: StealthChop, interpolation, current by register (Rsense 0.11 Ω), freewheeling at holding current 0. Checked via IFCNT, reconfiguration after a driver reset (GSTAT). A change of direction (`GCONF.shaft`) is read back before the pump starts; if the driver does not take it, the pump does not start and the driver is configured again. |
-| Step clocks | Pumps 1–4: RMT (exact step count by encoder). Pump 5: MCPWM + PCNT (counter stops at the target value). Trapezoidal ramp in integer arithmetic, all 5 in parallel, IRAM-safe. |
+| Step clocks | Pumps 1–4: RMT (exact step count by encoder). Pump 5: MCPWM + PCNT (counter stops at the target value). Trapezoidal ramp in integer arithmetic, all 5 in parallel, IRAM-safe. At most 100,000 steps/s: 600 rpm with up to 32 microsteps, 468 rpm with 64, 234 with 128, 117 with 256. |
 | EN | shared: on as soon as a pump runs; off 0.5 s after the last run (unless holding current > 0). A crash switches it off first of all, before the crash report is written: the step clocks run in hardware and would go on until the restart. |
 | Monitoring | every 100 ms while running: SG_RESULT, PWM_SCALE, DRV_STATUS (short circuit/over-temperature → stop). In turn every second: driver present, GSTAT. A driver that does not answer, or does not take its configuration, for 30 s is an alarm (`driver_unavailable`). |
 | Watchdog | Motor control, dosing engine and scheduler are under the task watchdog, like the idle tasks of both cores: if one of them hangs for 10 s, the pumps stop, the device writes a crash report and restarts (reason `watchdog` in the [history](#history-m6)). |
@@ -1066,10 +1066,11 @@ rejects it while a pump runs. It checks the state after the restore as well, as 
 a schedule: time grid, run times (speed, calibration, drivers), schedules, lock times and daily
 limits together, for parts that are not chosen with the current values. If they do not fit,
 nothing is changed and the answer is a 409 with the reason (`pump`, `entry`, `conflicts`,
-`grid_min` as in [Schedule](#schedule-m3)). A dose that comes due during a restore starts right
-after it, and one that waits already goes on waiting, if the restored schedule has it as well.
-Credentials sign everyone out; a new network applies 2 s after the response. The
-engineering key (manufacturer) is never part of the backup.
+`grid_min` as in [Schedule](#schedule-m3)); speeds that the microsteps of the backup do not
+allow are refused as in the engineering menu (`speed_too_high`). A dose that comes due during a
+restore starts right after it, and one that waits already goes on waiting, if the restored
+schedule has it as well. Credentials sign everyone out; a new network applies 2 s after the
+response. The engineering key (manufacturer) is never part of the backup.
 
 ## Engineering menu (M6)
 

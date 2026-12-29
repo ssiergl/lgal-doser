@@ -389,6 +389,25 @@ def test_min_dose_fits_saved_plans(mock):
     assert post("min_dose_ml=0.02")[0] == 200
 
 
+def test_speeds_fit_microsteps(mock):
+    # the step clocks have an end: refused is what a pump cannot reach, with its highest speed, either way
+    def post(path):
+        status, _, body = mock.call("POST", "/api/v1/" + path, {})
+        return status, json.loads(body).get("error")
+    status, err = post("hw/pump/config?pump=3&microsteps=256")
+    assert (status, err["code"], err["pump"], err["max_rpm"]) == (409, "speed_too_high", 3, 117)
+    assert post("hw/pump/config?pump=3&microsteps=64")[0] == 200
+    status, err = post("engineering/dosing?tier3_rpm=500&prime_max_s=61")
+    assert (status, err["code"], err["pump"], err["max_rpm"]) == (409, "speed_too_high", 3, 468)
+    eng = json.loads(mock.call("GET", "/api/v1/engineering/dosing")[2])
+    assert eng["tier_rpm"] == [100, 200, 300] and eng["prime_max_s"] != 61
+    hw = json.loads(mock.call("GET", "/api/v1/hw/status")[2])
+    assert [p["config"]["max_sps"] for p in hw["pumps"]] == [32000, 32000, 100000, 32000, 32000]
+    assert post("hw/pump/config?pump=3&microsteps=16")[0] == 200
+    assert post("engineering/dosing?tier3_rpm=600")[0] == 200
+    assert post("engineering/dosing?tier3_rpm=300")[0] == 200
+
+
 def test_boost_preview(mock):
     # before a boost starts, the page asks how many scheduled doses its window holds and when it ends
     def preview(q):

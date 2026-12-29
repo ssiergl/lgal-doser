@@ -17,6 +17,8 @@
 
 #include <cstdint>
 
+#include "doser/limits.h"
+
 #if defined(ESP_PLATFORM)
 #include "esp_attr.h"
 #define DOSER_ISR_CODE IRAM_ATTR
@@ -36,7 +38,7 @@ struct RampParams {
 class Ramp {
 public:
     static constexpr uint32_t kMinVelocity = 16;       // steps/s
-    static constexpr uint32_t kMaxVelocity = 100000;   // steps/s
+    static constexpr uint32_t kMaxVelocity = kMaxSps;  // steps/s
     static constexpr uint32_t kPulseUs = 2;            // STEP high time
 
     void start(const RampParams& p);

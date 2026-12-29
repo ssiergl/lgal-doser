@@ -255,6 +255,11 @@ int tier_or_default(const Pump& p, int tier) {
     return (tier >= 0 && tier < dose::kTiers) ? tier : p.set.speed_tier;
 }
 
+// Step rate of the pump at a speed tier, never above what the step clocks can do (dose::speeds_ok)
+uint32_t tier_sps(const Pump& p, const motion::PumpConfig& cfg, int tier) {
+    return cfg.rpm_to_sps(std::min(s_eng.tier_rpm[tier_or_default(p, tier)], max_rpm(cfg.steps_per_rev())));
+}
+
 bool s_hold = false;  // Hold: no new job
 const char* (*s_guard)() = nullptr;
 const char* guard_reason() { return s_guard ? s_guard() : nullptr; }
@@ -298,7 +303,7 @@ const char* begin(int i, Activity act, uint32_t main_steps, int tier, uint16_t u
     j = Job{};
     j.act = act;
     j.spr = cfg.steps_per_rev();
-    j.sps = cfg.rpm_to_sps(s_eng.tier_rpm[tier_or_default(p, tier)]);
+    j.sps = tier_sps(p, cfg, tier);
     j.main_steps = main_steps;
     j.unretract_mrev = unretract_mrev;
     j.unretract_steps = dose::mrev_to_steps(j.unretract_mrev, j.spr);
@@ -711,8 +716,7 @@ const char* hold_start(int pump, Activity act) {
         return nullptr;
     }
     if (const char* e = precheck(pump)) return e;
-    const auto cfg = motion::config(pump);
-    const uint32_t sps = cfg.rpm_to_sps(s_eng.tier_rpm[tier_or_default(p, kPumpTier)]);
+    const uint32_t sps = tier_sps(p, motion::config(pump), kPumpTier);
     // Enough steps for the maximum duration; stopped via heartbeat/timeout
     const uint64_t steps = uint64_t(sps) * (s_eng.prime_max_s + 5);
     // The tube gets filled or drained anyway: no retraction compensation needed

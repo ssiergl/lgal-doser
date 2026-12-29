@@ -93,6 +93,7 @@ add({
     'sv.f.driver_error': 'stopped: driver reports an error', 'sv.f.short_circuit': 'stopped: short circuit at the motor',
     'sv.f.overtemperature': 'stopped: driver overheated', 'sv.f.motor_open': 'stopped: motor not connected',
     'err.driver_config_failed': 'Saved, but the driver could not be configured',
+    'err.speed_too_high': 'With these microsteps pump {pump} reaches at most {max_rpm} rpm – lower the speeds or the microsteps',
     'sv.sps.range': 'Frequency out of range', 'err.rtc_unavailable': 'Clock module not reachable',
   },
 });

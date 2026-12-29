@@ -411,8 +411,17 @@ esp_err_t post_engineering(httpd_req_t* req) {
                              [&e](const char* v) { return dose::parse_limit_mode(v, &e.limit_mode); }))
         return ESP_OK;
     if (const char* f = dose::validate(e, kMaxRpm)) return fail(req, "invalid_param", f);
+    const auto now = dosing::engineering();
+    // the speeds are for all pumps: the one with the most steps per revolution sets the limit
+    int p = 0;
+    uint32_t spr = 0;
+    for (int i = 0; i < kMaxPumps; ++i) {
+        const uint32_t n = hwconfig::fitted(i) ? motion::config(i).steps_per_rev() : 0;
+        if (n > spr) p = i, spr = n;
+    }
+    if (!dose::speeds_ok(now, spr, e, spr)) return send_speed_too_high(req, p, spr);
     scheduler::SaveResult r;
-    if (e.min_dose_ul > dosing::engineering().min_dose_ul && !scheduler::min_dose_fits(e.min_dose_ul, &r))
+    if (e.min_dose_ul > now.min_dose_ul && !scheduler::min_dose_fits(e.min_dose_ul, &r))
         return schedule_api::send_misfit(req, r, "Existing schedules do not fit the new parameters");
     if (const char* err = dosing::set_engineering(e)) return fail(req, err);
     note_system(req, "engineering");
@@ -511,6 +520,14 @@ void ws_closed(int client) {
     }
 }
 }  // namespace
+
+esp_err_t send_speed_too_high(httpd_req_t* req, int pump, uint32_t steps_per_rev) {
+    Json j;
+    j.obj().obj("error").kv("code", "speed_too_high")
+        .kv("message", "The step clocks cannot reach this speed with the microsteps of the pump")
+        .kv("pump", pump + 1).kv("max_rpm", static_cast<int>(max_rpm(steps_per_rev))).end().end();
+    return http::send_json(req, j.c_str(), "409 Conflict");
+}
 
 esp_err_t register_handlers(httpd_handle_t server) {
     if (!server) return ESP_ERR_INVALID_STATE;

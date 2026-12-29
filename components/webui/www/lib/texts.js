@@ -55,7 +55,7 @@ add({
     'err.collision_lock': 'Lock time running',
     'err.no_calibration_run': 'No calibration run to apply',
     'err.measured_out_of_range': 'Measured amount is implausible – please measure again',
-    'err.speed_out_of_range': 'Speed not possible with this calibration',
+    'err.speed_out_of_range': 'Speed not possible with the driver settings',
     'err.queue_full': 'Too many waiting doses',
   },
 });

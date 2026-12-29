@@ -83,6 +83,37 @@ test('stepper driver: limits, hold not above run, a driver that does not answer'
   await expect(c.getByText(/^No answer on the UART bus/)).toBeVisible();
 });
 
+test('speeds and microsteps must fit: refused either way, with the highest speed', async ({ page, cleanup }) => {
+  await unlock(page, cleanup);
+  const before = await dosing(page);
+  const micro = (await hw(page)).pumps[1].config.microsteps;
+  cleanup(async () => {
+    await page.request.post(`/api/v1/engineering/dosing?tier3_rpm=${before.tier_rpm[2]}`);
+    await page.request.post(`/api/v1/hw/pump/config?pump=2&microsteps=${micro}`);
+  });
+  const c = card(page, 'Stepper driver');
+  await c.getByRole('radio', { name: '2 Calcium' }).click();
+  const steps = c.getByRole('combobox', { name: 'Microsteps' });
+  await steps.selectOption('128');  // too many for the speeds in use
+  await c.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(c.getByRole('status')).toHaveText(
+    'With these microsteps pump 2 reaches at most 234 rpm – lower the speeds or the microsteps');
+  expect((await hw(page)).pumps[1].config.microsteps).toBe(micro);
+  await steps.selectOption('64');
+  await save(c);
+  await expect(c.getByText('12,800 steps/rev · max. 100,000 steps/s')).toBeVisible();
+
+  const phys = card(page, 'Dosing physics (all pumps)');
+  const fast = phys.getByRole('textbox', { name: /^Speed fast/ });
+  await fast.fill('469');
+  await phys.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(phys.getByRole('status')).toHaveText(/^With these microsteps pump 2 reaches at most 468 rpm/);
+  expect((await dosing(page)).tier_rpm).toEqual(before.tier_rpm);
+  await fast.fill('468');
+  await save(phys);
+  expect((await dosing(page)).tier_rpm[2]).toBe(468);
+});
+
 test('channel population: at least one pump, asks before the restart', async ({ page, cleanup }) => {
   await unlock(page, cleanup);
   const c = card(page, 'Channel population');

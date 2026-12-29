@@ -69,6 +69,10 @@ All notable changes to the LGAL Doser firmware. The format follows
   schedule goes on after the last of them.
 - Home Assistant: the dose amount of a pump went back to 1 ml with every restart of the device, and the
   button "Dose" dosed that. Now the device keeps it.
+- Engineering area: speeds and microsteps that need more than 100,000 steps per second together were
+  saved, but the pump then turned slower than set (with 64 microsteps at most 468 rpm, with 256 at
+  most 117), and lock times counted on too short a run. Such a combination is refused now, with the
+  highest speed that is possible. One that is saved already goes on dosing at that speed.
 - Home Assistant: switching a schedule on or off could undo a setting of that pump which was changed at
   the same moment elsewhere, e.g. in the web UI. Now the switch only changes the mode.
 - Home Assistant and MQTT: when the clock of the device was set back while it ran, no events were sent

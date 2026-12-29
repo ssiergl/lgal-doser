@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "doser/limits.h"
+
 namespace doser::dose {
 
 const char* mode_str(Mode m) {
@@ -73,6 +75,13 @@ bool calibration_due(const PumpSettings& p, int64_t now) {
 
 uint8_t warn_days(const PumpSettings& p, const Engineering& e) { return p.warn_days ? p.warn_days : e.warn_days; }
 uint8_t low_days(const PumpSettings& p, const Engineering& e) { return p.low_days ? p.low_days : e.low_days; }
+
+bool speeds_ok(const Engineering& now, uint32_t now_spr, const Engineering& next, uint32_t next_spr) {
+    for (int t = 0; t < kTiers; ++t)
+        if (next.tier_rpm[t] > max_rpm(next_spr) && (next.tier_rpm[t] != now.tier_rpm[t] || next_spr != now_spr))
+            return false;
+    return true;
+}
 
 bool thresholds_ok(const PumpSettings& now, const PumpSettings& next, const Engineering& e) {
     if (next.warn_days == now.warn_days && next.low_days == now.low_days) return true;

@@ -1274,6 +1274,30 @@ static void test_pump_config() {
     CHECK_STR(dosing::set_pump_config(5, c), "invalid_param");
 }
 
+// Speed and microsteps saved before they were checked together (speed_too_high): the pump goes on
+// dosing, at the highest speed, and the lock times count on that one
+static void test_too_many_steps() {
+    sim::reset();
+    const int p = 2;
+    const auto eng = dosing::engineering();
+    auto e = eng;
+    e.tier_rpm[1] = e.tier_rpm[2] = 600;
+    CHECK(dosing::set_engineering(e) == nullptr && dosing::settings(p).speed_tier == 1);
+    const auto before = sim::config[p];
+    CHECK(before.max_sps() == 32000 && dosing::run_params(p).rpm == 600);
+    auto c = before;
+    c.driver.microsteps = 64;
+    CHECK(c.max_sps() == 100000 && dosing::set_pump_config(p, c) == nullptr);
+    CHECK(dosing::run_params(p).rpm == 468 && dosing::run_params(p).accel_rpm_s == 600);
+    CHECK(dosing::dose(p, 5000, dosing::Trigger::Schedule) == nullptr);
+    CHECK(sim::motor[p].sps == 468 * 12800 / 60 && static_cast<int>(dosing::status(p).rpm) == 468);
+    CHECK(sim::run_until_idle(p));
+    CHECK_STR(dosing::status(p).last_result, "success");
+    CHECK(dosing::prime_start(p) == nullptr && sim::motor[p].sps == 468 * 12800 / 60);
+    CHECK(dosing::prime_stop(p) == nullptr && sim::run_until_idle(p));
+    CHECK(dosing::set_pump_config(p, before) == nullptr && dosing::set_engineering(eng) == nullptr);
+}
+
 // A dose that failed is an alarm until one succeeds, whatever happens in between
 static void test_dose_alarm() {
     sim::reset();
@@ -1545,6 +1569,7 @@ int main(int argc, char**) {
     test_clock_ahead();
     std::printf("Direction and driver configuration\n");
     test_pump_config();
+    test_too_many_steps();
     std::printf("Alarm of a dose that failed\n");
     test_dose_alarm();
     test_driver_silent();

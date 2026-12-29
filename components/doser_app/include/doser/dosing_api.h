@@ -58,4 +58,8 @@ namespace doser::dosing_api {
 
 esp_err_t register_handlers(httpd_handle_t server);
 
+// 409 speed_too_high (dose::speeds_ok) with "pump" and "max_rpm", the highest speed of that pump
+// (0-based) with so many steps per revolution
+esp_err_t send_speed_too_high(httpd_req_t* req, int pump, uint32_t steps_per_rev);
+
 }  // namespace doser::dosing_api

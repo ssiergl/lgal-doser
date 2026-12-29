@@ -52,6 +52,10 @@ struct Engineering {
 };
 // nullptr = valid, otherwise name of the invalid field
 const char* validate(const Engineering& e, uint16_t max_rpm);
+// May the speeds and the steps per revolution of a pump go from `now` to `next`? Not above the speed
+// that the step clocks can do (max_rpm in doser/limits.h). Unchanged ones always may: saved before
+// this check, such a pump goes on dosing at the highest speed.
+bool speeds_ok(const Engineering& now, uint32_t now_steps_per_rev, const Engineering& next, uint32_t next_steps_per_rev);
 
 // ---------------------------------------------------------------------------
 // Pump master data (user)

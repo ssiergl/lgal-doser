@@ -10,6 +10,7 @@
 
 #include "doser/backup_json.h"
 #include "doser/dosing.h"
+#include "doser/dosing_api.h"
 #include "doser/event_source.h"
 #include "doser/history.h"
 #include "doser/hwconfig.h"
@@ -158,6 +159,13 @@ esp_err_t post_backup(httpd_req_t* req) {
     for (int i = hwconfig::board_pumps(); i < kMaxPumps; ++i) d->hw[i] = base->hw[i];
     const char* code = nullptr;
     if (const char* field = bad_value(*d, *base, todo, doc.root(), &code)) return rejected(req, code, field);
+    // speeds and microsteps come together, for the pumps that are fitted afterwards
+    const uint8_t fitted = d->fitted ? d->fitted : base->fitted;
+    for (int i = 0; (todo & bk::kEngineering) && i < hwconfig::board_pumps(); ++i) {
+        const uint32_t spr = d->hw[i].steps_per_rev();
+        if ((fitted >> i & 1) && !dose::speeds_ok(base->dosing, base->hw[i].steps_per_rev(), d->dosing, spr))
+            return dosing_api::send_speed_too_high(req, i, spr);
+    }
     const sched::Config& cfg = (todo & bk::kEngineering ? *d : *base).scheduler;
     scheduler::SaveResult r;
     r.grid_min = cfg.grid_min;

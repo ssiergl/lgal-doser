@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "doser/dosing.h"
+#include "doser/dosing_api.h"
 #include "doser/eeprom.h"
 #include "doser/event_source.h"
 #include "doser/hwconfig.h"
@@ -254,7 +255,8 @@ esp_err_t post_pump_config(httpd_req_t* req) {
     if (!http::authorize_engineering(req)) return ESP_OK;
     const int p = pump_arg(req);
     if (p < 0) return bad(req, "pump=1..5 required");
-    auto c = motion::config(p);
+    const auto now = motion::config(p);
+    auto c = now;
     // the ranges of the web UI and the backup; accel and vstart 0 = default
     if (!http::optional_int(req, "run_ma", 50, 1500, &c.driver.run_ma) ||
         !http::optional_int(req, "hold_ma", 0, 1500, &c.driver.hold_ma) ||
@@ -264,6 +266,10 @@ esp_err_t post_pump_config(httpd_req_t* req) {
         !http::optional_int(req, "accel", 0, 10000000, &c.accel) ||
         !http::optional_int(req, "vstart", 0, 1000000, &c.v_start))
         return ESP_OK;
+    const auto eng = dosing::engineering();
+    if (tmc::mres_for(c.driver.microsteps) != 0xFF &&  // otherwise invalid, below
+        !dose::speeds_ok(eng, now.steps_per_rev(), eng, c.steps_per_rev()))
+        return dosing_api::send_speed_too_high(req, p, c.steps_per_rev());
     esp_err_t err = ESP_OK;
     if (const char* e = dosing::set_pump_config(p, c, &err)) {
         if (!std::strcmp(e, "invalid_param")) return bad(req, "Invalid (current 50..1500 mA, hold <= run, microsteps 1..256)");

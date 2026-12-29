@@ -25,6 +25,11 @@ def _err(h, code="invalid_param", msg="x", status=400):
     h.send(status, {"error": {"code": code, "message": msg}})
 
 def _spr(i): return CFG[i]["full_steps"] * CFG[i]["microsteps"]
+def _max_rpm(spr): return min(600, 100000 * 60 // spr)  # the step clocks do 100000 steps/s
+
+def _too_fast(h, i, spr):
+    h.send(409, {"error": {"code": "speed_too_high", "message": "The step clocks cannot reach this speed with the microsteps of the pump",
+                           "pump": i + 1, "max_rpm": _max_rpm(spr)}})
 
 def _raw(i):
     r = RAW[i]
@@ -45,7 +50,7 @@ def _pump(i):
             "fault": "driver_lost" if i == 3 else None,
             "flags": {"standstill": not r["running"], "stealth": True, "cs_actual": 20, "overtemp_warn": False, "overtemp": False,
                       "short": False, "open_load_a": False, "open_load_b": False, "temp_over_120": False},
-            "config": {**c, "steps_per_rev": spr, "max_sps": spr * 10}}
+            "config": {**c, "steps_per_rev": spr, "max_sps": min(spr * 10, 100000)}}
 
 def _status():
     return {"board": {"id": "d5v1", "rev": __import__("sys_mock").BOARD_REV, "model": "LGAL Doser 5", "pumps": 5},
@@ -71,6 +76,8 @@ def route(h, method, path, q, eng_ok):
             e["limit_mode"] = params.word(q, "limit_mode", ("calendar_day", "rolling_24h"), e["limit_mode"])
             if e["low_days"] > e["warn_days"]: raise params.Invalid("low_days")
             if r[1] < r[0] or r[2] < r[1]: raise params.Invalid("tier_rpm")  # must be ascending
+            i = max((p - 1 for p in fitted()), key=_spr)  # the pump that allows the lowest speeds
+            if any(n > _max_rpm(_spr(i)) and n != o for n, o in zip(r, E["tier_rpm"])): _too_fast(h, i, _spr(i)); return True
             if e["min_dose_ml"] > E["min_dose_ml"]:  # the saved plans must keep their doses, or nothing changes
                 m = M.misfit(M.SCHED, M.LOCKS, M.GRID, e["min_dose_ml"])
                 if m and m["code"] == "dose_too_small":
@@ -118,6 +125,8 @@ def route(h, method, path, q, eng_ok):
         c["invert"] = bool(params.whole(q, "invert", 0, 1, c["invert"]))
         if c["microsteps"] not in (1, 2, 4, 8, 16, 32, 64, 128, 256) or c["hold_ma"] > c["run_ma"]:
             raise params.Invalid("Invalid (current 50..1500 mA, hold <= run, microsteps 1..256)")
+        spr = c["full_steps"] * c["microsteps"]
+        if spr != _spr(i) and E["tier_rpm"][2] > _max_rpm(spr): _too_fast(h, i, spr); return True
         if _raw(i)["running"]: _err(h, "pump_busy", "Pump is running", 409); return True
         CFG[i] = c
         if i == 3: _err(h, "driver_config_failed", "Saved, but driver could not be configured", 502); return True
@@ -129,7 +138,7 @@ def route(h, method, path, q, eng_ok):
         if steps == 0: raise params.Invalid("steps=±1..20000000 required")
         if "accel" in q or "vstart" in q: raise params.Invalid("no accel/vstart: the run uses the ramp of the driver configuration")
         force = params.whole(q, "force", 0, 1, 0)
-        if sps > _spr(i) * 10: _err(h, "speed_out_of_range", "Speed outside 1..max_sps"); return True
+        if sps > min(_spr(i) * 10, 100000): _err(h, "speed_out_of_range", "Speed outside 1..max_sps"); return True
         if i == 3 and not force: _err(h, "driver_unavailable", "Driver not reachable", 409); return True
         if _raw(i)["running"]: _err(h, "pump_busy", "Pump already running", 409); return True
         RAW[i].update(running=True, start=time.time(), steps=steps, sps=sps, pos=0, sg_min=random.randint(150, 200))

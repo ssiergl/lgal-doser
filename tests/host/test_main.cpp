@@ -273,6 +273,30 @@ static void test_dose_conversion() {
 // A boost beside the daily limit. The property itself, on random plans and amounts: with what
 // room_beside() allows on top of the first dose every planned one still passes the limit, with 1 ul
 // more one of them does not.
+// More microsteps mean more steps per second for the same speed, and the step clocks have an end
+static void test_speeds() {
+    CHECK(max_rpm(3200) == 600 && max_rpm(6400) == 600);  // 16 and 32 microsteps: what the pump can do
+    CHECK(max_rpm(12800) == 468 && max_rpm(25600) == 234 && max_rpm(51200) == 117);
+    CHECK(12800 * 468 / 60 <= kMaxSps && 12800 * 469 / 60 > kMaxSps);
+    CHECK(max_rpm(10000) == 600 && max_rpm(10001) == 599 && max_rpm(0) == 600);
+    const auto speeds = [](uint16_t slow, uint16_t normal, uint16_t fast) {
+        dose::Engineering e;
+        e.tier_rpm[0] = slow, e.tier_rpm[1] = normal, e.tier_rpm[2] = fast;
+        return e;
+    };
+    const auto usual = speeds(100, 200, 300), top = speeds(100, 200, 600);
+    using dose::speeds_ok;
+    CHECK(speeds_ok(usual, 3200, top, 3200) && speeds_ok(top, 3200, top, 6400));
+    // higher speeds, or more microsteps
+    CHECK(speeds_ok(usual, 12800, speeds(100, 200, 468), 12800) && !speeds_ok(usual, 12800, speeds(100, 200, 469), 12800));
+    CHECK(speeds_ok(usual, 3200, usual, 12800) && !speeds_ok(usual, 3200, usual, 25600) && !speeds_ok(top, 3200, top, 12800));
+    CHECK(!speeds_ok(usual, 51200, speeds(118, 200, 300), 51200));  // each of them counts
+    // saved so before the check: stays and does not block the others; changed, it has to fit
+    CHECK(speeds_ok(top, 12800, top, 12800) && speeds_ok(top, 12800, speeds(120, 250, 600), 12800));
+    CHECK(!speeds_ok(top, 12800, speeds(100, 200, 500), 12800) && speeds_ok(top, 12800, usual, 12800));
+    CHECK(!speeds_ok(top, 25600, top, 12800) && speeds_ok(top, 25600, top, 3200));
+}
+
 static void test_room_beside() {
     using namespace dose;
     uint32_t seed = 11;
@@ -472,6 +496,8 @@ int main() {
     test_ramp_velocity_mode();
     std::printf("Dosing: conversion, calibration\n");
     test_dose_conversion();
+    std::printf("Speeds and microsteps\n");
+    test_speeds();
     std::printf("Daily limit\n");
     test_ledger();
     test_room_beside();
