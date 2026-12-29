@@ -127,6 +127,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 - The test of another Wi-Fi network works over Wi-Fi too. The device leaves its network for it, so the
   page lost the connection and never showed the result. Now it says so beforehand, waits until the
   device is back and shows the result.
+- Saving the MQTT settings no longer holds up the web server. When the broker did not answer, ending the
+  old connection took 10 seconds and more, and the device answered nobody in that time, neither the web
+  UI nor Home Assistant; the pumps went on dosing. The connection changes in the background now.
 
 ## 0.1.7 – 2026-12-28
 
