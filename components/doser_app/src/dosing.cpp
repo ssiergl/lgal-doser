@@ -524,9 +524,8 @@ esp_err_t init() {
     const int known = restore_last_runs(&doses);
     ESP_LOGI(TAG, "Last run of %d and last dose of %d pumps from the history (%" PRId64 " ms)", known, doses,
              (esp_timer_get_time() - t0) / 1000);
-    ESP_LOGI(TAG, "Ready: tiers %u/%u/%u rpm, retraction %u/1000 rev, calibration %" PRIu32 " ul, state in %s",
-             s_eng.tier_rpm[0], s_eng.tier_rpm[1], s_eng.tier_rpm[2], s_eng.retract_mrev, s_eng.calib_target_ul,
-             dosing_store::state_backend());
+    ESP_LOGI(TAG, "Ready: tiers %u/%u/%u rpm, retraction %u/1000 rev, calibration %" PRIu32 " ul", s_eng.tier_rpm[0],
+             s_eng.tier_rpm[1], s_eng.tier_rpm[2], s_eng.retract_mrev, s_eng.calib_target_ul);
     if (xTaskCreate(task, "dosing", 4096, nullptr, 6, nullptr) != pdPASS) return ESP_ERR_NO_MEM;
     return ESP_OK;
 }
@@ -570,6 +569,14 @@ void settle_interrupted() {
     Guard g;
     for (int i = 0; i < kN; ++i)
         if (cut >> i & 1) save(i);
+}
+
+bool copy_state() {
+    if (!s_mx) return false;
+    Guard g;
+    bool behind = false;
+    for (int i = 0; i < kN; ++i) behind |= dosing_store::copy_state(i);
+    return behind;
 }
 
 uint32_t room_beside(int pump, int64_t at, const dose::HourAmounts& planned) {

@@ -48,6 +48,7 @@ sched::Locks locks;
 sched::PumpSchedule sch[5];
 sched::RunState run[5];
 bool have_run[5];
+bool run_older[5];  // the EEPROM did not answer at the start: run[] is an older copy
 int run_saves[5];
 int sch_saves[5];
 }  // namespace store
@@ -69,10 +70,13 @@ esp_err_t save_schedule(int pump, const sched::PumpSchedule& s) {
     ++store::sch_saves[pump];
     return ESP_OK;
 }
-bool load_run(int pump, sched::RunState* s) {
-    if (store::have_run[pump]) *s = store::run[pump];
-    return store::have_run[pump];
+bool load_run(int pump, sched::RunState* s, bool* older) {
+    if (!store::have_run[pump]) return false;
+    *s = store::run[pump];
+    *older = store::run_older[pump];
+    return true;
 }
+bool copy_run(int) { return false; }
 esp_err_t save_run(int pump, const sched::RunState& s) {
     store::run[pump] = s;
     store::have_run[pump] = true;
@@ -693,6 +697,31 @@ static void test_update_accepted() {
 }
 
 // A run state written while the clock was days ahead: started again from now
+// Pump 1 and pump 2 start with the same plan and catch up slots up to an hour old. The state of
+// pump 2 is a copy, the EEPROM did not answer: its slot at 13:00 may have run, so it is skipped.
+static void seed_older_copy() {
+    for (int p : {0, 1}) {
+        store::sch[p] = plan({single(780, 1000), single(825, 500)});  // 13:00, 13:45
+        store::sch[p].power_loss = sched::PowerLoss::CatchUpWindow;
+        store::sch[p].catch_up_min = 60;
+        store::run[p].cursor = sched::Cursor{local(11, 6, 12, 30), 0};
+        store::have_run[p] = true;
+    }
+    store::run_older[1] = true;
+}
+
+static void test_older_copy() {
+    sim::run_for(30);  // 13:30
+    CHECK(total(0) == 1000 && total(1) == 0);
+    CHECK(scheduler::status(0).skipped == 0 && scheduler::status(1).skipped == 1);
+    CHECK_STR(scheduler::status(1).last_skip_reason, "missed");
+    sim::run_for(16 * 60);  // 13:46: from the start on it is known what ran
+    CHECK(total(0) == 1500 && total(1) == 500 && scheduler::status(1).skipped == 1);
+    for (int p : {0, 1}) CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
+    scheduler::clear_skipped();
+    sim::events.clear();
+}
+
 static void test_cursor_in_future() {
     sim::run_for(1);
     CHECK(store::run[4].cursor.utc <= sim::utc());
@@ -1595,9 +1624,12 @@ int main(int argc, char**) {
     store::have_run[4] = true;  // see test_cursor_in_future
     store::run[4].cursor = sched::Cursor{sim::utc() + 3 * 86400, 0};
     seed_skips();
+    seed_older_copy();
     CHECK(scheduler::init() == ESP_OK && sim::sched_task);
     std::printf("Scheduler: last skip from the history at the start\n");
     test_last_skips();
+    std::printf("Scheduler: run state from an older copy\n");
+    test_older_copy();
     std::printf("Scheduler: run state from the future\n");
     test_cursor_in_future();
     std::printf("Scheduler: basic run\n");

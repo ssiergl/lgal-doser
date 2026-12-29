@@ -397,7 +397,7 @@ The LED always shows the most important state:
 | magenta pulsing | calibrating, filling or emptying the tube |
 | blue pulsing | a pump is running |
 | white, slowly pulsing | setup Wi-Fi on |
-| yellow, slow blinking | warning (container almost empty, pump tube, no network, no time, 24 V supply too low) |
+| yellow, slow blinking | warning (container almost empty, pump tube, no network, no time, memory of the clock module, 24 V supply too low) |
 | green | ready, connected via LAN or Wi-Fi |
 | white fading in | start |
 
@@ -423,6 +423,7 @@ offers firmware upload, restart and log.
 | Amount is wrong | Tube filled up to its end? Calibrate again; always after a pump tube change. An old pump tube delivers less. |
 | Pump hums but does not turn | Tube stuck or pump head blocked; set the pump to "off" and check. |
 | Time wrong after a power cut | Backup battery of the clock module flat (hint in settings → time) or no time server reachable. |
+| "The memory of the clock module does not answer" (LED yellow) | The device keeps container levels and the progress of the schedules in its own flash meanwhile and goes on dosing. Unplug the power supply and check that the clock module sits firmly; if the message comes back, the module is faulty. |
 | Update cannot be started | Is a pump running? Does the file match the module (message "wrong variant")? |
 | Old version again after the update | The new firmware did not start cleanly, the device went back. Hint on the maintenance page; look at the log. |
 

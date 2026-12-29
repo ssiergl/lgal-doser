@@ -133,7 +133,7 @@ def info_json():
                        "heap_min_free": 151000, "heap_largest_block": 98000, "psram_free": 8200000, "coredump": SYS["coredump"]},
             "network": {"active": "lan", "eth_present": True, "eth_link": True, "eth_ip": "192.168.1.50", "wlan": "off", "wlan_ip": None, "ap_active": False, "ap_clients": 0},
             "time": time_json(), "language": "de", "languages": LANGUAGES, "device_name": DEVICE["name"], "links": LINKS,
-            "board_rev": BOARD_REV, **({"supply": {"state": supply_state(), "volts": SUPPLY_V}} if SUPPLY_V is not None else {})}
+            "board_rev": BOARD_REV, "eeprom_ok": True, **({"supply": {"state": supply_state(), "volts": SUPPLY_V}} if SUPPLY_V is not None else {})}
 IPRE = re.compile(r"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$")
 
 # URL update: a ".bin" address downloads 1.6 MB in 6 s and restarts, anything else gets HTTP 404 after 2 s

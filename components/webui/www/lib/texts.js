@@ -16,7 +16,7 @@ add({
     'led.s.ota': 'White, fast blinking – firmware update running, pumps locked',
     'led.s.service': 'Magenta pulsing – calibration, filling or emptying the tube',
     'led.s.active': 'Blue pulsing – a pump is dosing',
-    'led.s.warning': 'Yellow, slow blinking – warning: container almost empty (lasts fewer days than the alarm threshold, standard 4), pump tube worn, no network, no valid time or 24 V supply too low',
+    'led.s.warning': 'Yellow, slow blinking – warning: container almost empty (lasts fewer days than the alarm threshold, standard 4), pump tube worn, no network, no valid time, memory of the clock module faulty or 24 V supply too low',
     'led.n.service': 'Magenta – calibration / filling / emptying',
     'led.n.active': 'Blue – dosing',
     'led.why': 'The overview shows which pump it is about.',

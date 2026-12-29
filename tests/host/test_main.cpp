@@ -439,10 +439,9 @@ static void test_records() {
     seal(a, 7, s);
     s.remaining_ul = 120000;
     seal(b, 8, s);
-    CHECK(valid(a) && valid(b));
-    CHECK(newest(a, b) == 1);
+    CHECK(valid(a) && valid(b) && a.seq == 7 && b.seq == 8);
     b.state.remaining_ul ^= 1;  // bit error / half written
-    CHECK(!valid(b) && newest(a, b) == 0);
+    CHECK(!valid(b));
     // the running dose is part of the record; firmware up to 0.1.7 wrote 0 there
     CHECK(running_dose(a).ul == 0 && a.running == 0);
     for (const RunningDose d : {RunningDose{20, 0, false}, RunningDose{kMaxDoseUl, 4, true}}) {
@@ -454,11 +453,9 @@ static void test_records() {
         r.running ^= 1;
         CHECK(!valid(r));  // covered by the checksum
     }
-    Record z{};
-    CHECK(newest(z, z) == -1);
-    seal(a, 0xFFFFFFFFu, s);  // sequence number wraps around
-    seal(b, 0, s);
-    CHECK(newest(a, b) == 1);
+    CHECK(a.copy == 0);
+    a.copy = 1;  // the mark of the copy in NVS is not part of the checksum
+    CHECK(valid(a) && !valid(Record{}));
 }
 
 int main() {

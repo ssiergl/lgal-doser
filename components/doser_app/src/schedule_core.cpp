@@ -604,12 +604,6 @@ bool valid(const RunRecord& r) {
            r.crc == dose::crc32(&r, offsetof(RunRecord, crc));
 }
 
-int newest(const RunRecord& a, const RunRecord& b) {
-    const bool va = valid(a), vb = valid(b);
-    if (va && vb) return static_cast<int32_t>(b.seq - a.seq) > 0 ? 1 : 0;
-    return va ? 0 : vb ? 1 : -1;
-}
-
 // ---------------------------------------------------------------------------
 float remaining_days(const PumpSchedule& s, const Boost& b, int64_t boost_until, int32_t today, int64_t now,
                      int64_t remaining_ul) {

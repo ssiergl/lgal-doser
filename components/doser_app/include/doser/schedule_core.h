@@ -279,8 +279,8 @@ void boost_pass(Boost& b, int64_t slot_utc, int n);
 void boost_recount(Boost& b, int slots);
 
 // ---------------------------------------------------------------------------
-// Run state per pump (written after every processed slot -> EEPROM A/B,
-// NVS as fallback), sealed like the dosing records.
+// Run state per pump, written after every processed slot and sealed like the
+// dosing records (state_store.h).
 struct RunState {
     Cursor cursor;
     Boost boost;
@@ -297,7 +297,7 @@ struct RunRecord {
     uint32_t reserved;
     RunState state;
     uint32_t crc;
-    uint32_t reserved2;
+    uint32_t copy;  // 1 = the copy in NVS (state_store.h), not covered by crc
 };
 static_assert(sizeof(RunRecord) == 72);
 constexpr uint32_t kRunMagic = 0x4C475343;  // "LGSC"
@@ -305,8 +305,6 @@ constexpr uint16_t kRunVersion = 2;  // 2: boost spread over slots
 
 void seal(RunRecord& r, uint32_t seq, const RunState& s);
 bool valid(const RunRecord& r);
-// Index (0/1) of the newer valid record, -1 if none is valid
-int newest(const RunRecord& a, const RunRecord& b);
 
 // ---------------------------------------------------------------------------
 // Forecast: days until the container is empty, based on the plan's average

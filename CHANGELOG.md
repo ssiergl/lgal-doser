@@ -43,6 +43,11 @@ All notable changes to the LGAL Doser firmware. The format follows
   empty container, supply …), it was dropped without a trace. The history now names it and the reason.
 - Pump page: when a run had ended because the 24 V supply failed (board v1.1), the line "Last run"
   showed an internal name instead of the reason.
+- Memory chip (EEPROM) of the clock module: if it did not answer once at a start, the device went on
+  with an old state from the flash, or with none, and container levels, the amounts of the day and the
+  progress of the schedules were wrong. Now it tries several times, keeps a copy in the flash that
+  follows within about 10 minutes, and always takes the newest state. While the chip does not answer,
+  the device warns: yellow LED, overview, history and MQTT (`eeprom_fault`).
 
 ## 0.1.7 – 2026-12-28
 

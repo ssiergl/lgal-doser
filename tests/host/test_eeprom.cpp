@@ -4,7 +4,8 @@
 // Host test of the EEPROM driver (components/doser_hal/src/eeprom.cpp) at the
 // I²C bus of the core, against a simulated AT24C32, with real threads: the
 // factory reset erases the EEPROM while another task may be in the middle of a
-// record, and nothing written afterwards may bring an old state back.
+// record, and nothing written afterwards may bring an old state back. A disturbed
+// transfer is tried again; ok() tells when the chip really does not work.
 
 #include <atomic>
 #include <chrono>
@@ -45,6 +46,9 @@ i2c_master_dev_t g_dev;
 std::mutex g_chip;  // the chip takes one transfer at a time
 uint8_t g_mem[eeprom::kSize];
 std::atomic<int> g_page_writes{0};
+int g_fail_next = 0;      // so many transfers fail from now on
+int g_fail_probes = 0;    //   and probes
+bool g_protected = false;  // the chip acknowledges writes, but keeps nothing
 
 // Gate: holds a page write at kGateAddr that is not part of the erase, so that
 // the writing task stops in the middle of its record
@@ -81,13 +85,18 @@ esp_err_t i2c_master_bus_add_device(i2c_master_bus_handle_t, const i2c_device_co
     return ESP_OK;
 }
 
+// Whether this transfer is one of the failing ones
+static bool disturbed(int& left) { return left > 0 && left--; }
+
 esp_err_t i2c_master_probe(i2c_master_bus_handle_t, uint16_t address, int) {
+    if (address == eeprom::kAddr && disturbed(g_fail_probes)) return ESP_ERR_TIMEOUT;
     return address == eeprom::kAddr ? ESP_OK : ESP_ERR_NOT_FOUND;
 }
 
 // Page write: two address bytes, then the data, which wraps within its page
 esp_err_t i2c_master_transmit(i2c_master_dev_handle_t dev, const uint8_t* d, size_t n, int) {
     if (dev != &g_dev || n < 3 || n > 2 + eeprom::kPage) return ESP_FAIL;
+    if (disturbed(g_fail_next)) return ESP_ERR_TIMEOUT;
     const uint16_t a = static_cast<uint16_t>((d[0] << 8 | d[1]) % eeprom::kSize);
     bool erasing = true;
     for (size_t i = 2; i < n; ++i) erasing = erasing && d[i] == 0xFF;
@@ -101,6 +110,7 @@ esp_err_t i2c_master_transmit(i2c_master_dev_handle_t dev, const uint8_t* d, siz
     }
     std::this_thread::sleep_for(std::chrono::microseconds(20));  // transfer and write cycle
     std::lock_guard<std::mutex> l(g_chip);
+    if (g_protected) return ESP_OK;
     const size_t page = a - a % eeprom::kPage;
     for (size_t i = 2; i < n; ++i) g_mem[page + (a % eeprom::kPage + i - 2) % eeprom::kPage] = d[i];
     ++g_page_writes;
@@ -110,6 +120,7 @@ esp_err_t i2c_master_transmit(i2c_master_dev_handle_t dev, const uint8_t* d, siz
 esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t dev, const uint8_t* w, size_t wn, uint8_t* r, size_t rn,
                                       int) {
     if (dev != &g_dev || wn != 2) return ESP_FAIL;
+    if (disturbed(g_fail_next)) return ESP_ERR_TIMEOUT;
     std::lock_guard<std::mutex> l(g_chip);
     const size_t a = static_cast<size_t>(w[0] << 8 | w[1]);
     for (size_t i = 0; i < rn; ++i) r[i] = g_mem[(a + i) % eeprom::kSize];
@@ -119,14 +130,49 @@ esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t dev, const uint8_t
 // ---------------------------------------------------------------------------
 static void test_read_write() {
     std::memset(g_mem, 0xA5, sizeof(g_mem));  // content from before
-    CHECK(eeprom::init() == ESP_ERR_NOT_FOUND && !eeprom::present());  // the bus is not started
-    CHECK(lgal::i2c::init({}) == ESP_OK && eeprom::init() == ESP_OK && eeprom::present());
+    CHECK(eeprom::init() == ESP_ERR_NOT_FOUND && !eeprom::present() && !eeprom::ok());  // the bus is not started
+    CHECK(lgal::i2c::init({}) == ESP_OK);
+    g_fail_probes = 5;  // it answers late
+    CHECK(eeprom::init() == ESP_OK && eeprom::present() && eeprom::ok() && g_fail_probes == 0);
     uint8_t out[40], in[40];
     fill(out, sizeof(out), 1);
     CHECK(eeprom::write(30, out, sizeof(out)) == ESP_OK);  // across a page boundary
     CHECK(eeprom::read(30, in, sizeof(in)) == ESP_OK && std::memcmp(in, out, sizeof(out)) == 0);
     CHECK(g_mem[29] == 0xA5 && g_mem[70] == 0xA5);
     CHECK(eeprom::write(eeprom::kSize - 4, out, 8) == ESP_ERR_INVALID_SIZE);
+}
+
+static void test_disturbed() {
+    uint8_t out[70], in[70];
+    fill(out, sizeof(out), 5);
+    // two disturbed transfers: tried again, nobody notices
+    g_fail_next = 2;
+    CHECK(eeprom::write(100, out, sizeof(out)) == ESP_OK && g_fail_next == 0 && eeprom::ok());
+    g_fail_next = 2;
+    CHECK(eeprom::read(100, in, sizeof(in)) == ESP_OK && std::memcmp(in, out, sizeof(out)) == 0 && eeprom::ok());
+    // the chip does not answer any more
+    g_fail_next = 1000;
+    CHECK(eeprom::read(100, in, sizeof(in)) != ESP_OK && !eeprom::ok() && eeprom::present());
+    CHECK(eeprom::write(100, out, sizeof(out)) != ESP_OK && !eeprom::ok());
+    eeprom::recheck();
+    CHECK(!eeprom::ok());
+    g_fail_next = 0;
+    CHECK(!eeprom::ok());  // nobody asked it since
+    const uint8_t last = g_mem[eeprom::kSize - 1];
+    eeprom::recheck();
+    CHECK(eeprom::ok() && g_mem[eeprom::kSize - 1] == last);
+    const int pages = g_page_writes;
+    eeprom::recheck();  // works: nothing to test
+    CHECK(g_page_writes == pages);
+    // it answers, but keeps nothing: reading back tells
+    fill(out, sizeof(out), 77);
+    g_protected = true;
+    CHECK(eeprom::write(100, out, sizeof(out)) == ESP_ERR_INVALID_CRC && !eeprom::ok());
+    CHECK(eeprom::self_test() == ESP_ERR_INVALID_CRC);
+    eeprom::recheck();
+    CHECK(!eeprom::ok());
+    g_protected = false;
+    CHECK(eeprom::write(100, out, sizeof(out)) == ESP_OK && eeprom::ok());
 }
 
 // The factory reset erases while a task is in the middle of a record (the run
@@ -161,7 +207,7 @@ static void test_erase() {
     // what a task still saves until the restart is refused
     CHECK(eeprom::write(0x640, rec, sizeof(rec)) == ESP_ERR_INVALID_STATE);
     CHECK(eeprom::write(0x000, rec, 1) == ESP_ERR_INVALID_STATE);
-    CHECK(blank());
+    CHECK(blank() && eeprom::ok());  // refused, not faulty
     uint8_t in[4] = {};
     CHECK(eeprom::read(0x000, in, sizeof(in)) == ESP_OK && in[0] == 0xFF && in[3] == 0xFF);
 }
@@ -171,6 +217,8 @@ int main(int argc, char**) {
     g_log_verbose = argc > 1;
     std::printf("EEPROM read and write\n");
     test_read_write();
+    std::printf("EEPROM that does not answer\n");
+    test_disturbed();
     std::printf("Erase during a record (factory reset)\n");
     test_erase();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);

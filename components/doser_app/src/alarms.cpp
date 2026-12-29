@@ -19,7 +19,7 @@ bool worn(const Pump& p) { return p.tube_percent >= 100.0f; }
 Output evaluate(const Input& in) {
     Output o;
     o.critical = !in.rtc_ok || in.supply_missing;
-    o.warning = !in.clock_valid || in.supply_low;
+    o.warning = !in.clock_valid || !in.eeprom_ok || in.supply_low;
     for (const Pump& p : in.pumps) {
         if (!p.active) continue;
         if (p.fault || p.limit_hit_today || empty(p)) o.critical = true;
@@ -32,6 +32,7 @@ uint32_t conditions(const Input& in) {
     uint32_t m = in.rtc_ok ? 0 : uint32_t(1u) << kRtcBit;
     if (in.supply_missing) m |= uint32_t(1u) << kSupplyMissingBit;
     if (in.supply_low) m |= uint32_t(1u) << kSupplyLowBit;
+    if (!in.eeprom_ok) m |= uint32_t(1u) << kEepromBit;
     for (int i = 0; i < kMaxPumps; ++i) {
         const Pump& p = in.pumps[i];
         if (!p.active) continue;

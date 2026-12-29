@@ -48,7 +48,7 @@ SLOW_POLL_S = 300              # schedules and hardware are read every 5 minutes
 END_MARGIN_S = 15 * 60         # doses planned this close to the end are not checked
 EARLY_S = 60                   # a dose event this much before its slot still belongs to it
 DEFAULT_MAX_DELAY_MIN = 30     # engineering/scheduler max_delay_min (factory value)
-BAD_ALARMS = {"fault", "driver_unavailable", "rtc_fault", "supply_missing"}
+BAD_ALARMS = {"fault", "driver_unavailable", "rtc_fault", "eeprom_fault", "supply_missing"}
 LATE_SKIPS = {"missed", "collision_lock", "pump_busy", "locked"}  # written after an outage or behind a waiting dose
 
 

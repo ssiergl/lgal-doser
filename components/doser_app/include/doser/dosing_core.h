@@ -189,7 +189,7 @@ struct RunningDose {
 };
 
 // ---------------------------------------------------------------------------
-// Sealed record (A/B slots with sequence number and CRC32)
+// Sealed record with sequence number and CRC32 (state_store.h)
 struct Record {
     uint32_t magic;
     uint16_t version;
@@ -198,7 +198,7 @@ struct Record {
     uint32_t running;  // the running dose, see running_dose() (up to 0.1.7 always 0)
     PumpState state;
     uint32_t crc;
-    uint32_t reserved2;
+    uint32_t copy;  // 1 = the copy in NVS (state_store.h), not covered by crc
 };
 static_assert(sizeof(Record) == 160);
 constexpr uint32_t kRecordMagic = 0x4C474453;  // "LGDS"
@@ -208,7 +208,5 @@ uint32_t crc32(const void* data, size_t len, uint32_t crc = 0);
 void seal(Record& r, uint32_t seq, const PumpState& s, const RunningDose& running = {});
 RunningDose running_dose(const Record& r);
 bool valid(const Record& r);
-// Index (0/1) of the newest valid slot, -1 if none is valid
-int newest(const Record& a, const Record& b);
 
 }  // namespace doser::dose

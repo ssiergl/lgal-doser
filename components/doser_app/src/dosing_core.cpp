@@ -236,12 +236,4 @@ bool valid(const Record& r) {
            r.crc == crc32(&r, offsetof(Record, crc));
 }
 
-int newest(const Record& a, const Record& b) {
-    const bool va = valid(a), vb = valid(b);
-    if (va && vb) return static_cast<int32_t>(b.seq - a.seq) > 0 ? 1 : 0;  // overflow-safe
-    if (va) return 0;
-    if (vb) return 1;
-    return -1;
-}
-
 }  // namespace doser::dose

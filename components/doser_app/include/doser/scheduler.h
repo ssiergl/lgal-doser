@@ -6,7 +6,8 @@
 //
 // A task checks once per second whether the next slot of a pump is due (the
 // slot itself is computed from the schedule; nothing runs every second).
-// Every slot is processed exactly once (cursor in EEPROM):
+// Every slot is processed exactly once (cursor in EEPROM; when that does not
+// answer at the start, those before it are not caught up, they may have run):
 //   * started             -> dosing::dose(), trigger "schedule" or "boost"
 //   * lock time           -> waits until it is over, and so behind a dose of the pump itself
 //   * busy otherwise      -> waits (update, filling ...), dropped after max_delay_min
@@ -35,7 +36,8 @@ struct SaveResult {
     uint16_t grid_min = 0;  // the grid they were checked with
 };
 
-esp_err_t init();  // after dosing::init
+esp_err_t init();   // after dosing::init
+bool copy_state();  // as dosing::copy_state(), of the progress of the schedules
 
 // Schedules and lock times are validated together with everything else
 const char* set_schedule(int pump, const sched::PumpSchedule& s, SaveResult* r = nullptr,

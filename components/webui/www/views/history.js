@@ -41,6 +41,7 @@ add({
     'hc.plan_changed': 'schedule changed', 'hc.interrupted': 'interrupted (device off), counted in full',
     'hc.container_low': 'container almost empty', 'hc.container_empty': 'container empty', 'hc.tube_worn': 'replace the pump tube',
     'hc.rtc_fault': 'clock module does not answer', 'hc.supply_missing': 'no 24 V supply', 'hc.supply_low': '24 V supply too low',
+    'hc.eeprom_fault': 'memory of the clock module does not answer',
     'hc.set': 'changed', 'hc.refilled': 'refilled', 'hc.other': 'other',
     'hk.boost': 'Boost', 'hk.mode': 'Mode', 'hk.schedule': 'Schedule', 'hk.settings': 'Settings', 'hk.locks': 'Lock rules',
     'hk.alarm_end': 'Alarm over', 'hk.system': 'System',
@@ -284,7 +285,7 @@ function detail(e, nameOf) {
 }
 
 function codeCls(e) {
-  if (e.kind === 'alarm') return e.code === 'container_low' || e.code === 'tube_worn' ? 'warn' : 'err';
+  if (e.kind === 'alarm') return ['container_low', 'tube_worn', 'eeprom_fault'].includes(e.code) ? 'warn' : 'err';
   if (e.kind === 'alarm_end') return 'ok';
   if (e.kind === 'system' && e.code === 'boot') return e.reason === 'crash' || e.reason === 'watchdog' || e.reason === 'brownout' ? 'warn' : 'mut';
   if (e.kind === 'skip') return e.code === 'plan_changed' ? 'mut' : 'warn';

@@ -57,6 +57,22 @@ $CXX -pthread \
 "$OUT/eeprom" $1
 
 echo
+# Storage of the run state against a simulated EEPROM and NVS (stubs first)
+$CXX \
+    -I tests/host/stubs \
+    -I components/doser_hal/include \
+    -I components/doser_app/include \
+    -I components/lgal_core/include \
+    tests/host/test_state_store.cpp \
+    components/doser_app/src/dosing_store.cpp \
+    components/doser_app/src/schedule_store.cpp \
+    components/doser_app/src/dosing_core.cpp \
+    components/doser_app/src/schedule_core.cpp \
+    components/lgal_core/src/posix_tz.cpp \
+    -o "$OUT/state_store"
+"$OUT/state_store" $1
+
+echo
 # Dosing engine unchanged against simulated motor/storage (stubs first)
 $CXX \
     -I tests/host/stubs \

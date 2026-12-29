@@ -28,8 +28,8 @@ static alarms::Output eval_one(const alarms::Pump& p, bool rtc_ok = true, bool c
     return alarms::evaluate(in);
 }
 
-static void test_supply() {
-    std::printf("Alarms: 24 V supply\n");
+static void test_device() {
+    std::printf("Alarms: 24 V supply and EEPROM\n");
     alarms::Input in;
     in.supply_missing = true;
     auto o = alarms::evaluate(in);
@@ -40,6 +40,12 @@ static void test_supply() {
     o = alarms::evaluate(in);
     CHECK(!o.critical && o.warning);
     CHECK(alarms::conditions(in) == (uint32_t(1u) << alarms::kSupplyLowBit));
+    // the EEPROM: a warning, the run state is kept in NVS meanwhile
+    in = {};
+    in.eeprom_ok = false;
+    o = alarms::evaluate(in);
+    CHECK(!o.critical && o.warning);
+    CHECK(alarms::conditions(in) == (uint32_t(1u) << alarms::kEepromBit));
     // device bits stay clear of the pump bits
     in = {};
     for (auto& p : in.pumps) {
@@ -49,8 +55,7 @@ static void test_supply() {
         p.tube_percent = 100.0f;
     }
     const uint32_t pumps = alarms::conditions(in);
-    CHECK(!(pumps & (uint32_t(1u) << alarms::kSupplyMissingBit | uint32_t(1u) << alarms::kSupplyLowBit |
-                     uint32_t(1u) << alarms::kRtcBit)));
+    for (const auto& d : alarms::kDeviceConds) CHECK(!(pumps >> d.bit & 1));
     CHECK(pumps & alarms::cond_bit(4, alarms::Cond::ContainerEmpty));  // highest pump bit is set
 }
 
@@ -187,7 +192,6 @@ static void test_conditions() {
     const uint32_t m = alarms::conditions(in);
     CHECK(m == ((uint32_t(1u) << alarms::kRtcBit) | alarms::cond_bit(0, alarms::Cond::ContainerLow) |
                 alarms::cond_bit(2, alarms::Cond::ContainerLow) | alarms::cond_bit(4, alarms::Cond::TubeWorn)));
-    CHECK(alarms::cond_bit(4, alarms::Cond::ContainerEmpty) < (uint32_t(1u) << alarms::kSupplyLowBit));
     in.pumps[0].active = false;
     CHECK(!(alarms::conditions(in) & alarms::cond_bit(0, alarms::Cond::ContainerLow)));
     CHECK(std::string(alarms::cond_code(alarms::Cond::ContainerLow)) == "container_low");
@@ -207,7 +211,7 @@ static void test_conditions() {
 
 int main() {
     test_alarms();
-    test_supply();
+    test_device();
     test_conditions();
     test_night();
     std::printf("%d checks, %d failures\n", g_checks, g_fail);

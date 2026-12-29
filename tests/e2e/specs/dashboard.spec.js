@@ -18,6 +18,22 @@ test('overview shows all pumps and leads to a pump', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Magnesium');
 });
 
+test('overview: the memory of the clock module does not answer', async ({ page }) => {
+  let ok = false;
+  await page.route('**/api/v1/system/info', async route => {
+    const j = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...j, eeprom_ok: ok } });
+  });
+  await open(page);
+  const note = page.locator('.banner').filter({ hasText: 'The memory of the clock module does not answer.' });
+  await expect(note).toBeVisible();
+  await expect(page.locator('main a.pump-card')).toHaveCount(5);
+  ok = true;
+  await page.reload();
+  await expect(page.locator('main a.pump-card')).toHaveCount(5);
+  await expect(note).toHaveCount(0);
+});
+
 test('main navigation reaches every page', async ({ page }) => {
   await open(page);
   const nav = page.getByRole('banner').getByRole('navigation');

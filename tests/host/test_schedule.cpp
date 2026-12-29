@@ -728,14 +728,11 @@ static void test_run_records() {
     seal(a, 7, st);
     CHECK(valid(a) && a.state.cursor.utc == 1793968215 && a.state.boost.remaining_ul == 30000);
     seal(b, 8, st);
-    CHECK(newest(a, b) == 1 && newest(b, a) == 0);
+    CHECK(valid(b) && a.seq == 7 && b.seq == 8);
     b.state.cursor.tag ^= 1;  // bit error / half written
-    CHECK(!valid(b) && newest(a, b) == 0);
-    RunRecord z{};
-    CHECK(newest(z, z) == -1);
-    seal(a, 0xFFFFFFFFu, st);  // sequence number wraps around
-    seal(b, 0, st);
-    CHECK(newest(a, b) == 1);
+    CHECK(!valid(b) && !valid(RunRecord{}));
+    a.copy = 1;  // the mark of the copy in NVS is not part of the checksum
+    CHECK(valid(a));
 }
 
 int main() {

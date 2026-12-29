@@ -250,6 +250,6 @@ esp_err_t save_state(int pump, const dose::PumpState& s, const dose::RunningDose
     sim::running[pump] = running;
     return ESP_OK;
 }
-const char* state_backend() { return "sim"; }
+bool copy_state(int) { return false; }
 }  // namespace doser::dosing_store
 

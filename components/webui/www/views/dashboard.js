@@ -14,6 +14,7 @@ add({
   en: {
     'dash.title': 'Overview',
     'dash.run': '{done} of {target} ml', 'dash.prime': '{s} s · {ml} ml', 'dash.boost': 'Boost running',
+    'dash.noeeprom': 'The memory of the clock module does not answer. Container levels and the progress of the schedules are kept in the flash of the device meanwhile.',
     'dash.err1': '1 error', 'dash.errs': '{n} errors', 'dash.warn1': '1 warning', 'dash.warns': '{n} warnings',
   },
 });
@@ -69,6 +70,7 @@ export function Dashboard() {
   if (!s.pumps) return html`<div class="empty">…</div>`;
   const sched = s.sched ? s.sched.pumps : [];
   const nowLocal = s.sched && s.sched.now_local;
-  return html`<div class="page-head"><h1>${t('dash.title')}</h1></div>
+  return html`${s.info && s.info.eeprom_ok === false && html`<div class="banner">${t('dash.noeeprom')}</div>`}
+    <div class="page-head"><h1>${t('dash.title')}</h1></div>
     <div class="grid pumps">${fittedOf(s.pumps).map(p => html`<${PumpCard} key=${p.pump} p=${p} sp=${sched[p.pump - 1]} nowLocal=${nowLocal}/>`)}</div>`;
 }

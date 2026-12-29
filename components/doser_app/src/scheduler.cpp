@@ -38,6 +38,8 @@ struct PumpRt {
     sched::PumpSchedule sch;
     sched::RunState run;
     bool run_loaded = false;
+    bool run_older = false;  // it is a copy (EEPROM not readable): its last doses may be missing in it
+    int64_t unsure = 0;      // so a slot up to here may have run: it is not caught up
     // slot that is due but could not start yet
     bool pending = false;
     sched::Due due{};
@@ -285,6 +287,7 @@ void init_cursors(int64_t now) {
         PumpRt& r = s_rt[p];
         if (!r.run_loaded || r.run.cursor.utc == 0) start_from_now(r, now);
         else restart_if_ahead(p, now);
+        if (r.run_older) r.unsure = now;
         save(p);
     }
     s_ready = true;
@@ -397,7 +400,7 @@ void process(int p, int64_t now) {
         }
     }
     if (!sched::next_due(r.sch, s_zone, s_cfg.grid_min, r.run.cursor, now, &d)) return;
-    if (sched::on_due(r.sch, d, now) == sched::Action::SkipMissed) {
+    if (d.utc <= r.unsure || sched::on_due(r.sch, d, now) == sched::Action::SkipMissed) {
         skip(p, late_reason(r, d.utc), d, now);
         return;
     }
@@ -546,7 +549,7 @@ esp_err_t init() {
     int plans = 0;
     for (int p = 0; p < kN; ++p) {
         schedule_store::load_schedule(p, &s_rt[p].sch);
-        s_rt[p].run_loaded = schedule_store::load_run(p, &s_rt[p].run);
+        s_rt[p].run_loaded = schedule_store::load_run(p, &s_rt[p].run, &s_rt[p].run_older);
         if (s_rt[p].sch.kind != sched::Kind::None) ++plans;
     }
     dosing::set_locks(s_locks);
@@ -556,6 +559,14 @@ esp_err_t init() {
     ESP_LOGI(TAG, "Ready: %d plans, %u lock rules, grid %u min", plans, s_locks.count, s_cfg.grid_min);
     if (xTaskCreate(task, "sched", 6144, nullptr, 5, nullptr) != pdPASS) return ESP_ERR_NO_MEM;
     return ESP_OK;
+}
+
+bool copy_state() {
+    if (!s_mx) return false;
+    Guard g;
+    bool behind = false;
+    for (int p = 0; p < kN; ++p) behind |= schedule_store::copy_run(p);
+    return behind;
 }
 
 const char* set_schedule(int pump, const sched::PumpSchedule& s, SaveResult* r, history::Source source) {

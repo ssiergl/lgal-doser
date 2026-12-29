@@ -86,6 +86,9 @@ void print_banner() {
     printf("========================================================\n\n");
 }
 
+// The run state is kept in the EEPROM. Without 24 V it is off, not faulty.
+bool eeprom_ok() { return doser::eeprom::ok() || lgal::supply::state() == lgal::supply::State::Missing; }
+
 // Alarm input from the pump, schedule and clock state (doser/alarms.h)
 doser::alarms::Input alarm_input(const lgal::timesync::Status& ts) {
     doser::alarms::Input in;
@@ -94,6 +97,7 @@ doser::alarms::Input alarm_input(const lgal::timesync::Status& ts) {
     in.supply_low = supply == lgal::supply::State::Low;
     // without 24 V the clock module is off, not faulty
     in.rtc_ok = ts.rtc_ok || in.supply_missing;
+    in.eeprom_ok = eeprom_ok();
     in.clock_valid = ts.valid;
     const int32_t today = doser::scheduler::today();
     const auto eng = doser::dosing::engineering();
@@ -131,10 +135,8 @@ void log_alarm_changes(uint32_t now) {
     prev = now;
     for (const auto& [bits, kind] : {std::pair{started, history::Kind::Alarm}, std::pair{ended, history::Kind::AlarmEnd}}) {
         if (!bits) continue;
-        if (bits & (uint32_t(1u) << doser::alarms::kRtcBit)) history::note(kind, -1, history::Source::None, "rtc_fault");
-        if (bits & (uint32_t(1u) << doser::alarms::kSupplyMissingBit))
-            history::note(kind, -1, history::Source::None, "supply_missing");
-        if (bits & (uint32_t(1u) << doser::alarms::kSupplyLowBit)) history::note(kind, -1, history::Source::None, "supply_low");
+        for (const auto& d : doser::alarms::kDeviceConds)
+            if (bits >> d.bit & 1) history::note(kind, -1, history::Source::None, d.code);
         for (int i = 0; i < doser::kMaxPumps; ++i)
             for (int c = 0; c < doser::alarms::kConds; ++c)
                 if (bits & doser::alarms::cond_bit(i, static_cast<Cond>(c)))
@@ -208,6 +210,22 @@ const char* start_blocked() {
     return lgal::ota::in_progress() || s_restarting ? "locked" : nullptr;
 }
 
+// The run state of the pumps and schedules into its copy in NVS, for a start at which the EEPROM does
+// not answer. true = it had changed since the last time.
+bool copy_run_state() {
+    const bool pumps = doser::dosing::copy_state(), plans = doser::scheduler::copy_state();
+    return pumps || plans;
+}
+
+// That copy follows a change at once, but at most every 10 min (flash wear) and not while a pump runs,
+// whose end changes the state again
+void watch_run_state() {
+    constexpr int64_t kIntervalUs = 10 * 60 * 1000000;
+    static int64_t next = kIntervalUs;  // the first one 10 min after the start
+    const int64_t now = esp_timer_get_time();
+    if (now >= next && !doser::dosing::busy() && copy_run_state()) next = now + kIntervalUs;
+}
+
 // Before a requested restart (maintenance page, fitted pumps): no new job starts (a scheduled
 // dose runs after the restart), running ones stop as with the stop button, so that the amount
 // not pumped is credited and the history records them; then their entries are written. After
@@ -218,6 +236,7 @@ void prepare_restart() {
     for (int i = 0; i < 40 && doser::dosing::busy(); ++i) vTaskDelay(pdMS_TO_TICKS(50));
     if (doser::dosing::busy()) ESP_LOGW(TAG, "Restart: a pump is still running");
     if (!doser::history::flush(500)) ESP_LOGW(TAG, "Restart: history entries still queued");
+    copy_run_state();
 }
 
 // Before a factory reset (button held 10 s, maintenance page): all pumps stop, no new move starts,
@@ -413,7 +432,7 @@ extern "C" void app_main(void) {
     lgal::sysapi::add_link("app", "Web interface", "/");
     // board revision and 24 V supply (board v1.1) for the web UI
     lgal::sysapi::add_info([](lgal::Json& j) {
-        j.kv("board_rev", lgal::device::board_version());
+        j.kv("board_rev", lgal::device::board_version()).kv("eeprom_ok", eeprom_ok());
         if (!lgal::supply::present()) return;
         j.obj("supply").kv("state", lgal::supply::state_name(lgal::supply::state()));
         j.kv("volts", lgal::supply::millivolts() / 1000.0, 1).end();
@@ -430,6 +449,7 @@ extern "C" void app_main(void) {
     });
     lgal::ota::set_lock_hook([](bool locked) {
         doser::motion::lock(locked, doser::motion::LockBy::Ota);
+        if (locked) copy_run_state();  // the restart after it does not come through prepare_restart()
     });
     lgal::ota::set_change_hook(doser::mqtt_ha::update_changed);
     lgal::ota::register_handlers(lgal::http::handle());
@@ -452,9 +472,11 @@ extern "C" void app_main(void) {
     ESP_LOGI(TAG, "System ready (board %s v%s, %s)", LGAL_BOARD_ID, lgal::device::board_version().c_str(),
              LGAL_BOARD_MODEL);
 
-    while (true) {
+    for (uint32_t i = 0;; ++i) {
         watch_supply();
         update_status_led();
+        watch_run_state();
+        if (i % 120 == 0 && !eeprom_ok()) doser::eeprom::recheck();  // every minute
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 }

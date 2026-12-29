@@ -24,7 +24,8 @@ main/                   wiring of the components (app_main)
 tools/                  provision.py, ap_password.py, ota_upload.py, release.sh, third_party_notices.py (they start those of the core, components/lgal_core/tools/),
                         acceptance.py, endurance.py, mock/ (device mock for the web UI)
 tests/host/             host tests (TMC protocol, current, ramp, dosing and schedule logic and their JSON, LED alarms, history, backup, MQTT/Home Assistant),
-                        the clock trim taken over from older firmware, the pump lock while a move starts and the EEPROM erased during a write (real threads),
+                        the clock trim taken over from older firmware, the run state while EEPROM or NVS fail,
+                        the pump lock while a move starts and the EEPROM erased during a write (real threads),
                         simulation of dosing engine and scheduler, also after a power cut (`tests/host/run.sh`);
                         the core has its own tests in components/lgal_core/tests
 tests/fuzz/             fuzzer for the doser's parsers of external input, on the engine of the core (`tests/fuzz/run.sh`)
@@ -208,7 +209,7 @@ the manifest when updating. It rejects an image for a different flash size on up
 | Flash `fctry` | device secret, board revision, fitting (kept by a factory reset) |
 | Flash `coredump`, `ota_0`/`ota_1` | the last crash; the two firmware slots with the web UI inside |
 | Flash `storage` (LittleFS) | history |
-| EEPROM AT24C32 (RTC module) | run state per pump (two slots with CRC); without EEPROM it goes to NVS |
+| EEPROM AT24C32 (RTC module) | run state per pump (two slots with CRC), with a copy in NVS |
 
 TLS allocates in PSRAM (`CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC`): the update check alone took up to
 ~75 KB of internal RAM, a lasting MQTT TLS connection about 35 KB more. The network stack stays in
@@ -748,7 +749,7 @@ setup and `/recovery` pages and in the settings of the web UI.
 | POST | `/api/v1/auth/recover` | `{"device_password","new"}`, only from the setup Wi-Fi |
 | GET / POST / DELETE | `/api/v1/auth/keys[?slot=1]` | list API keys / create `{"name"}` (after the initial setup) / delete |
 | POST / DELETE | `/api/v1/auth/engineering` | `{"key"}` unlock / lock |
-| GET | `/api/v1/system/info` | model and board, version, partition, OTA status, network, memory, time, language, links; `board_rev` (`"1.1"`) and on a board with 24 V sense `supply` (`{"state":"ok"\|"low"\|"missing","volts"}`) |
+| GET | `/api/v1/system/info` | model and board, version, partition, OTA status, network, memory, time, language, links; `board_rev` (`"1.1"`), `eeprom_ok` (`false` = the EEPROM does not answer) and on a board with 24 V sense `supply` (`{"state":"ok"\|"low"\|"missing","volts"}`) |
 | GET / POST | `/api/v1/system/language?lang=en\|de\|fr\|es\|it\|nl\|pl\|tr\|zh` | UI language |
 | GET / PUT | `/api/v1/system/led` | shown state (`shown`) and night mode / `{"night":{"enabled","start":"22:00","end":"07:00","brightness":0..100}}` (missing fields stay, 400 `invalid_param` with `field`) |
 | GET / PUT | `/api/v1/system/time` | time, source, time zone, NTP server / `{"timezone"?,"ntp_server"?,"utc"?}` or instead of `utc` `"local":"2026-11-10T18:30"` (local time of the device; everything checked before anything is applied; 400 `invalid_param` with `field`) |
@@ -822,7 +823,7 @@ idf.py coredump-info -c coredump.elf
 | Monitoring | every 100 ms while running: SG_RESULT, PWM_SCALE, DRV_STATUS (short circuit/over-temperature → stop). In turn every second: driver present, GSTAT. |
 | Motor not connected | A run stops with the fault `motor_open` when a motor is not plugged in or one of its wires is broken. The open load flag of the driver alone does not say so, it may also be set with a motor that turns; the current control must have gone up to its limit as well (PWM_SCALE_SUM = 255, a connected motor needs about 150 at 600 rpm and 1 A), five samples in a row. By the data sheet that takes up to about 2 ml; smaller doses count together, so then one of the next stops. What the steps did since the flag was set is not counted as dosed. A forced move of the [engineering menu](#engineering-menu-m6) runs without a motor. A blocked tube or a motor that is stuck is not noticed. |
 | Clock | The DS3231 stores UTC. Start: time from the RTC. NTP sets the RTC, phase-exact to the start of the second and only from 0.5 s deviation or while its oscillator-stop flag is set (the write clears the flag; while it is set, a start does not trust the RTC time). In between, the firmware measures the deviation at the second edge on every NTP sync; after at least one day this gives the drift in ppm, which corrects the aging offset (about 0.1 ppm per step). Without a time server there is no reference: then the aging offset is set by hand in engineering; with a time server the firmware rejects a manual value (409 `ntp_active`). If the clock module had lost the time at start (oscillator stopped although the firmware had set the clock before), `rtc_lost` in `/api/v1/system/time` reports it: check the backup battery. If the first NTP sync then finds the RTC time less than 0.5 s off, the RTC kept running and only its flag was set: `rtc_lost` is cleared again. All this is in the core (`lgal/rtc.h`, `lgal/rtc_trim.h`), its state in NVS (`lgal`/`rtctrim`); the state of firmware up to 0.1.6 (`hw`/`rtctrim`) is taken over at the first start (`doser/rtc_trim_adopt.h`) and stays for a rollback. Without NTP hourly sync from the RTC. POSIX time zone (`CET-1CEST,M3.5.0,M10.5.0/3`) and NTP server (default `pool.ntp.org`, empty = off) configurable via `/api/v1/system/time`, stored in NVS. |
-| EEPROM | AT24C32 at 0x57 (address pins A0–A2 open) with page writes + ACK polling. Holds the run state and the schedule progress of each pump (see below). At boot the log lists every I²C address that answers. |
+| EEPROM | AT24C32 at 0x57 (address pins A0–A2 open) with page writes + ACK polling. Holds the run state and the schedule progress of each pump (see below). An access makes several tries, and every write is read back. While the chip does not work, the device warns (`eeprom_fault`, LED yellow) and tests it again every minute. At boot the log lists every I²C address that answers. |
 | 24 V sense | Board v1.1 only (`provision.py --board-rev 1.1`; on v1.0 GPIO 6 floats and is never touched): GPIO 6 (ADC1, 12 dB, calibrated, mean of 16 samples) × 11. See [24 V supply](#24-v-supply-board-v11). |
 
 ### 24 V supply (board v1.1)
@@ -871,7 +872,7 @@ analyser).
 | Locks | mode `disabled` (switching to it also stops what the pump does right now, softly like `/api/v1/pumps/stop`), OTA update, driver fault. |
 | Last run | Result, amounts and time of the last finished job of each pump (dose, priming, draining, calibration run), on the pump page and in Home Assistant. The device keeps it in RAM and at the start takes it from the [history](#history-m6) again (the newest such entry of each pump), so it survives a restart and an update. A run without an entry (filling, emptying or a calibration run stopped by a power cut, or any run without a valid time) does not count: the one before it is shown. Without any entry (history deleted, or the run older than the retention) the last run stays unknown until the pump runs. |
 | Last dose | End of the last dose of each pump that delivered something, whatever started it (plan, boost, by hand, API, MQTT). Priming, draining and calibration runs do not count, nor a dose that ended with 0 ml (e.g. a driver fault right at the start). In Home Assistant "Last dose", in the API `last_run` of the schedule status. Like the last run it is kept in RAM and at the start taken from the history again (the newest such dose of the pump), with the same limits. |
-| Storage | Settings in NVS (`dose`). Run state per pump in the EEPROM as A/B records (sequence number + CRC32, from 0x000), fallback to NVS without EEPROM. |
+| Storage | Settings in NVS (`dose`). Run state per pump in the EEPROM as A/B records (sequence number + CRC32, from 0x000), with a copy in NVS (`s0`–`s4`): right after a change, but at most every 10 min and not while a pump runs, and before an update or a requested restart. If the EEPROM does not answer at a start, the device goes on with this copy (after a power cut the bookings of the last 10 min or so may be missing in it) and keeps the run state in NVS until it answers again. What was saved last always wins. |
 
 Engineering defaults (global; retract additionally per pump): retract "default"
 ¼ rev (≈ 0.07 ml), calibration target 10 ml, tiers 100/200/300 rpm (≈ 27/54/81 ml/min),
@@ -897,7 +898,7 @@ The web UI operates this per pump; the engineering parameters are in the
 | Boost | Extra amount over 1–30 days from the start (days × 24 h) or over the next 1–100 scheduled doses, spread evenly over the scheduled doses in this period: each dose gets rest ÷ doses still due. The scheduled doses go first: with a daily limit a dose takes only as much of the boost as the limit leaves beside it and the doses planned after it (until midnight, with `rolling_24h` those of the next 24 h), so a boost never costs a scheduled dose; one dose with its share is at most 1 l. What a dose does not get, and the share of a skipped one, goes to the following ones; a rest after the last dose of the period is dropped, and the event `finished` in the history names what was dosed. The share is taken when the dose starts. A changed schedule counts the doses again. Ends by itself. The preview before the start counts the doses of a period the same way. |
 | Range | Container rest divided by the plan's average per day over one period of its days (a week for daily and weekdays, N days for "every N days"), so it does not change from day to day. The rest of a running boost comes off the container first; if the container runs dry before the boost ends, it lasts rest ÷ (plan per day + boost rest per remaining boost day). |
 | Without a valid time | Nothing is scheduled; manual doses stay possible (except for pumps with a daily limit). |
-| Storage | Plans, lock times, parameters in NVS (`sched`). Progress per pump (last processed dose, boost, counters) in the EEPROM as A/B records from 0x640, fallback to NVS. Written only when a dose was processed. The reason and time of the last skipped dose stay in RAM; at the start they come from the [history](#history-m6) again (the newest skip of the pump on the day its counter belongs to). |
+| Storage | Plans, lock times, parameters in NVS (`sched`). Progress per pump (last processed dose, boost, counters) in the EEPROM as A/B records from 0x640, with a copy in NVS (`r0`–`r4`) like the run state [above](#dosing-m2). A start with this copy only does not catch up the doses due before it, they may have run. Written only when a dose was processed. The reason and time of the last skipped dose stay in RAM; at the start they come from the [history](#history-m6) again (the newest skip of the pump on the day its counter belongs to). |
 
 Schedule as JSON (`PUT /api/v1/pumps/schedule?pump=1`; unknown fields are ignored, so a GET
 result can be edited and sent back):
@@ -949,7 +950,7 @@ the history too; the engineering menu deletes it on its own and starts the amoun
 | `container` | container set or refilled (`remaining_ml`, `capacity_ml`; `since_empty_ml` when an amount had been dosed or skipped since it was empty) |
 | `calibration` | applied calibration (`ul_per_rev`, `measured_ml`, `target_ml`) |
 | `tube` | tube counter set (`hours`) |
-| `alarm` | start of an alarm: `container_low`, `container_empty` (at 0 ml together with `container_low`, both end on refill), `tube_worn`, `rtc_fault`, `supply_missing`, `supply_low` (pump 0 = device); driver faults and daily limit are already in as result or skipped dose |
+| `alarm` | start of an alarm: `container_low`, `container_empty` (at 0 ml together with `container_low`, both end on refill), `tube_worn`, `rtc_fault`, `eeprom_fault`, `supply_missing`, `supply_low` (pump 0 = device); driver faults and daily limit are already in as result or skipped dose |
 | `alarm_end` | end of an alarm, same codes |
 | `boost` | `started` (`total_ml`, `days` or `doses`), `cancelled` (by hand, `done_ml` so far), `finished` (by itself: all doses given or period over, `done_ml`) |
 | `mode` | mode changed (`mode`: `auto`, `manual_only`, `disabled`) |
@@ -1103,7 +1104,7 @@ LED states, highest priority first:
 | magenta pulsing | calibration, priming or draining |
 | blue pulsing | pump running |
 | white, slowly pulsing | setup Wi-Fi on |
-| yellow, slow blinking | warning: container almost empty (lasts fewer days than the alarm threshold, default 4), pump tube life reached, no network, no valid time, 24 V supply below 20 V (board v1.1) |
+| yellow, slow blinking | warning: container almost empty (lasts fewer days than the alarm threshold, default 4), pump tube life reached, no network, no valid time, EEPROM not answering, 24 V supply below 20 V (board v1.1) |
 | green | ready, connected via LAN or Wi-Fi |
 | white fading in | start |
 

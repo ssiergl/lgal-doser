@@ -241,11 +241,12 @@ static void test_states() {
     CHECK(std::string(j3.c_str()) ==
           R"({"critical":true,"warning":false,"conditions":["rtc_fault","pump1_container_low","pump5_container_low",)"
           R"("pump5_tube_worn","pump5_container_empty"]})");
-    ds.conditions = (uint32_t(1u) << alarms::kSupplyMissingBit) | (uint32_t(1u) << alarms::kSupplyLowBit);
+    ds.conditions = 0;
+    for (const auto& d : alarms::kDeviceConds) ds.conditions |= uint32_t(1u) << d.bit;
     lgal::Json j3b;
     write_device_state(j3b, ds);
     CHECK(std::string(j3b.c_str()) ==
-          R"({"critical":true,"warning":false,"conditions":["supply_missing","supply_low"]})");
+          R"({"critical":true,"warning":false,"conditions":["rtc_fault","supply_missing","supply_low","eeprom_fault"]})");
     ds.critical = false;
     ds.conditions = 0;
     ds.supply_v = 23.94f;

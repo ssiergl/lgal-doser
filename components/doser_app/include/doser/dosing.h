@@ -85,6 +85,10 @@ esp_err_t init();  // after motion::init and eeprom::init
 // knows how much of it came out) and its lock time counts.
 void settle_interrupted();
 
+// Copy of the run state in NVS, for a start at which the EEPROM does not answer (state_store.h);
+// true = it was behind
+bool copy_state();
+
 // The most that a dose of the plan at the time `at` can take on top (a boost) without costing itself
 // or a dose planned after it its place under the daily limit; UINT32_MAX without a limit.
 // planned: see dose::room_beside
