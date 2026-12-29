@@ -52,21 +52,26 @@ bool have_run[5];
 bool run_older[5];  // the EEPROM did not answer at the start: run[] is an older copy
 int run_saves[5];
 int sch_saves[5];
+int fail_at = 0;  // this save of a plan, of the lock times or of the parameters from now on fails, 0 = none
+bool fails() { return fail_at && --fail_at == 0; }
 }  // namespace store
 
 namespace doser::schedule_store {
 void load_config(sched::Config* c) { *c = store::cfg; }
 esp_err_t save_config(const sched::Config& c) {
+    if (store::fails()) return ESP_FAIL;
     store::cfg = c;
     return ESP_OK;
 }
 void load_locks(sched::Locks* l) { *l = store::locks; }
 esp_err_t save_locks(const sched::Locks& l) {
+    if (store::fails()) return ESP_FAIL;
     store::locks = l;
     return ESP_OK;
 }
 void load_schedule(int pump, sched::PumpSchedule* s) { *s = store::sch[pump]; }
 esp_err_t save_schedule(int pump, const sched::PumpSchedule& s) {
+    if (store::fails()) return ESP_FAIL;
     store::sch[pump] = s;
     ++store::sch_saves[pump];
     return ESP_OK;
@@ -439,8 +444,24 @@ static void test_set_all() {
     for (int q = 0; q < 5; ++q) CHECK(std::memcmp(&store::sch[q], &before[q], sizeof(before[q])) == 0);
     CHECK(scheduler::schedule(4).kind == before[4].kind);
     CHECK(scheduler::locks().count == old_locks.count);  // nothing changed
-    // valid set: replaced together
+    // valid set, but one of the seven parts cannot be saved: all of the old ones stay, on the device
+    // as well as in the storage
     all[3] = plan({single(500, 1000)});
+    for (int at = 1; at <= 7; ++at) {
+        sched::Config other = old_cfg;
+        other.max_delay_min = static_cast<uint16_t>(old_cfg.max_delay_min + 5);
+        store::fail_at = at;
+        CHECK_STR(scheduler::set_all(all, l, other), "storage_error");
+        CHECK(store::fail_at == 0);
+        for (int q = 0; q < 5; ++q) {
+            const auto now = scheduler::schedule(q);
+            CHECK(std::memcmp(&store::sch[q], &before[q], sizeof(now)) == 0 && std::memcmp(&now, &before[q], sizeof(now)) == 0);
+        }
+        CHECK(scheduler::locks().count == old_locks.count && std::memcmp(&store::locks, &old_locks, sizeof(l)) == 0);
+        CHECK(scheduler::config().max_delay_min == old_cfg.max_delay_min);
+        CHECK(store::cfg.max_delay_min == old_cfg.max_delay_min);
+    }
+    // replaced together
     CHECK(scheduler::set_all(all, l, old_cfg) == nullptr);
     CHECK(scheduler::schedule(4).kind == sched::Kind::Times && scheduler::schedule(4).times[0].minute == 480);
     CHECK(scheduler::schedule(3).times[0].minute == 500);

@@ -13,7 +13,8 @@
 // move, the full amount stays booked (safe side).
 //
 // All functions are thread-safe. Return const char*: nullptr = ok,
-// otherwise an error code (English, snake_case) for API and UI.
+// otherwise an error code (English, snake_case) for API and UI. What cannot
+// be saved ("storage_error") does not take effect either.
 
 #include <cstdint>
 

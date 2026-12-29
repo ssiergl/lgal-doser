@@ -48,6 +48,7 @@ Motor motor[5];
 bool locked = false;
 int saves[5];
 esp_err_t settings_err = ESP_OK;  // saving the settings fails (storage error)
+esp_err_t eng_err = ESP_OK;       //   the engineering parameters
 motion::PumpConfig config[5];     // driver configuration in effect
 motion::PumpConfig hw_saved[5];   // as saved last (hwconfig)
 int hw_saves[5];
@@ -124,7 +125,7 @@ void reset() {
     for (auto& c : config) c = motion::PumpConfig{};
     locked = false;
     time_valid = true;
-    settings_err = hw_err = driver_err = ESP_OK;
+    settings_err = eng_err = hw_err = driver_err = ESP_OK;
     events.clear();
 }
 
@@ -234,7 +235,7 @@ const char* timezone() { return sim::tz; }
 
 namespace doser::dosing_store {
 void load_engineering(dose::Engineering*) {}
-esp_err_t save_engineering(const dose::Engineering&) { return ESP_OK; }
+esp_err_t save_engineering(const dose::Engineering&) { return sim::eng_err; }
 // Stored settings use the global retraction, so the flows below run with it
 // (the factory default of a pump is off, see test_retract_off)
 void load_settings(int i, dose::PumpSettings* p) {

@@ -657,9 +657,15 @@ const char* set_all(const sched::PumpSchedule (&all)[kN], const sched::Locks& l,
     ctx.today = ts.valid ? local_day(ts.utc) : 0;
     for (int q = 0; q < kN; ++q) s_all[q] = all[q];
     if (const char* e = check_all(l, c, ctx, r)) return e;
-    for (int q = 0; q < kN; ++q)
-        if (schedule_store::save_schedule(q, all[q]) != ESP_OK) return "storage_error";
-    if (schedule_store::save_locks(l) != ESP_OK || schedule_store::save_config(c) != ESP_OK) return "storage_error";
+    bool saved = true;
+    for (int q = 0; q < kN && saved; ++q) saved = schedule_store::save_schedule(q, all[q]) == ESP_OK;
+    if (!saved || schedule_store::save_locks(l) != ESP_OK || schedule_store::save_config(c) != ESP_OK) {
+        // the old ones stay in effect: the next start must not find a mixture (NVS skips equal values)
+        for (int q = 0; q < kN; ++q) schedule_store::save_schedule(q, s_rt[q].sch);
+        schedule_store::save_locks(s_locks);
+        schedule_store::save_config(s_cfg);
+        return "storage_error";
+    }
     s_cfg = c;
     for (int q = 0; q < kN; ++q) adopt(q, all[q], ts);
     s_locks = l;

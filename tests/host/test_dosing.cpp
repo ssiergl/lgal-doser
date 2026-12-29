@@ -731,8 +731,8 @@ static void test_fault_phases() {
     CHECK(s.used_today_ul == before.used_today_ul && s.state.retracted_mrev == 0);
 }
 
-// The rest of the interface: stop priming, cancel and storage error of a
-// calibration, tube hours, service state, names
+// The rest of the interface: stop priming, cancel a calibration, tube hours,
+// service state, names
 static void test_interface() {
     sim::reset();
     const int p = 4;
@@ -783,12 +783,6 @@ static void test_interface() {
     dosing::calibrate_cancel(p);
     dosing::calibrate_cancel(9);
     CHECK_STR(dosing::calibrate_apply(p, 5000), "no_calibration_run");
-    // the new value cannot be saved
-    CHECK(dosing::calibrate_start(p, 5000) == nullptr);
-    CHECK(sim::run_until_idle(p));
-    sim::settings_err = ESP_FAIL;
-    CHECK_STR(dosing::calibrate_apply(p, 5000), "storage_error");
-    sim::settings_err = ESP_OK;
     // tube hours: 0 = new tube
     CHECK_STR(dosing::set_tube_hours(p, 100001), "invalid_param");
     CHECK_STR(dosing::set_tube_hours(9, 1), "invalid_param");
@@ -805,6 +799,54 @@ static void test_interface() {
     CHECK_STR(dosing::phase_str(dosing::Phase::None), "none");
     CHECK_STR(dosing::trigger_str(dosing::Trigger::Mqtt), "mqtt");
     CHECK_STR(dosing::trigger_str(dosing::Trigger::Manual), "manual");
+}
+
+// What cannot be saved does not take effect: the next start would bring the old value back
+static void test_storage_error() {
+    sim::reset();
+    const int p = 4;
+    enable(p);
+    CHECK(dosing::set_container(p, 400000, 500000) == nullptr);
+    CHECK(dosing::calibrate_start(p, 5000) == nullptr);
+    CHECK(sim::run_until_idle(p));
+    const auto before = dosing::status(p);
+    const size_t events = sim::events.size();
+    const auto unchanged = [&] {
+        const auto s = dosing::status(p);
+        return std::memcmp(&s.settings, &before.settings, sizeof(s.settings)) == 0 &&
+               std::memcmp(&s.state, &before.state, sizeof(s.state)) == 0 && sim::events.size() == events;
+    };
+    sim::settings_err = sim::eng_err = ESP_FAIL;
+    CHECK_STR(dosing::calibrate_apply(p, 4000), "storage_error");
+    CHECK(unchanged() && dosing::status(p).calib_pending);  // can be applied again
+    CHECK_STR(dosing::set_container(p, -1, 800000), "storage_error");
+    CHECK(unchanged());
+    // a dose runs on: the mode "off" is not in effect
+    CHECK(dosing::dose(p, 10000, dosing::Trigger::Manual) == nullptr);
+    auto s = before.settings;
+    std::strcpy(s.name, "KH");
+    s.mode = dose::Mode::Disabled;
+    CHECK_STR(dosing::set_settings(p, s, history::Source::Manual), "storage_error");
+    s = dosing::settings(p);
+    CHECK(std::memcmp(&s, &before.settings, sizeof(s)) == 0 && sim::events.size() == events);
+    CHECK(sim::run_until_idle(p));
+    CHECK_STR(dosing::status(p).last_result, "success");
+    CHECK(dosing::status(p).last_done_ul == 10000);
+    const auto eng = dosing::engineering();
+    auto e = eng;
+    e.min_dose_ul = 5000;
+    CHECK_STR(dosing::set_engineering(e), "storage_error");
+    CHECK(dosing::engineering().min_dose_ul == eng.min_dose_ul);
+    // and once it can be saved again
+    sim::settings_err = sim::eng_err = ESP_OK;
+    CHECK(dosing::calibrate_apply(p, 4000) == nullptr);
+    CHECK(!dosing::status(p).calib_pending && dosing::settings(p).ul_per_rev < dose::ul_per_rev(before.settings));
+    CHECK(dosing::set_engineering(e) == nullptr && dosing::engineering().min_dose_ul == 5000);
+    CHECK(dosing::set_engineering(eng) == nullptr);
+    CHECK(dosing::set_container(p, 0, 0) == nullptr);
+    s = dosing::settings(p);
+    s.ul_per_rev = 0.0f;
+    CHECK(dosing::set_settings(p, s) == nullptr);
 }
 
 // Start guard of the device (24 V supply)
@@ -1431,6 +1473,8 @@ int main(int argc, char**) {
     test_fault_phases();
     std::printf("Priming stop, calibration cancel, tube hours\n");
     test_interface();
+    std::printf("Settings that cannot be saved\n");
+    test_storage_error();
     std::printf("Start guard (24 V supply)\n");
     test_start_guard();
     std::printf("Hold while a backup is restored\n");

@@ -91,6 +91,13 @@ bool valid_pump(int i) { return i >= 0 && i < kN && s_mx; }
 
 void save(int i) { dosing_store::save_state(i, s_p[i].st, s_p[i].running, s_p[i].alarm); }
 
+// Settings only take effect once they are saved: the next start would bring the old ones back
+bool take_over(int i, const dose::PumpSettings& s) {
+    if (dosing_store::save_settings(i, s) != ESP_OK) return false;
+    s_p[i].set = s;
+    return true;
+}
+
 const char* alarm_reason(const Pump& p) { return p.alarm ? history::code_str(p.alarm) : nullptr; }
 
 // See dosing::set_dose_alarm(); true = changed, to be saved
@@ -775,10 +782,11 @@ const char* calibrate_apply(int pump, uint32_t measured_ul) {
     if (p.job.act != Activity::Idle) return "pump_busy";
     const auto r = dose::calibrate(p.calib_steps, p.calib_spr, measured_ul);
     if (!r.ok) return r.error;
-    p.set.ul_per_rev = r.ul_per_rev;
-    p.set.calibrated_at = time_valid() ? now_utc() : 0;
+    dose::PumpSettings set = p.set;
+    set.ul_per_rev = r.ul_per_rev;
+    set.calibrated_at = time_valid() ? now_utc() : 0;
+    if (!take_over(pump, set)) return "storage_error";
     p.calib_pending = false;
-    if (dosing_store::save_settings(pump, p.set) != ESP_OK) return "storage_error";
     // The collected amount is missing from the container
     if (p.set.capacity_ul) dose::take_aside(p.st, measured_ul);
     if (p.set.capacity_ul || (p.st.flags & dose::kTubeChanged)) {
@@ -864,15 +872,15 @@ const char* set_settings(int pump, const dose::PumpSettings& s, history::Source 
         }
     }
     const dose::PumpSettings before = p.set;
-    p.set = s;
-    p.set.name[sizeof(p.set.name) - 1] = 0;
-    const bool saved = dosing_store::save_settings(pump, p.set) == ESP_OK;
+    dose::PumpSettings set = s;
+    set.name[sizeof(set.name) - 1] = 0;
+    const bool saved = take_over(pump, set);
     // "off" also ends what runs now, softly like a stop
     if (before.mode != dose::Mode::Disabled && p.set.mode == dose::Mode::Disabled) p.job.stop_req = true;
     if (source != history::Source::None) {
-        if (saved && before.mode != p.set.mode)
+        if (before.mode != p.set.mode)
             history::note(history::Kind::Mode, pump, source, "set", 0, 0, static_cast<int32_t>(p.set.mode));
-        const int32_t changed = (saved ? settings_changes(before, p.set) : 0) | turned;
+        const int32_t changed = settings_changes(before, p.set) | turned;
         if (changed) history::note(history::Kind::Settings, pump, source, "set", 0, 0, changed);
     }
     return saved ? nullptr : "storage_error";
@@ -900,8 +908,9 @@ sched::RunParams run_params(int pump) {
 const char* set_engineering(const dose::Engineering& e) {
     if (dose::validate(e, kMaxRpm)) return "invalid_param";
     Guard g;
+    if (dosing_store::save_engineering(e) != ESP_OK) return "storage_error";
     s_eng = e;
-    return dosing_store::save_engineering(e) == ESP_OK ? nullptr : "storage_error";
+    return nullptr;
 }
 
 const char* set_container(int pump, int64_t remaining_ul, int64_t capacity_ul) {
@@ -914,8 +923,9 @@ const char* set_container(int pump, int64_t remaining_ul, int64_t capacity_ul) {
     // at most the container, or 100 l while it is not tracked (the state holds an int32_t)
     if (remaining_ul > (cap ? cap : int64_t(dose::kMaxContainerUl))) return "invalid_param";
     if (capacity_ul >= 0 && static_cast<uint32_t>(capacity_ul) != p.set.capacity_ul) {
-        p.set.capacity_ul = static_cast<uint32_t>(capacity_ul);
-        if (dosing_store::save_settings(pump, p.set) != ESP_OK) return "storage_error";
+        dose::PumpSettings set = p.set;
+        set.capacity_ul = static_cast<uint32_t>(capacity_ul);
+        if (!take_over(pump, set)) return "storage_error";
     }
     // the amount since empty goes into the history entry; a new amount starts the count again
     const uint32_t since_empty = dose::since_empty_ul(p.st);

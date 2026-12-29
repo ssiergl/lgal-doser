@@ -66,6 +66,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Calibration: when the measured amount was taken over while a dose ran and that dose was stopped, the
   container level forgot the amount in the measuring cup. Now it is only taken over while the pump
   stands still; what was typed in stays in the field.
+- When a setting of a pump, a calibration, a container size or an engineering value could not be saved,
+  the device said so but worked with the new value until the next restart. Now the old one stays in
+  effect.
 
 ## 0.1.7 – 2026-12-28
 
