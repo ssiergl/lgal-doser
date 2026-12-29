@@ -104,12 +104,12 @@ test('boost for a plan that does not run every day', async ({ page, cleanup }) =
   await restore();
 });
 
-// The scheduled doses go first: a running boost says that the daily limit cuts it
+// The scheduled doses go first: a running boost says that the daily limit cuts it; then its last dose
 test('a running boost that the daily limit cuts', async ({ page }) => {
-  let limited = false;
+  let limited = false, left = 9;
   await page.route('**/api/v1/schedule/status', async route => {
     const j = await (await route.fetch()).json();
-    j.pumps[1].boost = { active: true, total_ml: 6, remaining_ml: 4.5, days: 3, doses: 0, start: '2026-11-07', doses_left: 9,
+    j.pumps[1].boost = { active: true, total_ml: 6, remaining_ml: 4.5, days: 3, doses: 0, start: '2026-11-07', doses_left: left,
       per_dose_ml: 0.5, today_ml: 1, limited, start_utc: 1794000000, start_local: '2026-11-07 07:20', end_utc: 1794259200, end_local: '2026-11-10 07:20' };
     await route.fulfill({ json: j });
   });
@@ -117,9 +117,11 @@ test('a running boost that the daily limit cuts', async ({ page }) => {
   const hint = card(page).getByText('The daily limit has no room for all of it: the scheduled doses go first.');
   await expect(card(page).getByText('4.5 of 6 ml still to dose')).toBeVisible();
   await expect(hint).toHaveCount(0);
-  limited = true;
+  await expect(card(page).getByText(/^Until .+ · 9 doses left at 0\.5 ml$/)).toBeVisible();
+  limited = true; left = 1;
   await page.reload();
   await expect(hint).toBeVisible();
+  await expect(card(page).getByText(/^Until .+ · 1 dose left with 0\.5 ml$/)).toBeVisible();
 });
 
 test('boost needs a valid amount', async ({ page }) => {

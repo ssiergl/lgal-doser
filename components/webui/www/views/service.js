@@ -22,7 +22,7 @@ import { Seg, Toggle, ask, useChange, useDraft, useMsg } from 'lgal/lib/ui.js';
 import { UpdateSection, eapi } from 'lgal/views/engineering.js';
 import { waitForDevice } from 'lgal/views/maintenance.js';
 import { reloadPumps } from '../lib/data.js';
-import { pumpColor, pumpName } from '../lib/pumps.js';
+import { counted, pumpColor, pumpName } from '../lib/pumps.js';
 import { BackupSection } from './backup.js';
 import { errorText } from './schedule.js';
 
@@ -79,8 +79,8 @@ add({
     'err.eeprom_test_failed': 'EEPROM self test failed',
     'sv.tel': 'System telemetry', 'sv.up': 'Uptime', 'sv.reset': 'Last reset', 'sv.chip': 'Chip temperature',
     'sv.heap': 'RAM free (min.)', 'sv.frag': 'Largest block · fragmentation', 'sv.psram': 'PSRAM free', 'sv.nvs': 'NVS entries',
-    'sv.fs': 'Flash file system', 'sv.hist.size': 'Recorded', 'sv.hist.v': '{d} days · {b}', 'sv.dropped': 'Events lost since start',
-    'sv.tasks': 'Tasks', 'sv.uart': 'UART bus {b}', 'sv.uart.v': '{n} transfers · {e} errors',
+    'sv.fs': 'Flash file system', 'sv.hist.size': 'Recorded', 'sv.hist.v1': '1 day · {b}', 'sv.hist.v': '{d} days · {b}', 'sv.dropped': 'Events lost since start',
+    'sv.tasks': 'Tasks', 'sv.uart': 'UART bus {b}', 'sv.uart.v1': '{n} transfers · 1 error', 'sv.uart.v': '{n} transfers · {e} errors',
     'sv.stack': 'Stack reserve per task', 'sv.stack.v': '{b} bytes', 'sv.stack.all': 'Show all {n}', 'sv.stack.less': 'Show fewer',
     'sv.stack.h': 'Least stack left since the start, tightest first. Below 512 bytes a task is close to overflowing.',
     'sv.paused': 'Live values paused – move the mouse or press a key.',
@@ -488,7 +488,7 @@ function HistCard({ tel }) {
   return html`<form class="card w2" novalidate onSubmit=${submit}>
     <h2>${t('sv.hist')}</h2>
     ${st && html`<dl class="stats">
-      <dt>${t('sv.hist.size')}</dt><dd class="num">${t('sv.hist.v', { d: st.history_days, b: fmtBytes(st.history_bytes) })}</dd>
+      <dt>${t('sv.hist.size')}</dt><dd class="num">${counted(st.history_days, 'sv.hist.v1', 'sv.hist.v', { d: st.history_days, b: fmtBytes(st.history_bytes) })}</dd>
       <dt>${t('sv.dropped')}</dt><dd class="num">${num(st.history_dropped)}</dd></dl>`}
     <${Num} f=${f} d=${d} set=${x => setD(x)} bad=${!!bad} hint=${t('sv.hist.h')}/>
     <${Save} busy=${busy} dirty=${parse(d.keep_days) !== cur.keep_days}/>
@@ -609,8 +609,11 @@ function TelemetryCard({ tel, hw, paused }) {
     <h2>${t('sv.tel')}</h2>
     ${!tel ? html`<p class="mut">${t('sv.loading')}</p>` : html`<dl class="stats two">
       ${rows.map(([k, v]) => html`<dt>${t(k)}</dt><dd class="num">${v}</dd>`)}
-      ${hw.uart.map((u, b) => html`<dt>${t('sv.uart', { b: String.fromCharCode(65 + b) })}</dt>
-        <dd class="num">${t('sv.uart.v', { n: num(u.transfers), e: num(u.timeouts + u.crc_errors + u.echo_errors) })}</dd>`)}
+      ${hw.uart.map((u, b) => {
+        const e = u.timeouts + u.crc_errors + u.echo_errors;
+        return html`<dt>${t('sv.uart', { b: String.fromCharCode(65 + b) })}</dt>
+          <dd class="num">${counted(e, 'sv.uart.v1', 'sv.uart.v', { n: num(u.transfers), e: num(e) })}</dd>`;
+      })}
     </dl>`}
     ${tel && tel.stacks && html`<div class="sub">
       <b>${t('sv.stack')}</b>

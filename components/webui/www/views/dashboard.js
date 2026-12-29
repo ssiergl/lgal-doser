@@ -8,7 +8,7 @@ import { html } from 'lgal/lib/html.js';
 import { add, num, t } from 'lgal/lib/i18n.js';
 import { useStore } from 'lgal/lib/store.js';
 import { Ic } from 'lgal/lib/ui.js';
-import { Container, ContainerLeft, PumpStats, alerts, pumpColor, pumpName, status, fittedOf } from '../lib/pumps.js';
+import { Container, ContainerLeft, PumpStats, alerts, counted, pumpColor, pumpName, status, fittedOf } from '../lib/pumps.js';
 
 add({
   en: {
@@ -31,8 +31,6 @@ function Running({ p }) {
   </div>`;
 }
 
-const count = (n, one, many) => (n === 1 ? t(one) : t(many, { n }));
-
 function IcChip({ cls, icon, label, n }) {
   return html`<span class=${'chip ic ' + cls} title=${label} aria-label=${label}><${Ic} n=${icon}/>${n}</span>`;
 }
@@ -49,8 +47,8 @@ function PumpCard({ p, sp, nowLocal }) {
     <div class="pc-head">
       <span class="badge">${p.pump}</span>
       <h2 title=${pumpName(p)}>${pumpName(p)}</h2>
-      ${errs > 0 && html`<${IcChip} cls="err" icon="err" n=${errs} label=${count(errs, 'dash.err1', 'dash.errs')}/>`}
-      ${warns > 0 && html`<${IcChip} cls="warn" icon="warn" n=${warns} label=${count(warns, 'dash.warn1', 'dash.warns')}/>`}
+      ${errs > 0 && html`<${IcChip} cls="err" icon="err" n=${errs} label=${counted(errs, 'dash.err1', 'dash.errs')}/>`}
+      ${warns > 0 && html`<${IcChip} cls="warn" icon="warn" n=${warns} label=${counted(warns, 'dash.warn1', 'dash.warns')}/>`}
       ${boost && html`<${IcChip} cls="acc" icon="boost" label=${t('dash.boost')}/>`}
       <span class=${'chip ' + st.cls}>${t(st.key)}</span>
     </div>

@@ -126,7 +126,7 @@ test('a dose that failed or was missed is an alarm of the pump', async ({ page }
   await expect(red).toHaveCount(0);
   await show(() => { alarm = { level: 'critical', reason: 'driver_unavailable' }; skipped = 1; });
   await expect(red).toHaveText(['Pump driver did not answer – alarm until a dose runs again']);
-  await expect(yellow).toHaveText(['1 doses skipped today']);  // for another reason
+  await expect(yellow).toHaveText(['1 dose skipped today']);  // for another reason
   await show(() => { mode = 'manual_only'; skipped = 0; });
   await expect(red).toHaveText(['Pump driver does not answer']);
   // the last run says it in more detail

@@ -75,7 +75,7 @@ test('single times: add, change, remove, weekdays, catch-up', async ({ page, cle
   await page.reload();
   await expect(form(page).getByRole('textbox', { name: 'Time 1' })).toHaveValue('07:30');
   await form(page).getByRole('button', { name: 'Remove time' }).first().click();
-  await expect(form(page).getByText('1 times · 2 ml per day')).toBeVisible();
+  await expect(form(page).getByText('1 time · 2 ml per day')).toBeVisible();
   await save(page);
   expect((await scheduleOf(page, 5)).times).toHaveLength(1);
   await restore();

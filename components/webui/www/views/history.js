@@ -11,7 +11,7 @@ import { add, errText, getLang, num, t } from 'lgal/lib/i18n.js';
 import { hm, usePrefs } from 'lgal/lib/prefs.js';
 import { useStore } from 'lgal/lib/store.js';
 import { Seg } from 'lgal/lib/ui.js';
-import { pumpColor, pumpName, fittedOf, resultOf } from '../lib/pumps.js';
+import { counted, pumpColor, pumpName, fittedOf, resultOf } from '../lib/pumps.js';
 
 add({
   en: {
@@ -19,7 +19,7 @@ add({
     'hi.custom': 'Period', 'hi.from': 'From', 'hi.to': 'To',
     'hi.hover': 'Point at or tap the chart for the values of a day.',
     'hi.bar': 'Bars', 'hi.line': 'Line',
-    'hi.day': '{d}: {ml} ml · {n} doses', 'hi.day.skip': '{n} skipped', 'hi.today': 'today',
+    'hi.day1': '{d}: {ml} ml · 1 dose', 'hi.day': '{d}: {ml} ml · {n} doses', 'hi.day.skip': '{n} skipped', 'hi.today': 'today',
     'hi.skipnote': 'Dot under the axis: doses were skipped that day.', 'hi.table': 'Show as table', 'hi.date': 'Day',
     'hi.notime': 'The device has no valid time – daily values follow once the time is set.',
     'hi.keep': 'Kept for {n} days.',
@@ -51,8 +51,9 @@ add({
     'hc.network': 'network changed', 'hc.mqtt': 'MQTT changed', 'hc.password': 'password changed',
     'hc.key_added': 'API key added', 'hc.key_removed': 'API key deleted',
     'hc.emergency': 'emergency mode: dosing without the network',
-    'hd.bo.days': '{t} ml over {n} days', 'hd.bo.doses': '{t} ml over {n} doses', 'hd.plan': '{d} ml/day · {n} doses',
-    'hd.rules': '{n} rules', 'hd.pumps': 'pumps {p}', 'hd.ver': '{from} → {to}',
+    'hd.bo.day1': '{t} ml over 1 day', 'hd.bo.days': '{t} ml over {n} days',
+    'hd.bo.dose1': '{t} ml with 1 dose', 'hd.bo.doses': '{t} ml over {n} doses',
+    'hd.plan1': '{d} ml/day · 1 dose', 'hd.plan': '{d} ml/day · {n} doses', 'hd.rule1': '1 rule', 'hd.rules': '{n} rules', 'hd.pumps': 'pumps {p}', 'hd.ver': '{from} → {to}',
     'hd.ar.language': 'Language', 'hd.ar.time': 'Time zone / time server', 'hd.ar.led': 'Status LED', 'hd.ar.name': 'Device name',
     'hd.ch.name': 'Name', 'hd.ch.speed': 'Speed', 'hd.ch.retract': 'Anti-drip retraction', 'hd.ch.daily_limit': 'Daily limit',
     'hd.ch.container': 'Container size', 'hd.ch.thresholds': 'Container thresholds', 'hd.ch.calibration': 'Calibration',
@@ -153,7 +154,7 @@ function DayChart({ n, name, days, today, kind }) {
   const i = n - 1;
   const vals = days.map(d => d.ml[i]);
   const max = niceMax(Math.max(...vals));
-  const dayText = d => t('hi.day', { d: d.date === today ? t('hi.today') : dayLabel(d.date), ml: num(d.ml[i], 2), n: d.doses[i] })
+  const dayText = d => counted(d.doses[i], 'hi.day1', 'hi.day', { d: d.date === today ? t('hi.today') : dayLabel(d.date), ml: num(d.ml[i], 2) })
     + (d.skipped[i] ? ' · ' + t('hi.day.skip', { n: d.skipped[i] }) : '');
   const sel = hover >= 0 ? days[hover] : null;
   const readout = sel ? dayText(sel) : '';  // the line stays reserved, the chart does not move
@@ -269,11 +270,12 @@ function detail(e, nameOf) {
     case 'tube': return t('hd.tube', { h: e.hours });
     case 'boost': {
       if (e.code !== 'started') return t('hd.part', { d: num(e.done_ml, 2), t: num(e.total_ml, 2) });
-      return e.days ? t('hd.bo.days', { t: num(e.total_ml, 2), n: e.days }) : t('hd.bo.doses', { t: num(e.total_ml, 2), n: e.doses });
+      const total = { t: num(e.total_ml, 2) };
+      return e.days ? counted(e.days, 'hd.bo.day1', 'hd.bo.days', total) : counted(e.doses, 'hd.bo.dose1', 'hd.bo.doses', total);
     }
     case 'mode': return t('mode.' + e.mode);
-    case 'schedule': return e.code === 'set' ? t('hd.plan', { d: num(e.daily_ml, 2), n: e.doses }) : '';
-    case 'locks': return t('hd.rules', { n: e.rules });
+    case 'schedule': return e.code === 'set' ? counted(e.doses, 'hd.plan1', 'hd.plan', { d: num(e.daily_ml, 2) }) : '';
+    case 'locks': return counted(e.rules, 'hd.rule1', 'hd.rules');
     case 'settings': return (e.changed || []).map(c => c === 'direction' && e.direction
       ? t('hd.ch.dir', { d: t('hd.dir.' + e.direction) }) : t('hd.ch.' + c)).join(', ');
     case 'system':

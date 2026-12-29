@@ -13,7 +13,7 @@ import { add, decimalSep, errText, getLang, num, t } from 'lgal/lib/i18n.js';
 import { hm, hourLabel, setMode } from 'lgal/lib/prefs.js';
 import { Amount, Seg, ask, parseNum, useChange, useMsg } from 'lgal/lib/ui.js';
 import { reloadSched } from '../lib/data.js';
-import { pumpName } from '../lib/pumps.js';
+import { counted, pumpName } from '../lib/pumps.js';
 
 const WD = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const kMaxTimes = 24;
@@ -40,7 +40,7 @@ add({
     'sc.kind.hint.spread': 'A daily amount, split evenly over several doses.',
     'sc.kind.hint.times': 'Fixed times, each with its own amount.',
 
-    'sc.ml.total': 'Amount per day', 'sc.t.add': 'Add time', 'sc.t.del': 'Remove time', 'sc.t.sum': '{n} times · {ml} ml per day',
+    'sc.ml.total': 'Amount per day', 'sc.t.add': 'Add time', 'sc.t.del': 'Remove time', 'sc.t.sum1': '1 time · {ml} ml per day', 'sc.t.sum': '{n} times · {ml} ml per day',
     'sc.t.time': 'Time {n}', 'sc.t.ml': 'Amount {n} in ml', 'sc.pl.window': 'Catch-up window in minutes',
     'sc.days': 'Days', 'sc.d.daily': 'Daily', 'sc.d.weekdays': 'Weekdays', 'sc.d.interval': 'Every N days',
     'sc.d.every': 'Every', 'sc.d.days': 'days', 'sc.d.anchor': 'starting', 'sc.d.everyN': 'every {n} days',
@@ -164,7 +164,7 @@ function simpleOf(s) {
 
 function daysText(days) {
   if (days.mode === 'weekdays') return days.weekdays.length === 7 ? t('sc.d.daily') : WD.filter(w => days.weekdays.includes(w)).map(w => t('sc.wd.' + w)).join(', ');
-  if (days.mode === 'interval') return t('sc.d.everyN', { n: days.every });
+  if (days.mode === 'interval' && days.every > 1) return t('sc.d.everyN', { n: days.every });
   return t('sc.d.daily');
 }
 
@@ -334,7 +334,7 @@ function TimesList({ d, grid, set }) {
     </div>`)}
     <div class="row">
       <button type="button" class="sec" onClick=${addRow} disabled=${d.times.length >= kMaxTimes}>+ ${t('sc.t.add')}</button>
-      ${d.times.length > 0 && html`<span class="mut small">${t('sc.t.sum', { n: d.times.length, ml: num(sum / 1000, 2) })}</span>`}
+      ${d.times.length > 0 && html`<span class="mut small">${counted(d.times.length, 'sc.t.sum1', 'sc.t.sum', { ml: num(sum / 1000, 2) })}</span>`}
     </div>
   </div>`;
 }

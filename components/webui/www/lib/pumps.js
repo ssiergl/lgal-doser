@@ -14,11 +14,11 @@ add({
     'st.disabled': 'Off', 'st.manual_only': 'Manual only', 'st.paused': 'Paused',
     'al.low': 'Container almost empty', 'al.empty': 'Container empty',
     'al.empty.pause': 'Container empty – the pump pauses until it is refilled', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day', 'al.lt1': 'Lasts less than 1 more day',
-    'al.uncal': 'Not calibrated', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New pump tube – calibrate again', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the pump tube',
+    'al.uncal': 'Not calibrated', 'al.recal1': 'Calibration older than 1 month', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New pump tube – calibrate again', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the pump tube',
     'al.fault': 'Last run stopped: driver fault', 'al.motor_open': 'Last run stopped: motor not connected',
     'al.failed': 'Dose failed: {r} – alarm until a dose runs again',
     'al.driver': 'Pump driver did not answer – alarm until a dose runs again', 'al.driver.now': 'Pump driver does not answer',
-    'al.delayed': 'Dose waiting (lock time)', 'al.waiting': 'Dose waiting', 'al.skipped': '{n} doses skipped today', 'al.calib': 'Enter the measured amount',
+    'al.delayed': 'Dose waiting (lock time)', 'al.waiting': 'Dose waiting', 'al.skipped1': '1 dose skipped today', 'al.skipped': '{n} doses skipped today', 'al.calib': 'Enter the measured amount',
     'day.tomorrow': 'tomorrow',
     'ct.untracked': 'not tracked',
     'ct.empty': 'Empty', 'ct.left': '{ml} ml left',
@@ -28,6 +28,9 @@ add({
     'ov.days': '{d} days', 'ov.day1': '1 day', 'ov.lt1': '< 1 day', 'ov.next.boost': 'incl. {ml} ml boost', 'ov.boost.note': 'incl. boost (+{ml} ml per dose)',
   },
 });
+
+// A text with a number: one is the text for exactly one, many the one with {n}
+export const counted = (n, one, many, vars) => t(n === 1 ? one : many, { n, ...vars });
 
 export const pumpName = p => p.name || t('pump', { n: p.pump });
 export const pumpColor = n => `var(--p${n})`;
@@ -94,10 +97,13 @@ export function alerts(p, sp) {
   if (sp && sp.delayed) out.push({ cls: 'warn', text: t(sp.delayed.reason === 'collision_lock' ? 'al.delayed' : 'al.waiting') });
   if (p.daily.limit_ml && p.daily.used_ml >= p.daily.limit_ml) out.push({ cls: 'warn', text: t('al.limit') });
   const told = da && sp.skipped === 1 && sp.last_skip && sp.last_skip.reason === da.reason;  // the only one of today
-  if (sp && sp.skipped && !told) out.push({ cls: 'warn', text: t('al.skipped', { n: sp.skipped }) });
+  if (sp && sp.skipped && !told) out.push({ cls: 'warn', text: counted(sp.skipped, 'al.skipped1', 'al.skipped') });
   if (!p.calibration.calibrated && p.mode !== 'disabled') out.push({ cls: 'warn', text: t('al.uncal') });
   else if (p.calibration.tube_changed && p.mode !== 'disabled') out.push({ cls: 'warn', text: t('al.newtube') });
-  else if (p.calibration.due && p.mode !== 'disabled') out.push({ cls: 'warn', text: t('al.recal', { m: p.calibration.remind_months }) });
+  else if (p.calibration.due && p.mode !== 'disabled') {
+    const m = p.calibration.remind_months;
+    out.push({ cls: 'warn', text: counted(m, 'al.recal1', 'al.recal', { m }) });
+  }
   if (p.tube && p.tube.percent >= 100) out.push({ cls: 'warn', text: t('al.tube') });
   return out;
 }

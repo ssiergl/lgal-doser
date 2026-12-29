@@ -84,6 +84,7 @@ All notable changes to the LGAL Doser firmware. The format follows
   the same moment elsewhere, e.g. in the web UI. Now the switch only changes the mode.
 - When the network or the web server did not start, the device restarted again and again and did not
   dose. Now it goes on dosing without them, and the LED blinks yellow.
+- Web UI: where the number is one, the texts say so: "1 dose skipped today" instead of "1 doses".
 - Pump settings: a name with umlauts or other special characters could be too long for the device
   although the field took it; saving then failed without saying why. Now the field turns red and names
   the limit.

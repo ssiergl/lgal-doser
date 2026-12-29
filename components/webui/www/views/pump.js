@@ -13,7 +13,7 @@ import { useStore } from 'lgal/lib/store.js';
 import { Amount, Ic, Seg, ask, parseNum, useDraft, useMsg } from 'lgal/lib/ui.js';
 import { reloadPumps, reloadSched } from '../lib/data.js';
 import { HoldButton } from '../lib/hold.js';
-import { Container, PumpStats, PumpTabs, alerts, dosesText, fittedOf, pumpColor, pumpName, resultOf, sinceEmpty,
+import { Container, PumpStats, PumpTabs, alerts, counted, dosesText, fittedOf, pumpColor, pumpName, resultOf, sinceEmpty,
   status, whenLocal } from '../lib/pumps.js';
 import { ScheduleCard } from './schedule.js';
 
@@ -93,7 +93,7 @@ add({
     'bo.hint.doses': 'An extra amount, e.g. to raise a value. It is spread evenly over the next scheduled doses and ends with the last of them.',
     'bo.per.dose': '≈ {ml} ml extra per dose', 'bo.per.until': '≈ {ml} ml extra per dose · until {end}',
     'err.doses': 'Spread over 1 to {max} doses',
-    'bo.active': '{rest} of {total} ml still to dose', 'bo.until': 'Until {end} · {n} doses left at {ml} ml',
+    'bo.active': '{rest} of {total} ml still to dose', 'bo.until1': 'Until {end} · 1 dose left with {ml} ml', 'bo.until': 'Until {end} · {n} doses left at {ml} ml',
     'bo.wait': 'Starts with the next scheduled dose.', 'bo.stop': 'End boost',
     'bo.stop.ask': 'End the boost of pump {n}? The remaining {ml} ml are dropped.', 'bo.stopped': 'Boost ended',
     'bo.noplan': 'A boost needs a schedule – it is added to its doses.',
@@ -531,7 +531,8 @@ function BoostCard({ p, sp, nowLocal, pro }) {
       .then(yes => yes && run({ action: 'stop' }, t('bo.stopped')));
     body = html`<p><b class="num">${t('bo.active', { rest: num(b.remaining_ml, 2), total: num(b.total_ml, 2) })}</b></p>
       <div class="bar"><i style=${{ width: Math.min(100, (done / (b.total_ml || 1)) * 100) + '%' }}></i></div>
-      ${b.end_local && html`<p class="small mut">${t('bo.until', { end: whenLocal(b.end_local, nowLocal), n: b.doses_left, ml: num(b.per_dose_ml, 2) })}</p>`}
+      ${b.end_local && html`<p class="small mut">${counted(b.doses_left, 'bo.until1', 'bo.until',
+        { end: whenLocal(b.end_local, nowLocal), ml: num(b.per_dose_ml, 2) })}</p>`}
       ${!b.active && auto && html`<p class="small mut">${t('bo.wait')}</p>`}
       ${b.limited && html`<p class="small warn">${t('bo.limited')}</p>`}
       <div class="row"><button type="button" class="sec" onClick=${stop} disabled=${busy}>${t('bo.stop')}</button></div>`;
