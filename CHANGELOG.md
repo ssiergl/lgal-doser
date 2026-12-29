@@ -28,6 +28,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Direction of rotation: the device now checks that the driver of a pump took a change of direction
   before the pump starts. If that message got lost, e.g. through interference, the pump would have
   turned the wrong way and drawn water back out of the aquarium, counted as dosed.
+- Schedule: a dose that was due and waited, e.g. for a lock time, was dropped without a trace when the
+  schedule of its pump was saved or a backup restored. Now it stays if the new schedule has it as well;
+  otherwise the history says that it did not run.
 - Pump page: when a run had ended because the 24 V supply failed (board v1.1), the line "Last run"
   showed an internal name instead of the reason.
 

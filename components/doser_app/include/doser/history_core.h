@@ -94,6 +94,10 @@ uint8_t code_of(const char* s);
 // The cause of a fault as part of the value of a run, and back (nullptr = not known, or no fault)
 inline int32_t fault_bits(const char* cause) { return int32_t(code_of(cause)) << kFaultShift; }
 const char* run_fault(const Event& e);
+// Reason of a "skip": a dose waited to start, and the plan saved meanwhile does not have it any more
+constexpr const char* kPlanChanged = "plan_changed";
+// A "skip" that counts as a skipped dose: not one that a new plan took away on purpose
+bool counted_skip(const Event& e);
 
 void encode(const Event& e, uint8_t (&out)[kRecordSize]);
 bool decode(const uint8_t* in, Event* out);  // false: empty or damaged record

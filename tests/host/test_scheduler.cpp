@@ -1116,6 +1116,94 @@ static void test_long_lock() {
     CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
 }
 
+// A plan saved while a dose waits: the dose stays when the new plan has it as well, otherwise the
+// history tells that it did not run. It is no skipped dose then: the user changed the plan.
+static void test_plan_change_while_waiting() {
+    const int p = 3;
+    const auto wait_for_lock = [&](const sched::PumpSchedule& s) {
+        CHECK(scheduler::set_schedule(p, s) == nullptr);
+        next_day();
+        lock_3_4(60);
+        sim::run_until(at(7, 50));
+        CHECK_STR(by_hand(2, 1000), "started");
+        sim::run_until(at(8, 20, 30));
+        CHECK(waits(p, "collision_lock") && scheduler::status(p).retry_at == at(8, 50));
+    };
+    // another amount, and times that have passed by now: those before 08:20 never existed
+    wait_for_lock(plan({single(480, 1000), single(1080, 1000)}));  // 08:00, 18:00
+    uint64_t b = total(p);
+    size_t e0 = sim::events.size();
+    CHECK(scheduler::set_schedule(p, plan({single(420, 100), single(480, 1500), single(490, 100), single(495, 100),
+                                           single(505, 400)})) == nullptr);  // 08:25 is still to come
+    CHECK(waits(p, "collision_lock") && scheduler::status(p).delayed_since == at(8, 0));
+    CHECK(scheduler::status(p).next_utc == at(8, 0) && scheduler::status(p).next_ul == 1500);
+    CHECK(store::run[p].cursor.utc == at(8, 0) && store::run[p].cursor.tag < 480 * 16 + 1);  // a power cut now: missed
+    sim::run_until(at(8, 50, 30));
+    CHECK(total(p) == b + 1500 && !scheduler::status(p).delayed);
+    CHECK(skips(p, e0) == 1);  // 08:25 came due behind the waiting one, as ever
+    CHECK(scheduler::status(p).next_utc == at(24 + 7, 0));
+
+    // the same plan again, as a restored backup brings it: the dose waits on
+    wait_for_lock(plan({single(480, 1000)}));
+    b = total(p);
+    e0 = sim::events.size();
+    sched::PumpSchedule all[5];
+    for (int q = 0; q < 5; ++q) all[q] = scheduler::schedule(q);
+    CHECK(scheduler::set_all(all, scheduler::locks(), scheduler::config()) == nullptr);
+    CHECK(waits(p, "collision_lock"));
+    sim::run_until(at(8, 50, 30));
+    CHECK(total(p) == b + 1000 && skips(p, e0) == 0);
+
+    // the new plan has another time: the dose is gone, with an entry, and nothing else is skipped
+    wait_for_lock(plan({single(480, 1000)}));
+    b = total(p);
+    e0 = sim::events.size();
+    const auto before = scheduler::status(p);
+    CHECK(scheduler::set_schedule(p, plan({single(540, 700)})) == nullptr);
+    auto st = scheduler::status(p);
+    CHECK(!st.delayed && !st.delay_reason && st.next_utc == at(9, 0));
+    CHECK(st.skipped == before.skipped && st.last_skip_at == before.last_skip_at);
+    const auto* e = sim::last_event(history::Kind::Skip, p + 1);
+    CHECK(sim::events.size() == e0 + 1 && e && is_code(e, "plan_changed") && e->target_ul == 1000 && e->value == 1);
+    CHECK(e && e->source == history::Source::Schedule && e->utc == uint32_t(sim::utc()));
+    sim::run_until(at(9, 0, 30));
+    CHECK(total(p) == b + 700);
+
+    // the same when the plan is deleted; with a boost its share goes to the doses to come
+    CHECK(scheduler::set_schedule(p, plan({single(480, 1000), single(1080, 1000)})) == nullptr);
+    next_day();
+    lock_3_4(60);
+    sim::run_until(at(7, 50));
+    CHECK(scheduler::boost_start(p, 1000, 0, 4) == nullptr);
+    CHECK_STR(by_hand(2, 1000), "started");
+    sim::run_until(at(8, 20));
+    CHECK(waits(p, "collision_lock") && scheduler::status(p).boost.remaining_ul == 750);
+    b = total(p);
+    CHECK(scheduler::set_schedule(p, plan({single(480, 500), single(1080, 1000)})) == nullptr);  // stays
+    CHECK(scheduler::status(p).boost.remaining_ul == 750 && scheduler::status(p).boost.slots_left == 4);
+    CHECK(scheduler::set_schedule(p, plan({single(1080, 1000)})) == nullptr);  // gone
+    CHECK(scheduler::status(p).boost.remaining_ul == 1000 && scheduler::status(p).boost.slots_left == 4);
+    sim::run_until(at(18, 0, 30));
+    CHECK(total(p) == b + 1250);
+    // a boost over days counts the waiting dose, but not the times that have passed
+    scheduler::boost_stop(p);
+    CHECK(scheduler::set_schedule(p, plan({single(480, 1000), single(1080, 1000)})) == nullptr);
+    next_day();
+    sim::run_until(at(7, 50));
+    CHECK(scheduler::boost_start(p, 1000, 1) == nullptr && scheduler::status(p).boost.slots_left == 2);
+    CHECK_STR(by_hand(2, 1000), "started");
+    sim::run_until(at(8, 20));
+    CHECK(waits(p, "collision_lock"));
+    b = total(p);
+    CHECK(scheduler::set_schedule(p, plan({single(480, 1000), single(490, 100), single(495, 100),
+                                           single(1080, 1000)})) == nullptr);
+    CHECK(scheduler::status(p).boost.slots_left == 2 && scheduler::status(p).boost.remaining_ul == 500);
+    sim::run_until(at(18, 0, 30));
+    CHECK(total(p) == b + 3000 && !scheduler::status(p).boost.total_ul);
+    CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
+    CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
+}
+
 // Slots that come due while one waits are skipped at its end, in one entry with what it waited for.
 // "missed" stays for a device that was off.
 static void test_skipped_behind() {
@@ -1293,6 +1381,7 @@ static void seed_skips() {
     add(3, "daily_limit", local(11, 6, 6, 0));
     add(2, "missed", local(11, 6, 6, 30));           // pump 2: its count was cleared
     add(3, "container_empty", local(11, 6, 7, 0));   // pump 3: the newest of today
+    add(3, "plan_changed", local(11, 6, 8, 0));      // no skipped dose: a new plan did without it
     g_seeded = sim::events.size();
     const int32_t today = sched::day_of(tz::to_local(g_zone, sim::utc()));
     const auto count = [today](int p, uint32_t n) {
@@ -1380,6 +1469,8 @@ int main(int argc, char**) {
     test_long_lock();
     std::printf("Scheduler: slots due behind a waiting one\n");
     test_skipped_behind();
+    std::printf("Scheduler: plan saved while a dose waits\n");
+    test_plan_change_while_waiting();
     std::printf("Scheduler: slot due during a long dose of the pump\n");
     test_long_dose();
     std::printf("Scheduler: queued dose without a valid clock\n");

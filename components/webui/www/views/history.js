@@ -38,6 +38,7 @@ add({
     'hc.delay_timeout': 'waited too long', 'hc.pump_disabled': 'pump off', 'hc.pump_manual_only': 'manual only',
     'hc.driver_unavailable': 'driver not reachable', 'hc.time_invalid': 'no valid time', 'hc.dose_too_small': 'dose too small',
     'hc.dose_too_large': 'dose too large', 'hc.pump_busy': 'pump busy', 'hc.collision_lock': 'lock time',
+    'hc.plan_changed': 'schedule changed',
     'hc.container_low': 'container almost empty', 'hc.container_empty': 'container empty', 'hc.tube_worn': 'replace the pump tube',
     'hc.rtc_fault': 'clock module does not answer', 'hc.supply_missing': 'no 24 V supply', 'hc.supply_low': '24 V supply too low',
     'hc.set': 'changed', 'hc.refilled': 'refilled', 'hc.other': 'other',
@@ -284,7 +285,7 @@ function codeCls(e) {
   if (e.kind === 'alarm') return e.code === 'container_low' || e.code === 'tube_worn' ? 'warn' : 'err';
   if (e.kind === 'alarm_end') return 'ok';
   if (e.kind === 'system' && e.code === 'boot') return e.reason === 'crash' || e.reason === 'watchdog' || e.reason === 'brownout' ? 'warn' : 'mut';
-  if (e.kind === 'skip') return 'warn';
+  if (e.kind === 'skip') return e.code === 'plan_changed' ? 'mut' : 'warn';
   if (e.from_empty && e.code === 'success') return 'err';  // (part of) it from an empty container: probably not delivered
   return kBad.includes(e.code) ? 'err' : 'mut';
 }

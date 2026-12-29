@@ -26,7 +26,7 @@ constexpr const char* kCodes[] = {
     "restored",        "time_set",         "settings",           "channels",        "engineering",
     "network",         "mqtt",             "password",           "key_added",       "key_removed",
     "supply_missing",  "supply_low",       "driver_lost",        "driver_reset",    "driver_error",
-    "short_circuit",   "overtemperature",  "motor_open",
+    "short_circuit",   "overtemperature",  "motor_open",         "plan_changed",
 };
 constexpr uint8_t kCodeCount = sizeof(kCodes) / sizeof(kCodes[0]);
 constexpr const char* kKinds[] = {"",         "dose",     "prime",  "calib_run", "skip",      "container",
@@ -95,6 +95,8 @@ const char* run_fault(const Event& e) {
     const auto cause = static_cast<uint8_t>(e.value >> kFaultShift);
     return cause && cause < kCodeCount && std::strcmp(code_str(e.code), "fault") == 0 ? kCodes[cause] : nullptr;
 }
+
+bool counted_skip(const Event& e) { return e.kind == Kind::Skip && e.code != code_of(kPlanChanged); }
 
 // Layout (little endian): utc u32 | kind u8 | pump u8 | source u8 | code u8 |
 // target u32 | done u32 | value i32 | reserved 3 | crc8 over bytes 0..22

@@ -43,6 +43,7 @@ struct PumpRt {
     sched::Due due{};
     uint32_t share = 0;  // boost share taken for it
     int64_t pending_since = 0;
+    int64_t plan_from = 0;  // a plan saved while it waits starts here, 0 = none: nothing between the two
     Wait wait;
     // what held up the last waiting slot, and until when: slots that came due meanwhile go by it
     const char* held_by = nullptr;
@@ -148,10 +149,18 @@ const char* late_reason(const PumpRt& r, int64_t utc) {
     return r.held_by && utc <= r.held_until ? r.held_by : "missed";
 }
 
-void skip(int p, const char* reason, const sched::Due& d, int64_t now) {
+// The slot d is done, started or skipped
+void slot_done(int p, const sched::Due& d) {
     PumpRt& r = s_rt[p];
     r.run.cursor = sched::cursor_of(d);
+    if (r.run.cursor.utc <= r.plan_from) r.run.cursor = sched::Cursor{r.plan_from, UINT32_MAX};
+    r.plan_from = 0;
     pass_boost(p, d.utc, 1);
+}
+
+void skip(int p, const char* reason, const sched::Due& d, int64_t now) {
+    PumpRt& r = s_rt[p];
+    slot_done(p, d);
     count_skips(r, 1, now);
     r.last_skip_reason = reason;
     r.last_skip_at = now;
@@ -177,7 +186,10 @@ sched::Cursor open_from(const PumpRt& r, int64_t now) {
 
 // Slots of the plan from `from` up to the end of `until`
 int slots_until(const PumpRt& r, const sched::Cursor& from, int64_t until) {
-    return sched::count_due(r.sch, s_zone, s_cfg.grid_min, from, until);
+    int n = sched::count_due(r.sch, s_zone, s_cfg.grid_min, from, until);
+    if (r.plan_from)  // the slots of a plan saved while one waits only start then
+        n -= sched::count_due(r.sch, s_zone, s_cfg.grid_min, sched::cursor_of(r.due), std::min(r.plan_from, until));
+    return n;
 }
 
 bool has_slot(const PumpRt& r, const sched::Cursor& from) {
@@ -232,6 +244,14 @@ uint32_t boost_today(const PumpRt& r, int32_t day, int64_t until) {
     return share * k;
 }
 
+// The waiting slot will not start; its boost share goes to the next ones
+void drop_pending(PumpRt& r) {
+    sched::boost_refund(r.run.boost, r.share);
+    r.pending = false;
+    r.plan_from = 0;
+    r.wait = Wait{};
+}
+
 // Cursor more than a day ahead: written while the clock was days ahead, or the
 // clock was set back by days since. Its slots would only come again once the
 // clock gets there, so the plan starts again from now and a slot waiting to
@@ -241,11 +261,7 @@ bool restart_if_ahead(int p, int64_t now) {
     PumpRt& r = s_rt[p];
     if (r.run.cursor.utc <= now + 86400) return false;
     ESP_LOGW(TAG, "Pump %d: schedule cursor in the future, restarting from now", p + 1);
-    if (r.pending) {
-        sched::boost_refund(r.run.boost, r.share);
-        r.pending = false;
-        r.wait = Wait{};
-    }
+    if (r.pending) drop_pending(r);
     r.held_by = nullptr;  // held_until is ahead as well
     r.run.cursor = sched::Cursor{now, UINT32_MAX};
     recount_boost(r);
@@ -281,8 +297,7 @@ void try_start(int p, int64_t now) {
     const uint32_t ul = r.due.ul + r.share;
     const char* e = dosing::dose(p, ul, r.share ? dosing::Trigger::Boost : dosing::Trigger::Schedule, -1, &retry);
     if (!e) {
-        r.run.cursor = sched::cursor_of(r.due);
-        pass_boost(p, r.due.utc, 1);
+        slot_done(p, r.due);
         r.pending = false;
         r.wait = Wait{};
         save(p);
@@ -306,8 +321,7 @@ void try_start(int p, int64_t now) {
     r.wait = Wait{};
     if (is(e, "pump_manual_only") || is(e, "pump_disabled")) {
         // deliberate mode, not a fault: no statistics, no warning
-        r.run.cursor = sched::cursor_of(r.due);
-        pass_boost(p, r.due.utc, 1);
+        slot_done(p, r.due);
         save(p);
         return;
     }
@@ -407,16 +421,26 @@ const char* check_all(const sched::Locks& locks, const sched::Config& cfg, const
     return res.validation.error;
 }
 
-// Takes over a saved schedule (with s_mx): pending slot dropped, cursor from now
+// Takes over a saved schedule (with s_mx): its slots count from now on. One that waits to start stays
+// if the new plan has it as well, with the amount it gives; otherwise nothing but the history tells
+// that this dose did not run.
 void adopt(int pump, const sched::PumpSchedule& s, const lgal::timesync::Status& ts) {
     PumpRt& rt = s_rt[pump];
     rt.sch = s;
     if (rt.pending) {
-        sched::boost_refund(rt.run.boost, rt.share);
-        rt.pending = false;
+        sched::Due d;
+        const sched::Cursor before{rt.due.utc, rt.due.tag - 1};
+        if (sched::next_due(s, s_zone, s_cfg.grid_min, before, rt.due.utc, &d) && d.tag == rt.due.tag) {
+            rt.due = d;
+            rt.run.cursor = before;
+            rt.plan_from = ts.utc;
+        } else {
+            drop_pending(rt);
+            log_skip(pump, history::kPlanChanged, rt.due.ul, 1, ts.utc);
+        }
     }
     if (ts.valid) {
-        start_from_now(rt, ts.utc);
+        if (!rt.pending) start_from_now(rt, ts.utc);
         recount_boost(rt);
         save(pump);
     }
@@ -450,7 +474,7 @@ struct LastSkips {
 bool take_last_skip(const history::Event& e, void* ctx) {
     auto& l = *static_cast<LastSkips*>(ctx);
     const int p = e.pump - 1;
-    if (p < 0 || p >= kN || l.day[p] == kNoDay || l.done[p]) return true;
+    if (p < 0 || p >= kN || l.day[p] == kNoDay || l.done[p] || !history::counted_skip(e)) return true;
     const int32_t day = local_day(e.utc);
     if (day > l.day[p]) return true;  // after the day of the count (time zone changed): not counted there
     if (day == l.day[p]) l.skip[p] = e;

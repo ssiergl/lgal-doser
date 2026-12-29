@@ -248,7 +248,7 @@ void Daily::add(const Event& e, int64_t local) {
     if (e.kind == Kind::Dose) {
         dosed_ul[i][p] += e.done_ul;
         if (doses[i][p] < UINT16_MAX) ++doses[i][p];
-    } else if (e.kind == Kind::Skip) {
+    } else if (history::counted_skip(e)) {
         const uint32_t n = e.value > 0 ? uint32_t(e.value) : 1;
         skipped[i][p] = static_cast<uint16_t>(skipped[i][p] + n > UINT16_MAX ? UINT16_MAX : skipped[i][p] + n);
     }
