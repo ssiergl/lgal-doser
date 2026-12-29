@@ -71,6 +71,10 @@ def route(h, method, path, q, eng_ok):
             e["limit_mode"] = params.word(q, "limit_mode", ("calendar_day", "rolling_24h"), e["limit_mode"])
             if e["low_days"] > e["warn_days"]: raise params.Invalid("low_days")
             if r[1] < r[0] or r[2] < r[1]: raise params.Invalid("tier_rpm")  # must be ascending
+            if e["min_dose_ml"] > E["min_dose_ml"]:  # the saved plans must keep their doses, or nothing changes
+                m = M.misfit(M.SCHED, M.LOCKS, M.GRID, e["min_dose_ml"])
+                if m and m["code"] == "dose_too_small":
+                    M.refuse(h, m, 409, "Existing schedules do not fit the new parameters"); return True
             E.clear(); E.update(e)
         h.send(200, E); return True
     if path == "/api/v1/engineering/scheduler":

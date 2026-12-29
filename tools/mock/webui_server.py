@@ -110,9 +110,10 @@ def active(days, day):
     if days["mode"] == "interval": return (day - dnum(days["anchor"])) % days["every"] == 0
     return True
 
-def expand(p, grid=None):
-    """-> (error, entry 1-based or None, [(minute, ul)]); grid: another one than the current"""
+def expand(p, grid=None, least=None):
+    """-> (error, entry 1-based or None, [(minute, ul)]); grid, least (minimum dose in ml): others than the current"""
     grid = grid or GRID
+    least = round((least or ENG["min_dose_ml"]) * 1000)
     if p["kind"] == "none": return None, None, []
     if p["power_loss"] == "catch_up_window" and not 1 <= p["catch_up_min"] <= 1440: return "invalid_catch_up", None, []
     if p["days"]["mode"] == "weekdays" and not p["days"].get("weekdays"): return "invalid_days", None, []
@@ -122,7 +123,7 @@ def expand(p, grid=None):
             m, u = hm(t["time"]), round(t["ml"] * 1000)
             if m % grid: return "off_grid", k + 1, []
             if out and m == out[-1][0]: return "duplicate_time", k + 1, []
-            if u < 20: return "dose_too_small", k + 1, []
+            if u < least: return "dose_too_small", k + 1, []
             out.append((m, u))
         return None, None, out
     ul = round(p["ml"] * 1000)
@@ -134,7 +135,7 @@ def expand(p, grid=None):
     if n > 1 and en % grid: return "off_grid", None, []
     if n > 1 and en <= st: return "invalid_range", None, []
     base, rest = divmod(ul, n)
-    if base < 20: return "dose_too_small", None, []
+    if base < least: return "dose_too_small", None, []
     out = []
     for i in range(n):
         m = st + (2 * i * (en - st) + (n - 1) * grid) // (2 * (n - 1) * grid) * grid if n > 1 else st
@@ -264,10 +265,10 @@ def lock_conflicts(locks, plans, grid):
                                 "second": {"pump": s[0] + 1, "time": "%02d:%02d" % divmod(s[1], 60)}, "next_day": False, "gap_min": r["gap_min"]})
     return out[:8]
 
-def misfit(plans, locks, grid):
+def misfit(plans, locks, grid, least=None):
     """Members of the error answer when plans and lock times do not fit together (like sched::validate), else None"""
     for i, p in enumerate(plans):
-        e, k, _ = expand(p, grid)
+        e, k, _ = expand(p, grid, least)
         if e: return {"code": e, "pump": i + 1, **({"entry": k} if k else {}), "grid_min": grid}
     for i, p in enumerate(P):
         if p["limit"] and sum(u for _, u in today_slots(i, plans, grid)) / 1000 > p["limit"]:

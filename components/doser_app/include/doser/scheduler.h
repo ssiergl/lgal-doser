@@ -54,6 +54,8 @@ const char* set_all(const sched::PumpSchedule (&all)[kMaxPumps], const sched::Lo
 // The saved plans must fit the new grid (reason in r), otherwise nothing is changed
 const char* set_config(const sched::Config& c, SaveResult* r = nullptr);
 sched::Config config();
+// Is no dose of the saved plans smaller than this? If one is, r names it.
+bool min_dose_fits(uint32_t min_dose_ul, SaveResult* r);
 
 // Boost: extra amount on top of the existing slots, spread over `days` days
 // or over the next `doses` slots (exactly one of them > 0)

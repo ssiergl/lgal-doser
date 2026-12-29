@@ -177,6 +177,14 @@ static void test_conflicts_on_save() {
     CHECK(scheduler::config().grid_min == 5);
     c.grid_min = 7;
     CHECK_STR(scheduler::set_config(c), "invalid_param");
+    // a higher minimum dose: 1 ml of pump 1 and 2 ml of pump 2 stand against it, the first one is named
+    CHECK(scheduler::min_dose_fits(1000, &r) && !r.validation.error);
+    CHECK(!scheduler::min_dose_fits(1001, &r) && r.validation.pump == 0 && r.validation.entry == 0);
+    CHECK_STR(r.validation.error, "dose_too_small");
+    CHECK(r.grid_min == 5 && !scheduler::min_dose_fits(2001, &r) && r.validation.pump == 0);
+    CHECK(scheduler::set_schedule(0, plan({single(480, 3000)})) == nullptr);
+    CHECK(scheduler::min_dose_fits(2000, &r) && !scheduler::min_dose_fits(2001, &r) && r.validation.pump == 1);
+    CHECK(scheduler::set_schedule(0, plan({single(480, 1000)})) == nullptr);
 }
 
 static void test_runtime_guard() {

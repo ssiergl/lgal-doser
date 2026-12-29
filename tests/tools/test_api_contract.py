@@ -369,6 +369,26 @@ def test_thresholds_checked_on_change(mock):
     assert post("engineering/dosing?warn_days=7&low_days=4") == 200
 
 
+def test_min_dose_fits_saved_plans(mock):
+    # a higher minimum dose that a saved plan has smaller doses than is refused, naming the pump; nothing changes
+    def post(q):
+        status, _, body = mock.call("POST", "/api/v1/engineering/dosing?" + q, {})
+        return status, json.loads(body)
+    plan = {"kind": "times", "times": [{"time": "08:00", "ml": 3}, {"time": "20:00", "ml": 0.5}]}
+    before = json.loads(mock.call("GET", "/api/v1/pumps/schedule?pump=4")[2])
+    assert mock.call("PUT", "/api/v1/pumps/schedule?pump=4", plan)[0] == 200
+    status, body = post("min_dose_ml=0.6&prime_max_s=61")
+    assert status == 409 and body["error"]["code"] == "dose_too_small"
+    assert (body["error"]["pump"], body["error"]["entry"]) == (4, 2)
+    eng = json.loads(mock.call("GET", "/api/v1/engineering/dosing")[2])
+    assert eng["min_dose_ml"] == 0.02 and eng["prime_max_s"] != 61
+    assert post("min_dose_ml=0.5")[0] == 200
+    plan["times"][1]["ml"] = 0.4  # and the other way round
+    assert mock.call("PUT", "/api/v1/pumps/schedule?pump=4", plan)[0] == 400
+    assert mock.call("PUT", "/api/v1/pumps/schedule?pump=4", before)[0] == 200
+    assert post("min_dose_ml=0.02")[0] == 200
+
+
 def test_boost_preview(mock):
     # before a boost starts, the page asks how many scheduled doses its window holds and when it ends
     def preview(q):

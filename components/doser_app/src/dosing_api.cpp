@@ -11,6 +11,7 @@
 #include "doser/event_source.h"
 #include "doser/hwconfig.h"
 #include "doser/motion.h"
+#include "doser/schedule_api.h"
 #include "doser/schedule_json.h"
 #include "doser/scheduler.h"
 #include "esp_log.h"
@@ -410,6 +411,9 @@ esp_err_t post_engineering(httpd_req_t* req) {
                              [&e](const char* v) { return dose::parse_limit_mode(v, &e.limit_mode); }))
         return ESP_OK;
     if (const char* f = dose::validate(e, kMaxRpm)) return fail(req, "invalid_param", f);
+    scheduler::SaveResult r;
+    if (e.min_dose_ul > dosing::engineering().min_dose_ul && !scheduler::min_dose_fits(e.min_dose_ul, &r))
+        return schedule_api::send_misfit(req, r, "Existing schedules do not fit the new parameters");
     if (const char* err = dosing::set_engineering(e)) return fail(req, err);
     note_system(req, "engineering");
     return get_engineering(req);

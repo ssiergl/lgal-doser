@@ -720,6 +720,20 @@ sched::Config config() {
     return s_cfg;
 }
 
+bool min_dose_fits(uint32_t min_dose_ul, SaveResult* r) {
+    if (!s_mx) return true;
+    Guard g;
+    r->grid_min = s_cfg.grid_min;
+    sched::Validation& v = r->validation;
+    sched::Slot slots[sched::kMaxSlotsPerDay];
+    for (v.pump = 0; v.pump < kN; ++v.pump)
+        if (sched::expand(s_rt[v.pump].sch, s_cfg.grid_min, min_dose_ul, slots, sched::kMaxSlotsPerDay, &v.error,
+                          &v.entry) < 0 && is(v.error, "dose_too_small"))
+            return false;
+    *r = SaveResult{};
+    return true;
+}
+
 const char* boost_start(int pump, uint32_t total_ul, uint16_t days, uint16_t doses, history::Source source) {
     if (!valid_pump(pump) || (days > 0) == (doses > 0) || days > sched::kMaxInterval || doses > sched::kMaxBoostDoses)
         return "invalid_param";

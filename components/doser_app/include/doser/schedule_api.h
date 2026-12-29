@@ -40,13 +40,16 @@
 // what does not fit is named by "pump" (which may be another one than the saved plan's), "entry" for
 // a single time (1-based), "rule" for a lock rule and "grid_min", the grid it was checked with; 409
 // "conflict" lists the colliding slots in "conflicts", 409 "exceeds_daily_limit" names the pump. A
-// new grid that the saved plans do not fit is refused with 409 and the same members.
+// new grid or minimum dose that the saved plans do not fit is refused with 409 and the same members.
 
+#include "doser/scheduler.h"
 #include "esp_err.h"
 #include "esp_http_server.h"
 
 namespace doser::schedule_api {
 
 esp_err_t register_handlers(httpd_handle_t server);
+// 409 with what r names: right on its own, but the plans do not fit it
+esp_err_t send_misfit(httpd_req_t* req, const scheduler::SaveResult& r, const char* message);
 
 }  // namespace doser::schedule_api

@@ -80,8 +80,7 @@ esp_err_t fail_input(httpd_req_t* req, const sj::Error& err) {
     return http::send_json(req, j.c_str(), e.status);
 }
 
-// Rejected by the validation of all schedules. status and message replace the ones of the code
-// where the request was right, but the saved plans stand against it.
+// Rejected by the validation of all schedules. status and message replace the ones of the code.
 esp_err_t fail_validation(httpd_req_t* req, const char* code, const scheduler::SaveResult& r,
                           const char* status = nullptr, const char* message = nullptr) {
     const ErrInfo& e = info(code);
@@ -373,12 +372,16 @@ esp_err_t post_engineering(httpd_req_t* req) {
     scheduler::SaveResult r;
     if (const char* e = scheduler::set_config(c, &r)) {
         if (!r.validation.error) return fail(req, e);
-        return fail_validation(req, e, r, "409 Conflict", "Existing schedules do not fit the new parameters");
+        return send_misfit(req, r, "Existing schedules do not fit the new parameters");
     }
     note_system(req, "engineering");
     return get_engineering(req);
 }
 }  // namespace
+
+esp_err_t send_misfit(httpd_req_t* req, const scheduler::SaveResult& r, const char* message) {
+    return fail_validation(req, r.validation.error, r, "409 Conflict", message);
+}
 
 esp_err_t register_handlers(httpd_handle_t server) {
     if (!server) return ESP_ERR_INVALID_STATE;

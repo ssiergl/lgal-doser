@@ -14,6 +14,7 @@
 #include "doser/history.h"
 #include "doser/hwconfig.h"
 #include "doser/motion.h"
+#include "doser/schedule_api.h"
 #include "doser/schedule_json.h"
 #include "doser/scheduler.h"
 #include "esp_app_desc.h"
@@ -110,16 +111,6 @@ esp_err_t rejected(httpd_req_t* req, const char* code, const char* field) {
     return http::send_json(req, j.c_str(), "400 Bad Request");
 }
 
-// The values are fine, but the schedules would not fit together with them afterwards
-esp_err_t misfit(httpd_req_t* req, const scheduler::SaveResult& r) {
-    Json j;
-    j.obj().obj("error").kv("code", r.validation.error);
-    j.kv("message", "Nothing restored: the schedules would not fit afterwards");
-    sched_json::write_misfit(j, r.validation, r.conflicts, r.grid_min);
-    j.end().end();
-    return http::send_json(req, j.c_str(), "409 Conflict");
-}
-
 // Values of the parts `todo` that only the device can check; nullptr or the field and *code
 const char* bad_value(const bk::Data& d, const bk::Data& base, uint8_t todo, const lgal::JsonValue& root, const char** code) {
     *code = "invalid_param";
@@ -171,7 +162,8 @@ esp_err_t post_backup(httpd_req_t* req) {
     scheduler::SaveResult r;
     r.grid_min = cfg.grid_min;
     if (!bk::fits(*base, *d, todo, scheduler::today(), &err, &r.validation, r.conflicts, scheduler::kMaxConflicts))
-        return err.code ? rejected(req, err.code, err.field) : misfit(req, r);
+        return err.code ? rejected(req, err.code, err.field)
+                        : schedule_api::send_misfit(req, r, "Nothing restored: the schedules would not fit afterwards");
 
     const dosing::Hold hold;  // a dose that comes due waits until all of it is in effect
     if (!hold) return pump_busy();
