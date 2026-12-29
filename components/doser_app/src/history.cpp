@@ -93,7 +93,8 @@ esp_err_t init() {
     size_t fs_total = 0, fs_used = 0;
     if (esp_littlefs_info(kLabel, &fs_total, &fs_used) == ESP_OK) store.set_budget(uint64_t(fs_total) / 4 * 3);
     s_store = &store;
-    if (!s_mx || !s_q || xTaskCreate(task, "history", 4096, nullptr, 3, nullptr) != pdPASS) {
+    // 4.1 KB of stack at the deepest point: the size of the files after a new entry
+    if (!s_mx || !s_q || xTaskCreate(task, "history", 5120, nullptr, 3, nullptr) != pdPASS) {
         s_store = nullptr;
         return ESP_ERR_NO_MEM;
     }

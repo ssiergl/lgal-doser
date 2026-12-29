@@ -58,6 +58,11 @@ CONFIG_ESP_TASK_WDT_EN=y
 CONFIG_ESP_TASK_WDT_PANIC=y
 CONFIG_ESP_TASK_WDT_TIMEOUT_S=10
 
+# Buffer overflows on the stack: a check value behind the buffers of a function is tested before it
+# returns. Damaged = crash report and restart, pumps off first, instead of running on with it. The
+# check of FreeRTOS only sees the end of a stack, and only at the next task switch. Costs 23 KB flash.
+CONFIG_COMPILER_STACK_CHECK_MODE_NORM=y
+
 # FreeRTOS
 CONFIG_FREERTOS_HZ=1000
 # uxTaskGetSystemState: stack reserve of every task in the telemetry (engineering_api.cpp)

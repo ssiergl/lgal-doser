@@ -370,7 +370,8 @@ void init() {
     ha::Amounts a;
     if (lgal::nvs_blob::load(kAmountNs, "amount", kAmountVersion, &a) && ha::valid(a)) s_amounts = a;
     lgal::mqtt::set_handlers(on_connect, on_data);
-    if (xTaskCreate(task, "mqtt_ha", 6144, nullptr, 3, &s_task) != pdPASS) ESP_LOGE(TAG, "Task not started");
+    // 6.5 KB at the deepest point: reading the history for the events, down to the flash driver
+    if (xTaskCreate(task, "mqtt_ha", 8192, nullptr, 3, &s_task) != pdPASS) ESP_LOGE(TAG, "Task not started");
 }
 
 void update_changed() { wake(); }
