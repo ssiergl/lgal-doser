@@ -140,3 +140,37 @@ test('Wi-Fi: search, pick a network, test the connection', async ({ page, cleanu
   await expect(ssid).toHaveValue('HomeNet');
   await expect(message(c)).toHaveCount(0);
 });
+
+// The device is on Wi-Fi: it leaves its network for the test, and the page with it
+test.describe('Wi-Fi test over Wi-Fi', () => {
+  test.use({ allowErrors: /ERR_FAILED|access control checks|net\/wlan\/test/ });
+
+  test('the page says so, waits for the device and shows the result', async ({ page, cleanup }) => {
+    await keep(page, cleanup);
+    await page.request.put('/api/v1/net/settings', { data: { mode: 'wlan', wlan: { ssid: 'HomeNet' } } });
+    const c = await openPro(page);
+    await expect(stat(c, 'Active')).toHaveText('Wi-Fi');
+    const wifi = c.getByRole('group', { name: 'Wi-Fi' });
+    await wifi.getByRole('textbox', { name: 'Network (SSID)' }).fill('Garage');
+    await wifi.getByLabel('Password').fill('rightpass1');
+
+    let lost = 3, started = 0;
+    await page.route('**/api/v1/net/wlan/test', route => {
+      if (route.request().method() === 'POST') { started++; return route.continue(); }
+      return lost-- > 0 ? route.abort() : route.continue();
+    });
+    await wifi.getByRole('button', { name: 'Test Wi-Fi' }).click();
+    const hint = page.getByRole('alertdialog');
+    await expect(hint).toContainText('For the test it leaves its network for up to a minute');
+    await hint.getByRole('button', { name: 'Cancel' }).click();
+    await expect(hint).toBeHidden();
+    expect(started).toBe(0);
+
+    await wifi.getByRole('button', { name: 'Test Wi-Fi' }).click();
+    await hint.getByRole('button', { name: 'Test Wi-Fi' }).click();
+    await expect(message(c)).toHaveText('Connecting to Garage …');
+    await expect(message(c)).toHaveText('Connected – address 192.168.1.77. Not saved yet.', { timeout: 15_000 });
+    expect(started).toBe(1);
+    expect(lost).toBeLessThan(0);
+  });
+});
