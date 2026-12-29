@@ -1004,7 +1004,7 @@ the broker. Client ID and Home Assistant IDs depend on the MAC and never change:
 | `<base>/pump/<n>/state` | `{"activity","total_ml","planned_ml","remaining_ml","since_empty_ml","days","next","schedule","amount_ml","tube_h","last"}` – on change, otherwise every 5 min; `total_ml` counts a dose at its end, with what it delivered |
 | `<base>/event` | every history event on its own (QoS 1), fields as `GET /api/v1/history` plus `"replay"`; see below |
 | `<base>/pump/<n>/dose/set` | `PRESS` = configured amount, or amount in ml (`2.5`) – only with control |
-| `<base>/pump/<n>/amount/set` | amount for `PRESS` in ml (in RAM, start 1 ml) – only with control |
+| `<base>/pump/<n>/amount/set` | amount for `PRESS` in ml (1 ml until it is set, kept over a restart) – only with control |
 | `<base>/pump/<n>/schedule/set` | `ON` / `OFF` – mode automatic / manual only (a pump switched off stays off) – only with control |
 | `<base>/pump/<n>/stop/set` | anything – stop the pump, as its stop button (also discards a dose waiting for a lock time) – only with control |
 | `<base>/update` | `{"installed_version","latest_version","release_url"?,"in_progress","update_percentage"}` for the update entity; `latest_version` = installed as long as no newer one is known |

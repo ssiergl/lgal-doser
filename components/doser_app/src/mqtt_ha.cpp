@@ -24,6 +24,7 @@
 #include "freertos/task.h"
 #include "lgal/device.h"
 #include "lgal/mqtt.h"
+#include "lgal/nvs_blob.h"
 #include "lgal/ota.h"
 #include "lgal/settings.h"
 #include "lgal/supply.h"
@@ -44,12 +45,14 @@ constexpr uint32_t kEvLagS = 2;          // younger events may still sit in the 
 constexpr int kEvBacklogMs = 250;        // next round while a backlog is being sent
 constexpr int64_t kEvSaveMs = 60000;     // cursor written to NVS at most once a minute
 constexpr const char* kEvNs = "mqtt_ev";
+constexpr const char* kAmountNs = "mqtt_ha";
+constexpr uint16_t kAmountVersion = 1;
 
 TaskHandle_t s_task = nullptr;
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 // shared with the MQTT task (s_mux)
 bool s_resend = false;  // after a connect or a Home Assistant restart
-uint32_t s_amount_ul[ha::kPumps] = {1000, 1000, 1000, 1000, 1000};
+ha::Amounts s_amounts;  // written by the MQTT task only
 ha::DeviceState s_alarms;
 // MQTT task only (set in on_connect); no lgal::mqtt calls that lock there
 bool s_control = false;
@@ -66,7 +69,7 @@ void wake(bool resend = false) {
 
 uint32_t amount(int p) {
     portENTER_CRITICAL(&s_mux);
-    const uint32_t v = s_amount_ul[p];
+    const uint32_t v = s_amounts.ul[p];
     portEXIT_CRITICAL(&s_mux);
     return v;
 }
@@ -86,6 +89,20 @@ void on_connect(lgal::mqtt::Session& s) {
     wake(true);
 }
 
+// Saved first, as the settings: what counts is what a restart brings back
+void set_amount(int p, uint32_t ul) {
+    ha::Amounts a = s_amounts;
+    if (a.ul[p] == ul) return;
+    a.ul[p] = ul;
+    if (lgal::nvs_blob::save(kAmountNs, "amount", kAmountVersion, a) != ESP_OK) {
+        ESP_LOGW(TAG, "Pump %d: dose amount not changed (storage_error)", p + 1);
+        return;
+    }
+    portENTER_CRITICAL(&s_mux);
+    s_amounts = a;
+    portEXIT_CRITICAL(&s_mux);
+}
+
 void execute(const ha::Command& c) {
     switch (c.cmd) {
         case ha::Cmd::Dose: {
@@ -97,11 +114,7 @@ void execute(const ha::Command& c) {
             else ESP_LOGI(TAG, "Pump %d: dose of %lu ul %s", c.pump + 1, (unsigned long)ul, queued ? "queued" : "started");
             break;
         }
-        case ha::Cmd::Amount:
-            portENTER_CRITICAL(&s_mux);
-            s_amount_ul[c.pump] = c.ul;
-            portEXIT_CRITICAL(&s_mux);
-            break;
+        case ha::Cmd::Amount: set_amount(c.pump, c.ul); break;
         case ha::Cmd::Schedule: {
             // The switch is the mode: ON = auto (schedule runs), OFF = manual
             // only. A disabled pump stays disabled.
@@ -363,6 +376,8 @@ void task(void*) {
 
 void init() {
     if (s_task) return;
+    ha::Amounts a;
+    if (lgal::nvs_blob::load(kAmountNs, "amount", kAmountVersion, &a) && ha::valid(a)) s_amounts = a;
     lgal::mqtt::set_handlers(on_connect, on_data);
     if (xTaskCreate(task, "mqtt_ha", 6144, nullptr, 3, &s_task) != pdPASS) ESP_LOGE(TAG, "Task not started");
 }

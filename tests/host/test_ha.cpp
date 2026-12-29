@@ -345,6 +345,19 @@ static void test_commands() {
         c = Command{};
         CHECK(!cmd(m[0], m[1], &c, true) && c.cmd == Cmd::None);
     }
+
+    // stored amounts: only what a command can set comes back after a restart
+    Amounts a;
+    CHECK(valid(a) && a.ul[0] == 1000 && a.ul[4] == 1000);
+    CHECK(cmd("aq/doser/pump/5/amount/set", "1000", &c));
+    a.ul[4] = c.ul;
+    CHECK(valid(a) && a.ul[4] == kMaxCommandUl);
+    ++a.ul[4];
+    CHECK(!valid(a));
+    a.ul[4] = 1;
+    CHECK(valid(a));
+    a.ul[0] = 0;
+    CHECK(!valid(a));
 }
 
 int main() {

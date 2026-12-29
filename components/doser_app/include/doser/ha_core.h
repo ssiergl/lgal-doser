@@ -108,4 +108,10 @@ bool parse_command(const std::string& base, const char* topic, int topic_len, co
 // Amount "2.5" (ml, up to 3 decimals) -> µl; false if not a number in 0 < x <= kMaxCommandUl
 bool parse_ml(const char* s, int len, uint32_t* ul);
 
+// What "PRESS" doses per pump, as stored
+struct Amounts {
+    uint32_t ul[kPumps] = {1000, 1000, 1000, 1000, 1000};
+};
+bool valid(const Amounts& a);  // what amount/set can give
+
 }  // namespace doser::ha

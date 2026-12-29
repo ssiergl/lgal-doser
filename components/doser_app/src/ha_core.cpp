@@ -300,6 +300,12 @@ bool parse_ml(const char* s, int len, uint32_t* ul) {
     return true;
 }
 
+bool valid(const Amounts& a) {
+    for (const uint32_t ul : a.ul)
+        if (ul == 0 || ul > kMaxCommandUl) return false;
+    return true;
+}
+
 bool parse_command(const std::string& base, const char* topic, int topic_len, const char* data, int data_len,
                    bool retained, Command* out) {
     if (!topic || topic_len <= 0 || base.empty() || retained) return false;
