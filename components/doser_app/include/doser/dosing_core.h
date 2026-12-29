@@ -77,6 +77,10 @@ uint16_t retract_mrev(const PumpSettings& p, const Engineering& e);
 // Container thresholds of a pump (days of supply): own value or the engineering default
 uint8_t warn_days(const PumpSettings& p, const Engineering& e);
 uint8_t low_days(const PumpSettings& p, const Engineering& e);
+// May the thresholds of a pump go from `now` to `next`? The alarm one must not lie above the warning
+// one. Unchanged ones always may: new engineering defaults can bring a pump with an own value there,
+// and its other settings have to stay usable then.
+bool thresholds_ok(const PumpSettings& now, const PumpSettings& next, const Engineering& e);
 // The calibration is older than the reminder interval (months of 30.44
 // days). false when off, never calibrated or without a valid time (now).
 bool calibration_due(const PumpSettings& p, int64_t now);

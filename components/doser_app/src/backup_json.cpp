@@ -447,7 +447,7 @@ bool fits(const Data& base, const Data& d, uint8_t parts, int32_t today, Error* 
         const dose::PumpSettings& p = pumps.pumps[i];
         const motion::PumpConfig& hw = eng.hw[i];
         // refused with the settings of a pump, not with the service values
-        if ((parts & kPumps) && dose::low_days(p, eng.dosing) > dose::warn_days(p, eng.dosing))
+        if ((parts & kPumps) && !dose::thresholds_ok(base.pumps[i], p, eng.dosing))
             return failf(err, "pumps[%d].%s", i, "low_days");
         ctx.run[i] = sched::run_params(p, eng.dosing, hw.accel_or_default(), hw.steps_per_rev());
         ctx.daily_limit_ul[i] = p.daily_limit_ul;

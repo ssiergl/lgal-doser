@@ -947,6 +947,23 @@ static void test_engineering() {
     s.warn_days = 61;
     s.low_days = 0;
     CHECK_STR(dosing::set_settings(2, s), "invalid_param");
+    // new defaults bring a pump with an own warning of 5 days there (alarm 4 -> 8): its other settings
+    // can still be changed, its thresholds only to a valid pair
+    s.warn_days = 5;
+    CHECK(dosing::set_settings(2, s) == nullptr);
+    auto higher = e;
+    higher.warn_days = 10;
+    higher.low_days = 8;
+    CHECK(dosing::set_engineering(higher) == nullptr);
+    s.mode = dose::Mode::ManualOnly;
+    CHECK(dosing::set_settings(2, s) == nullptr && dosing::settings(2).mode == dose::Mode::ManualOnly);
+    s.warn_days = 6;
+    CHECK_STR(dosing::set_settings(2, s), "invalid_param");
+    CHECK(dosing::settings(2).warn_days == 5);
+    s.warn_days = 9;
+    s.mode = dose::Mode::Auto;
+    CHECK(dosing::set_settings(2, s) == nullptr && dosing::settings(2).warn_days == 9);
+    CHECK(dosing::set_engineering(e) == nullptr);
     auto bad = e;
     bad.low_days = 8;
     CHECK_STR(dose::validate(bad, 600), "low_days");

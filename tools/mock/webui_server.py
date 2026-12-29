@@ -534,7 +534,9 @@ def pumps_post(h, path, q):
                 rev = params.decimal(q, "retract_rev", 0, 2)
                 new.update({"rset": "own", "rrev": rev} if rev else {"rset": "off"})
             turn = params.word(q, "direction", ("cw", "ccw"))
-            if (new["low"] or ENG["low_days"]) > (new["warn"] or ENG["warn_days"]): raise params.Invalid("low_days")
+            # as dose::thresholds_ok: only when one of them changes
+            if (new["warn"], new["low"]) != (p["warn"], p["low"]) and (new["low"] or ENG["low_days"]) > (new["warn"] or ENG["warn_days"]):
+                raise params.Invalid("low_days")
             if new["mode"] != p["mode"]:
                 note("mode", n, "set", mode=new["mode"])
                 if new["mode"] == "disabled": stop_pump(i)  # as on the device

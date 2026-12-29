@@ -356,6 +356,19 @@ def test_mock_refuses_malformed_optional_parameters(mock):
     assert state() == before  # a refused request changes nothing
 
 
+def test_thresholds_checked_on_change(mock):
+    # new service values can put the alarm threshold of a pump above its own warning one: its other
+    # settings stay usable, the thresholds only change to a valid pair
+    def post(path):
+        return mock.call("POST", "/api/v1/" + path, {})[0]
+    assert post("pumps/settings?pump=5&warn_days=5") == 200
+    assert post("engineering/dosing?warn_days=10&low_days=8") == 200
+    assert post("pumps/settings?pump=5&daily_limit_ml=6") == 200
+    assert post("pumps/settings?pump=5&daily_limit_ml=6&warn_days=6") == 400
+    assert post("pumps/settings?pump=5&daily_limit_ml=5&warn_days=0") == 200
+    assert post("engineering/dosing?warn_days=7&low_days=4") == 200
+
+
 def test_boost_preview(mock):
     # before a boost starts, the page asks how many scheduled doses its window holds and when it ends
     def preview(q):

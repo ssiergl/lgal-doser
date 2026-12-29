@@ -857,9 +857,8 @@ const char* set_settings(int pump, const dose::PumpSettings& s, history::Source 
         dir > Direction::Ccw)
         return "invalid_param";
     Guard g;
-    // the alarm threshold may not lie above the warning one
-    if (dose::low_days(s, s_eng) > dose::warn_days(s, s_eng)) return "invalid_param";
     Pump& p = s_p[pump];
+    if (!dose::thresholds_ok(p.set, s, s_eng)) return "invalid_param";
     // the direction first: the settings follow only when it is in effect
     int32_t turned = 0;  // its history bits
     if (dir != Direction::Keep) {

@@ -74,6 +74,11 @@ bool calibration_due(const PumpSettings& p, int64_t now) {
 uint8_t warn_days(const PumpSettings& p, const Engineering& e) { return p.warn_days ? p.warn_days : e.warn_days; }
 uint8_t low_days(const PumpSettings& p, const Engineering& e) { return p.low_days ? p.low_days : e.low_days; }
 
+bool thresholds_ok(const PumpSettings& now, const PumpSettings& next, const Engineering& e) {
+    if (next.warn_days == now.warn_days && next.low_days == now.low_days) return true;
+    return low_days(next, e) <= warn_days(next, e);
+}
+
 uint32_t ul_to_steps(uint32_t ul, float upr, uint32_t spr) {
     if (upr <= 0.0f) return 0;
     const double steps = static_cast<double>(ul) * spr / upr;

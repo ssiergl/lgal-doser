@@ -69,6 +69,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 - When a setting of a pump, a calibration, a container size or an engineering value could not be saved,
   the device said so but worked with the new value until the next restart. Now the old one stays in
   effect.
+- When the engineering area raised the alarm threshold of the containers above the warning threshold
+  that a pump has of its own, none of the settings of that pump could be saved any more, and Home
+  Assistant could not switch its schedule. The two are now only compared when one of them is changed.
 
 ## 0.1.7 – 2026-12-28
 

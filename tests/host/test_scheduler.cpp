@@ -531,7 +531,7 @@ static void test_backup_fits() {
     collect(&old);
     uint32_t rnd = 1;
     const auto pick = [&rnd](uint32_t n) { return (rnd = rnd * 1103515245 + 12345) / 65536 % n; };
-    int good = 0, bad = 0, thresholds = 0;
+    int good = 0, bad = 0, thresholds = 0, kept = 0;
     for (int round = 0; round < 600; ++round) {
         collect(&base);
         d = backup::Data{};
@@ -542,11 +542,15 @@ static void test_backup_fits() {
         for (auto& tier : d.dosing.tier_rpm) tier = static_cast<uint16_t>(rpm += pick(90));  // ascending
         d.dosing.min_dose_ul = pick(8) ? 100 : 5000;
         d.dosing.retract_mrev = static_cast<uint16_t>(pick(3) * 500);
+        if (!pick(4)) d.dosing.warn_days = d.dosing.low_days = 8;  // above the own warning of a pump
+        const bool own = pick(2);  // a backup of this device: its thresholds are the ones in effect
         for (int q = 0; q < 5; ++q) {
             d.pumps[q].speed_tier = static_cast<uint8_t>(pick(3));
             d.pumps[q].ul_per_rev = pick(2) ? 0.0f : 150.0f + pick(400);
             d.pumps[q].daily_limit_ul = pick(6) ? 0 : 20000 + pick(80000);
-            if (!pick(40)) d.pumps[q].warn_days = 1;  // below the alarm threshold of the service values
+            if (own) d.pumps[q].warn_days = base.pumps[q].warn_days;
+            else if (!pick(20)) d.pumps[q].warn_days = 1;  // below the alarm threshold of the service values
+            else if (!pick(3)) d.pumps[q].warn_days = 5;
             d.hw[q].accel = pick(3) ? 0 : 500 + pick(20000);
             d.hw[q].driver.microsteps = pick(4) ? 16 : 8;
             const uint32_t kind = pick(4);
@@ -569,6 +573,9 @@ static void test_backup_fits() {
         if (fits) {
             ++good;
             CHECK(!e);
+            // thresholds that the device has already are taken even so
+            for (int q = 0; q < 5 && parts & backup::kPumps; ++q)
+                kept += dose::low_days(d.pumps[q], dosing::engineering()) > dose::warn_days(d.pumps[q], dosing::engineering());
         } else if (err.code) {
             ++thresholds;
             CHECK_STR(e, err.code);
@@ -584,8 +591,8 @@ static void test_backup_fits() {
             }
         }
     }
-    CHECK(good > 100 && bad > 100 && thresholds > 10);
-    std::printf("  %d restored, %d refused, %d with a threshold too high\n", good, bad, thresholds);
+    CHECK(good > 100 && bad > 100 && thresholds > 10 && kept > 10);
+    std::printf("  %d restored, %d refused, %d with a threshold too high (%d kept)\n", good, bad, thresholds, kept);
     CHECK(restore(old, backup::kPumps | backup::kEngineering, nullptr) == nullptr);
 }
 
