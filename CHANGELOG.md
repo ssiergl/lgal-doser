@@ -106,6 +106,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   Assistant could not switch its schedule. The two are now only compared when one of them is changed.
 - A factory reset now erases the last crash report too. It is a copy of the memory, so the Wi-Fi password
   or a sign-in could be in it, and whoever got the device next could have downloaded it.
+- Sign-in: when the browser sent many cookies of other services on the same host name along, e.g. behind
+  a proxy, the device did not find its own among them, and the right password led back to the sign-in
+  page.
 
 ## 0.1.7 – 2026-12-28
 
