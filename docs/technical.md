@@ -1039,7 +1039,8 @@ The device remembers how far it has sent (NVS, written at most once per minute).
 of network or broker or a restart, the events buffered in the history (up to the retention)
 follow with `"replay":true`, about 80 per second; the schedule keeps running unaffected. Delivery
 at least once: after a restart the events of the last minute can come twice (`utc`, `pump`,
-`kind` identify them). On the very first start the stream begins at the current time.
+`kind` identify them), and when the clock is set back, those of the time it ran ahead. On the very
+first start the stream begins at the current time.
 
 ## Backup (M6)
 

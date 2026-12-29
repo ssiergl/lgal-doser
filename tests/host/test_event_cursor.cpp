@@ -98,11 +98,33 @@ static void test_incomplete() {
     CHECK(sent == 1 && s.got.back().pump == 3 && c.utc == kD0 + 9);
 }
 
+static void test_clock_set_back() {
+    std::printf("Clock set back\n");
+    CHECK(event_cursor::go_on({}, kD0).utc == kD0);  // first start
+    // on time, also in the middle of a second: nothing changes
+    Cursor c = event_cursor::go_on({kD0 + 5, 3}, kD0 + 5);
+    CHECK(c.utc == kD0 + 5 && c.n == 3);
+    c = event_cursor::go_on({kD0 - 5 * kDay, 1}, kD0);
+    CHECK(c.utc == kD0 - 5 * kDay && c.n == 1);
+    // the clock ran two hours ahead and is set right: the next event goes out at once
+    c = event_cursor::go_on({kD0 + 7200, 2}, kD0);
+    CHECK(c.utc == kD0 && c.n == 0);
+    const history::Event next[] = {ev(kD0 + 3, 1)};
+    Sink s;
+    size_t sent = 0;
+    CHECK(event_cursor::advance(&c, kD0 + 4, next, 1, true, 10, send, &s, &sent) && sent == 1);
+    c = event_cursor::go_on(c, kD0 + 6);  // the next round: as ever
+    CHECK(c.utc == kD0 + 5 && c.n == 0);
+    // by a second or two, as after a time server: nor are its last events left out
+    CHECK(event_cursor::go_on({kD0 + 1, 0}, kD0).utc == kD0);
+}
+
 int main() {
     test_window();
     test_advance();
     test_outage();
     test_incomplete();
+    test_clock_set_back();
     std::printf("%d checks, %d failures\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

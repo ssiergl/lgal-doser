@@ -272,11 +272,12 @@ bool pump_events(Events* ev, int64_t now_ms) {
             if (nvs_get_blob(h, "cur", &ev->cur, &len) != ESP_OK || len != sizeof(ev->cur)) ev->cur = {};
             nvs_close(h);
         }
-        if (!ev->cur.utc || ev->cur.utc > now + 60) ev->cur = {now, 0};  // first start or clock moved back
         ev->saved = ev->cur;
         ESP_LOGI(TAG, "events from %" PRIu32 " (+%u)", ev->cur.utc, unsigned(ev->cur.n));
     }
-    if (!ev->conn_utc) ev->conn_utc = now;
+    if (ev->cur.utc > now) ESP_LOGW(TAG, "Clock set back: the events go on from now");
+    ev->cur = event_cursor::go_on(ev->cur, now);
+    if (!ev->conn_utc || ev->conn_utc > now) ev->conn_utc = now;
     const uint32_t until = now - kEvLagS;
     size_t budget = kEvBatch;
     bool stalled = false;

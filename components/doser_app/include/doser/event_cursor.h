@@ -5,8 +5,9 @@
 // Position of the MQTT event stream in the history (M6, spec 1 and 9). Every
 // history event is sent once, oldest first; after a broker or network outage
 // or a restart the buffered events follow (at least once: a restart may
-// repeat the events of the last minute). Pure logic, host-tested;
-// mqtt_ha.cpp reads the history and publishes.
+// repeat the events of the last minute, a clock that is set back those of the
+// time it ran ahead). Pure logic, host-tested; mqtt_ha.cpp reads the history
+// and publishes.
 
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +22,10 @@ struct Cursor {
     uint32_t utc = 0;
     uint16_t n = 0;
 };
+
+// Where a round at `now` goes on: at the cursor, or from now on at the first start and when the clock
+// was set back. The cursor lies ahead of it then, and new events would wait until the time gets there.
+Cursor go_on(const Cursor& c, uint32_t now);
 
 // Last second of the window read in one go: the UTC day of the cursor
 // (one history file), at most `until`.

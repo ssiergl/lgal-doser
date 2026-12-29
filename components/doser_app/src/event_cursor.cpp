@@ -5,6 +5,8 @@
 
 namespace doser::event_cursor {
 
+Cursor go_on(const Cursor& c, uint32_t now) { return c.utc == 0 || c.utc > now ? Cursor{now, 0} : c; }
+
 uint32_t window_end(const Cursor& c, uint32_t until) {
     const uint64_t day_end = (uint64_t(c.utc) / 86400 + 1) * 86400 - 1;
     return day_end < until ? static_cast<uint32_t>(day_end) : until;
