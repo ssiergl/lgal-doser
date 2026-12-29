@@ -801,6 +801,42 @@ static void test_interface() {
     CHECK_STR(dosing::trigger_str(dosing::Trigger::Manual), "manual");
 }
 
+// The switch of Home Assistant changes the mode and nothing else
+static void test_set_automatic() {
+    sim::reset();
+    const int p = 2;
+    const auto before = dosing::settings(p);
+    CHECK(before.mode == dose::Mode::Auto);
+    const auto only_mode = [&](dose::Mode m) {
+        auto s = dosing::settings(p);
+        const bool same = s.mode == m;
+        s.mode = before.mode;
+        return same && std::memcmp(&s, &before, sizeof(s)) == 0;
+    };
+    using history::Source;
+    CHECK(dosing::set_automatic(p, false, Source::Mqtt) == nullptr && only_mode(dose::Mode::ManualOnly));
+    const auto* e = sim::last_event(history::Kind::Mode, p + 1);
+    CHECK(e && e->source == Source::Mqtt && e->value == static_cast<int32_t>(dose::Mode::ManualOnly));
+    // sent again: nothing to save, no entry
+    const size_t events = sim::events.size();
+    sim::settings_err = ESP_FAIL;
+    CHECK(dosing::set_automatic(p, false, Source::Mqtt) == nullptr && sim::events.size() == events);
+    CHECK_STR(dosing::set_automatic(p, true, Source::Mqtt), "storage_error");
+    CHECK(only_mode(dose::Mode::ManualOnly) && sim::events.size() == events);
+    sim::settings_err = ESP_OK;
+    // switched off: stays off
+    auto s = dosing::settings(p);
+    s.mode = dose::Mode::Disabled;
+    CHECK(dosing::set_settings(p, s) == nullptr);
+    CHECK_STR(dosing::set_automatic(p, true, Source::Mqtt), "pump_disabled");
+    CHECK_STR(dosing::set_automatic(p, false, Source::Mqtt), "pump_disabled");
+    CHECK(only_mode(dose::Mode::Disabled) && sim::events.size() == events);
+    s.mode = dose::Mode::ManualOnly;
+    CHECK(dosing::set_settings(p, s) == nullptr);
+    CHECK(dosing::set_automatic(p, true, Source::Mqtt) == nullptr && only_mode(dose::Mode::Auto));
+    CHECK_STR(dosing::set_automatic(5, true, Source::Mqtt), "invalid_param");
+}
+
 // What cannot be saved does not take effect: the next start would bring the old value back
 static void test_storage_error() {
     sim::reset();
@@ -1492,6 +1528,8 @@ int main(int argc, char**) {
     test_interface();
     std::printf("Settings that cannot be saved\n");
     test_storage_error();
+    std::printf("Schedule switch\n");
+    test_set_automatic();
     std::printf("Start guard (24 V supply)\n");
     test_start_guard();
     std::printf("Hold while a backup is restored\n");

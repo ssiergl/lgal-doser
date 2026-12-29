@@ -115,19 +115,10 @@ void execute(const ha::Command& c) {
             break;
         }
         case ha::Cmd::Amount: set_amount(c.pump, c.ul); break;
-        case ha::Cmd::Schedule: {
-            // The switch is the mode: ON = auto (schedule runs), OFF = manual
-            // only. A disabled pump stays disabled.
-            auto s = dosing::settings(c.pump);
-            if (s.mode == dose::Mode::Disabled) {
-                ESP_LOGW(TAG, "Pump %d: disabled, mode not changed", c.pump + 1);
-                break;
-            }
-            s.mode = c.on ? dose::Mode::Auto : dose::Mode::ManualOnly;
-            if (const char* e = dosing::set_settings(c.pump, s, history::Source::Mqtt))
+        case ha::Cmd::Schedule:
+            if (const char* e = dosing::set_automatic(c.pump, c.on, history::Source::Mqtt))
                 ESP_LOGW(TAG, "Pump %d: mode not changed (%s)", c.pump + 1, e);
             break;
-        }
         case ha::Cmd::Stop:
             // as the stop button: also discards a dose waiting for a lock time
             ESP_LOGI(TAG, "Pump %d: stop (MQTT)", c.pump + 1);

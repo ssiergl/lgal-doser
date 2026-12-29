@@ -153,6 +153,9 @@ void stop_all();
 // saved then, the new direction is still recorded.
 const char* set_settings(int pump, const dose::PumpSettings& s, history::Source source = history::Source::None,
                          Direction dir = Direction::Keep);
+// The switch "Schedule" of Home Assistant: mode automatic or manual only, and nothing else of the
+// settings. A pump that is switched off stays off ("pump_disabled").
+const char* set_automatic(int pump, bool on, history::Source source);
 // Driver configuration of a pump (currents, microsteps, direction, ramp):
 // applied and saved under the lock of the engine, so that no job of the pump
 // starts or moves on to its next move meanwhile. "pump_busy" while a job of

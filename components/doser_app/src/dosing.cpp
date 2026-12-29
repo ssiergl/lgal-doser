@@ -887,6 +887,19 @@ const char* set_settings(int pump, const dose::PumpSettings& s, history::Source 
     return saved ? nullptr : "storage_error";
 }
 
+const char* set_automatic(int pump, bool on, history::Source source) {
+    if (!valid_pump(pump)) return "invalid_param";
+    Guard g;
+    dose::PumpSettings s = s_p[pump].set;
+    if (s.mode == dose::Mode::Disabled) return "pump_disabled";
+    const dose::Mode mode = on ? dose::Mode::Auto : dose::Mode::ManualOnly;
+    if (s.mode == mode) return nullptr;
+    s.mode = mode;
+    if (!take_over(pump, s)) return "storage_error";
+    history::note(history::Kind::Mode, pump, source, "set", 0, 0, static_cast<int32_t>(mode));
+    return nullptr;
+}
+
 const char* set_pump_config(int pump, const motion::PumpConfig& cfg, esp_err_t* driver_err) {
     if (!valid_pump(pump)) return "invalid_param";
     Guard g;
