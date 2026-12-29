@@ -306,7 +306,8 @@ verteilt; die Vorschau nennt, wie viele es sind, was jede zusätzlich bekommt un
 endet. Liegt nur eine Dosis im Zeitraum, bekommt sie alles, und die Karte warnt. Ein Boost endet
 von selbst und lässt sich vorher beenden. Er braucht einen Zeitplan und Betrieb „automatisch“.
 Mit einem Tageslimit gehen die geplanten Dosen vor: Der Boost bekommt nur, was das Limit neben
-ihnen frei lässt, und die Karte sagt vorher, wie viel davon etwa hineinpasst.
+ihnen frei lässt, und die Karte sagt vorher, wie viel davon etwa hineinpasst. Bricht eine Störung
+eine Dosis ab, holt der Boost seinen Teil mit den folgenden Dosen nach; nach **Stopp** nicht.
 
 <p align="center"><img src="../images/de/boost.png" width="576" alt="Boost: 20 ml zusätzlich über 5 Tage, die Vorschau nennt die Dosen und die Zusatzmenge je Dosis"></p>
 
@@ -348,7 +349,7 @@ mit Filter und CSV-Export.
 | Bereich | Inhalt |
 |---|---|
 | Gerät | Gerätename (z. B. „Riffbecken“); daraus folgt die Adresse, z. B. `riffbecken.local` |
-| Uhrzeit | Gerätezeit und Quelle, Zeitzone, Uhrzeit vom Browser übernehmen; in Profi Zeitserver und Uhrzeit von Hand |
+| Uhrzeit | Gerätezeit und Quelle, Zeitzone, Uhrzeit vom Browser übernehmen; in Profi Zeitserver und Uhrzeit von Hand. Nach einem Wechsel der Zeitzone gehen die Zeitpläne in der neuen Zeit weiter; eine Dosis, die an dem Tag schon an der Reihe war, läuft nicht noch einmal |
 | Status-LED | Bedeutung der Farben, **Nachtmodus**: Bereit-Licht in einem Zeitfenster dimmen oder aus (Alarme bleiben sichtbar) |
 | Sperrzeiten (Profi) | Mindestabstand zwischen zwei Pumpen, z. B. KH und Calcium mindestens 30 min auseinander; eine geplante Dosis wartet, bis die Sperrzeit vorbei ist; dazu, ob eine manuelle Dosis in der Sperrzeit abgelehnt wird, ebenfalls wartet oder nachfragt |
 | Netzwerk | Status; in Profi LAN/WLAN, feste Adressen, WLAN suchen und testen |
@@ -398,7 +399,7 @@ Der Taster sitzt am Gehäuse. Gezählt wird beim Loslassen:
 
 | Halten | Wirkung | LED beim Halten |
 |---|---|---|
-| 3 Sekunden | Setup-WLAN für 30 Minuten (Netzwerk reparieren, Passwort zurücksetzen) | weiß |
+| 3 Sekunden | Setup-WLAN für 30 Minuten (Netzwerk reparieren, Passwort zurücksetzen); im Notbetrieb: Neustart mit Netzwerk | weiß |
 | 10 Sekunden | **Werkseinstellungen:** löscht alle Einstellungen, Zeitpläne, Kalibrierungen und den Verlauf | rot |
 
 Beim Einstecken des Netzteils den Taster **nicht** gedrückt halten – sonst startet der Chip im
@@ -408,7 +409,7 @@ Die LED zeigt immer den wichtigsten Zustand:
 
 | LED | Bedeutung |
 |---|---|
-| rot, schnell blinkend | Alarm (Behälter leer, Tageslimit, Dosis ausgefallen, Treiberfehler, Uhrenmodul, keine 24-V-Versorgung) |
+| rot, schnell blinkend | Alarm (Behälter leer, Tageslimit, Dosis ausgefallen, Treiberfehler, Uhrenmodul, keine 24-V-Versorgung, Notbetrieb) |
 | weiß, schnell blinkend | Firmware-Update läuft |
 | magenta pulsierend | Kalibrieren, Schlauch füllen oder leeren |
 | blau pulsierend | eine Pumpe läuft |
@@ -433,8 +434,9 @@ bietet Firmware-Upload, Neustart und Log.
 
 | Problem | Mögliche Ursache und Abhilfe |
 |---|---|
-| Gerät nicht erreichbar | LED gelb blinkend = kein Netz: Kabel, Router, WLAN prüfen. Statt `….local` die IP-Adresse aus dem Router verwenden. |
+| Gerät nicht erreichbar | LED gelb blinkend = kein Netz: Kabel, Router, WLAN prüfen. Statt `….local` die IP-Adresse aus dem Router verwenden. Hilft das nicht, das Netzteil kurz ausstecken. Ohne Netz dosiert das Gerät nach seinen Zeitplänen weiter. |
 | „Keine 24-V-Versorgung“ (LED rot) | Nur Platine v1.1: Das Netzteil ist nicht angeschlossen oder ausgefallen; Pumpen, LAN und Uhrenmodul sind aus, das Gerät öffnet sein Einrichtungs-WLAN. Netzteil anschließen, das Gerät startet von selbst neu. „Zu niedrig“ = Netzteil prüfen (24 V). |
+| Gerät nicht erreichbar, LED blinkt rot | Wahrscheinlich der **Notbetrieb**: Nach drei Abstürzen in Folge läuft das Gerät ohne Netzwerk, damit die Pumpen nach ihren Zeitplänen weiter dosieren. Nach einer Stunde versucht es das Netzwerk wieder, sofort, wenn du den Taster 3 Sekunden hältst. Im Verlauf steht dann „Notbetrieb“. Bitte melden, mit dem Absturzbericht von der Wartungsseite (Profi). |
 | Pumpe dosiert nicht nach Plan | Betrieb „automatisch“? Gültige Uhrzeit? Tageslimit oder Sperrzeit? Der Verlauf (Profi) nennt den Grund jeder ausgelassenen Dosis. |
 | Menge stimmt nicht | Schlauch bis zum Ende gefüllt? Neu kalibrieren; nach einem Pumpenschlauch-Wechsel immer. Ein alter Pumpenschlauch fördert weniger. |
 | Pumpe brummt, dreht aber nicht | Schlauch klemmt oder Pumpenkopf blockiert; Pumpe auf „aus“, prüfen. |
