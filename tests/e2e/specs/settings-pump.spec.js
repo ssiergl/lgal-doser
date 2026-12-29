@@ -421,6 +421,34 @@ test('fine-tuning (pro view) and the hint in the simple view', async ({ page, cl
   await restore();
 });
 
+// "Dose now" takes the speed of the pump as it is now, unless another one is picked for the dose
+test('dose now follows the speed of the pump (pro view)', async ({ page, cleanup }) => {
+  await open(page, '#/pump/3');
+  const restore = cleanup(await keep(page, 3));
+  await proMode(page);
+  const tiers = [];
+  await page.route('**/api/v1/pumps/dose?*', route => {
+    tiers.push(new URL(route.request().url()).searchParams.get('tier'));
+    return route.fulfill({ json: { status: 'started' } });
+  });
+  const dose = card(page, 'Dose now'), s = card(page, 'Settings');
+  const start = async n => { await dose.getByRole('button', { name: 'Dose', exact: true }).click(); await expect.poll(() => tiers.length).toBe(n); };
+  await dose.getByText('Speed', { exact: true }).click();  // only the title: picks nothing
+  await expect(dose.getByRole('radio', { name: 'Normal' })).toHaveAttribute('aria-checked', 'true');
+  await s.getByRole('radio', { name: /^Fast/ }).click();
+  await saveSettings(page);
+  await expect(dose.getByRole('radio', { name: 'Fast' })).toHaveAttribute('aria-checked', 'true');
+  await start(1);
+  await dose.getByRole('radio', { name: 'Slow' }).click();
+  await start(2);
+  await page.request.post('/api/v1/pumps/settings?pump=3&tier=1');  // elsewhere: the pick stays
+  await start(3);  // after a dose the page loads the pumps again
+  await expect(s.getByRole('radio', { name: /^Normal/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(dose.getByRole('radio', { name: 'Slow' })).toHaveAttribute('aria-checked', 'true');
+  expect(tiers).toEqual([null, '0', '0']);
+  await restore();
+});
+
 // A pump with a schedule but without a daily limit: pro suggests one, twice the plan of a day
 test('no daily limit: the schedule card suggests one (pro view)', async ({ page, cleanup }) => {
   const restore = cleanup(await keep(page, 1));

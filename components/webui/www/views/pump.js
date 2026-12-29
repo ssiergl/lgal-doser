@@ -295,7 +295,7 @@ function askLock(e, pumps, nowLocal) {
 function DoseCard({ p, pro, nowLocal }) {
   const st = useStore();
   const [ml, setMl] = useState('1');
-  const [tier, setTier] = useState(p.speed.tier);
+  const [tier, setTier] = useState(null);  // picked for this dose; null: the speed of the pump
   const msg = useMsg();
   const busy = p.activity !== 'idle';
   const dose = e => {
@@ -318,8 +318,8 @@ function DoseCard({ p, pro, nowLocal }) {
     <form onSubmit=${dose}>
       <div class="form-row">
         <label>${t('dose.amount')}<${Amount} value=${ml} onInput=${setMl} unit="ml"/></label>
-        ${pro && html`<label>${t('tier.title')}<${Seg} value=${tier} onChange=${setTier}
-          options=${p.speed.tiers.map((x, i) => [i, t('tier.' + i)])}/></label>`}
+        ${pro && html`<div class="field"><span class="lbl">${t('tier.title')}</span>
+          <${Seg} value=${tier ?? p.speed.tier} onChange=${setTier} options=${p.speed.tiers.map((x, i) => [i, t('tier.' + i)])}/></div>`}
       </div>
       <div class="row">
         <button type="submit" disabled=${busy || p.mode === 'disabled'}>${t('dose.btn')}</button>

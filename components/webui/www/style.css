@@ -127,6 +127,7 @@
 .big { font-size: 30px; font-weight: 700; line-height: 1.1; }
 .form-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 12px; }
 .form-row > label { display: grid; gap: 6px; font-size: 13px; color: var(--mut); font-weight: 600; }
+.form-row > .field { margin-top: 0; }
 .detail .running { margin-top: 12px; }
 .detail .running .row { justify-content: space-between; gap: 8px; }
 button.hold {
