@@ -27,7 +27,7 @@ LANG_SET = lambda code: None  # set by webui_server.py (it keeps the language)
 if os.environ.get("MOCK_FACTORY") == "1":
     AUTH.update(password="", password_set=False, session=False)
     SETUP["completed"] = False
-KEYS = [{"slot": 1, "name": "Home Assistant", "created": int(time.time()) - 86400 * 12}]
+KEYS = [{"slot": 1, "name": "Home Assistant", "access": "control", "created": int(time.time()) - 86400 * 12}]
 MAX_KEYS = 4
 # MOCK_STRICT_AUTH=1: sign-in per client like the firmware (session cookie lgal_session or an API
 # key in X-API-Key / Authorization: Bearer) instead of one shared state; for tools/acceptance.py.
@@ -49,13 +49,31 @@ def session_of(h):
 def key_of(h):
     k, a = h.headers.get("X-API-Key") or "", h.headers.get("Authorization") or ""
     if a.startswith("Bearer "): k = a[7:]
-    return bool(k) and any(x.get("token") == k for x in KEYS)
+    return next((x for x in KEYS if k and x.get("token") == k), None)
+
+
+ACCESS = ("read", "control", "full")  # of an API key, each step including the ones before it
+# What needs "full" (http::authorize_full and authorize_engineering, compared with the firmware by
+# tests/tools/test_api_contract.py); of the rest a GET needs "read" and everything else "control"
+FULL = {("POST", "/api/v1/ota/firmware"), ("PUT", "/api/v1/ota/settings"), ("POST", "/api/v1/ota/url"),
+        ("PUT", "/api/v1/net/settings"), ("POST", "/api/v1/net/wlan/test"),
+        ("PUT", "/api/v1/mqtt"), ("PUT", "/api/v1/mqtt/ca"), ("DELETE", "/api/v1/mqtt/ca"),
+        ("GET", "/api/v1/system/coredump"), ("DELETE", "/api/v1/system/coredump"),
+        ("GET", "/api/v1/backup"), ("POST", "/api/v1/backup"),
+        ("DELETE", "/api/v1/history"), ("POST", "/api/v1/history/settings")}
+
+
+def key_refused(h, method, path):
+    """The API key of this request may not do this (auth::check)"""
+    if via(h) != "api_key" or path.startswith("/api/v1/auth/"): return False  # those look at the session themselves
+    full = (method, path) in FULL or path.startswith(("/api/v1/engineering/", "/api/v1/hw/"))
+    return ACCESS.index(key_of(h)["access"]) < (2 if full else 0 if method == "GET" else 1)
 
 
 def eng_active(h):
     """Engineering area open: unlocked (shared state), or an API key with X-Engineering-Key (tools)"""
     if ENG["until"] > time.time(): return True
-    return STRICT and key_of(h) and h.headers.get("X-Engineering-Key") == ENGKEY
+    return STRICT and bool(key_of(h)) and h.headers.get("X-Engineering-Key") == ENGKEY
 
 
 def via(h):
@@ -459,10 +477,11 @@ def route(h, method, path, q, body):
     if path == "/api/v1/system/language" and method == "GET" and down():
         return True
     if path == "/api/v1/auth/status" and method == "GET":
-        h.send(200, {"logged_in": via(h) is not None, "via": via(h) or "none", "password_set": AUTH["password_set"], "setup_completed": SETUP["completed"],
+        h.send(200, {"logged_in": via(h) is not None, "via": via(h), "password_set": AUTH["password_set"], "setup_completed": SETUP["completed"],
                      "engineering": ENG["until"] > time.time(), "engineering_left_s": int(max(0, ENG["until"] - time.time())), "recovery": False, "device": hostname(),
                      "remember": (session_of(h) in REMEMBERED) if STRICT else AUTH.get("remember", False),
-                     "remembered": len(REMEMBERED) if STRICT else int(AUTH.get("remember", False) and AUTH["session"])}); return True
+                     "remembered": len(REMEMBERED) if STRICT else int(AUTH.get("remember", False) and AUTH["session"]),
+                     **({"access": key_of(h)["access"]} if via(h) == "api_key" else {})}); return True
     if path == "/api/v1/auth/password" and method == "POST":
         if AUTH["password_set"] and body.get("current") != AUTH["password"]: err(h, 403, "wrong_password", "Current password is wrong"); return True
         n = body.get("new", "")
@@ -507,13 +526,14 @@ def route(h, method, path, q, body):
         if STRICT and not session_of(h): err(h, 401, "unauthorized", "Login required"); return True
         if method == "GET": h.send(200, {"max": MAX_KEYS, "keys": [{k: v for k, v in x.items() if k != "token"} for x in KEYS]}); return True
         if method == "POST":
-            name = (body.get("name") or "").strip()
+            name, access = (body.get("name") or "").strip(), body.get("access") or "control"
             if not name or len(name) > 23: err(h, 400, "invalid_param", "name (1..23 characters)"); return True
+            if access not in ACCESS: err(h, 400, "invalid_param", "access=read|control|full"); return True
             if len(KEYS) >= MAX_KEYS: err(h, 409, "too_many_keys", "All key slots are in use"); return True
             slot = min(set(range(1, MAX_KEYS + 1)) - {k["slot"] for k in KEYS})
             token = "lgal_test_" + secrets.token_hex(16)
-            KEYS.append({"slot": slot, "name": name, "created": int(time.time()), "token": token}); KEYS.sort(key=lambda k: k["slot"])
-            h.send(200, {"slot": slot, "name": name, "key": token}); return True
+            KEYS.append({"slot": slot, "name": name, "access": access, "created": int(time.time()), "token": token}); KEYS.sort(key=lambda k: k["slot"])
+            h.send(200, {"slot": slot, "name": name, "access": access, "key": token}); return True
         if method == "DELETE":
             s = params.whole(q, "slot", 1, MAX_KEYS, params.REQUIRED)
             KEYS[:] = [k for k in KEYS if k["slot"] != s]; h.send(200, {"status": "ok"}); return True

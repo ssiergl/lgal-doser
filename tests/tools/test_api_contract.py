@@ -9,7 +9,8 @@
 #   - the mock answers every firmware route (not its "no such route" fallback),
 #   - the mock knows no API path the firmware does not have,
 #   - every field the mock answers and every error code it sends is a name the firmware uses,
-#   - both refuse malformed optional parameters instead of ignoring them.
+#   - both refuse malformed optional parameters instead of ignoring them,
+#   - every API route asks for the sign-in, and both want the same access of an API key for it.
 # The check of the names is loose on purpose (the name occurs in the firmware as a string), but it
 # catches a renamed or invented field. The WebSocket (/api/v1/ws) gets the same check for its status frame and
 # its replies, and the reply shape of ws.cpp (an "error" reply without the id for a broken message).
@@ -40,16 +41,25 @@ def _read(paths):
 
 # Firmware sources without the web files (they are the other side of the contract) and without the
 # tests of the core (its build check has a route of its own)
-FIRMWARE = _read(p for d in ("components", "main") for p in sorted((ROOT / d).rglob("*"))
-                 if p.suffix in (".cpp", ".h", ".c") and not {"www", "tests"} & set(p.relative_to(ROOT).parts))
+SOURCES = [p for d in ("components", "main") for p in sorted((ROOT / d).rglob("*"))
+           if p.suffix in (".cpp", ".h", ".c") and not {"www", "tests"} & set(p.relative_to(ROOT).parts)]
+FIRMWARE = _read(SOURCES)
 PAGES = _read(p for d in ("components/webui/www", "components/lgal_core/www")
               for p in sorted((ROOT / d).rglob("*"))
               if p.suffix in (".js", ".html") and "vendor" not in p.parts)
 MOCKS = {p.name: p.read_text(encoding="utf-8") for p in sorted(MOCK.glob("*.py"))}
 
-# http::route(server, "/path", HTTP_GET, fn) and reg(server, ...); the two raw handlers set uri/method
-ROUTES = set(re.findall(r'\b(?:route|reg)\(\s*server,\s*"([^"]+)",\s*HTTP_([A-Z]+)', FIRMWARE))
-ROUTES |= set(re.findall(r'\.uri\s*=\s*"([^"]+)";\s*\w+\.method\s*=\s*HTTP_([A-Z]+)', FIRMWARE))
+# http::route(server, "/path", HTTP_GET, fn) and reg(server, ...); the two raw handlers set uri/method/handler
+ROUTE = re.compile(r'\b(?:route|reg)\(\s*server,\s*"([^"]+)",\s*HTTP_([A-Z]+),\s*(\w+)|'
+                   r'\.uri\s*=\s*"([^"]+)";\s*\w+\.method\s*=\s*HTTP_([A-Z]+);\s*\w+\.handler\s*=\s*(\w+)')
+
+
+def _routes(text):
+    """(path, method, handler) of every route a source file registers"""
+    return [m[:3] if m[0] else m[3:] for m in ROUTE.findall(text)]
+
+
+ROUTES = {(path, method) for path, method, _ in _routes(FIRMWARE)}
 PATHS = {p for p, _ in ROUTES}
 # Every name in quotes, also inside printf formats (\"heap_free\":%u)
 NAMES = set(re.findall(r'\\?"([A-Za-z0-9_]+)\\?"', FIRMWARE))
@@ -111,6 +121,62 @@ def test_firmware_refuses_malformed_optional_parameters():
     assert len(re.findall(r"http::optional_(?:str|int|decimal|word)\(", FIRMWARE)) > 40
 
 
+# --- What an API key may do -----------------------------------------------------------------------
+
+# These look at the session themselves (auth.cpp) or answer everybody; the WebSocket has a test of its own
+OWN_CHECK = {("/api/v1/system/language", "GET"), ("/api/v1/ws", "GET")}
+
+
+def _check_of(text, handler):
+    """The check a handler makes first, also through a helper of its file it hands the request to:
+    "" (http::authorize), "_full" or "_engineering"; None without one"""
+    head = re.search(rf"^(?:\w+ )+{handler}\(httpd_req_t\* req\b[^)]*\) \{{", text, re.M)
+    if not head:
+        return None
+    line = text[head.end():text.index("\n", head.end())]
+    code = line if line.endswith("}") else text[head.end():text.index("\n}", head.end())]
+    for name, end in re.findall(r"\b(\w+?)(_full|_engineering)?\(req\b", code):
+        found = end if name == "authorize" else _check_of(text, name + end) if name + end != handler else None
+        if found is not None:
+            return found
+    return None
+
+
+def _needs():
+    """(path, method) of the API -> access a key needs for it, None without a check"""
+    needs = {}
+    for text in (p.read_text(encoding="utf-8", errors="replace") for p in SOURCES):
+        for path, method, handler in _routes(text):
+            if path.startswith("/api/"):
+                check = _check_of(text, handler)
+                needs[path, method] = (None if check is None else "full" if check
+                                       else "read" if method == "GET" else "control")
+    return needs
+
+
+def test_every_api_route_asks_for_the_sign_in():
+    needs = _needs()
+    assert needs.keys() == {r for r in ROUTES if r[0].startswith("/api/")}
+    assert {r for r, access in needs.items() if access is None and not r[0].startswith("/api/v1/auth/")} == OWN_CHECK
+    # one of each kind, or the search above finds the wrong lines
+    assert needs["/api/v1/pumps", "GET"] == "read" and needs["/api/v1/pumps/drain", "POST"] == "control"
+    assert needs["/api/v1/mqtt", "PUT"] == "full" and needs["/api/v1/hw/status", "GET"] == "full"
+
+
+def test_mock_refuses_keys_like_the_firmware(monkeypatch):
+    monkeypatch.syspath_prepend(str(MOCK))
+    import sys_mock
+    monkeypatch.setattr(sys_mock, "via", lambda h: "api_key")
+    wrong = []
+    for (path, method), need in _needs().items():
+        for access in sys_mock.ACCESS:
+            monkeypatch.setattr(sys_mock, "key_of", lambda h, access=access: {"access": access})
+            refused = sys_mock.key_refused(None, method, path)
+            if need and refused != (sys_mock.ACCESS.index(access) < sys_mock.ACCESS.index(need)):
+                wrong.append(f"{method} {path}: a key for {access} is {'refused' if refused else 'accepted'}, it needs {need}")
+    assert wrong == []
+
+
 # --- The mock as it runs --------------------------------------------------------------------------
 
 def _free_port():
@@ -136,9 +202,9 @@ class Client:
         status, _, _ = self.call("POST", "/api/v1/auth/login", {"password": _key(r'AUTH = \{"password": "([^"]+)"')})
         assert status == 200
 
-    def call(self, method, path, body=None, ctype="application/json"):
+    def call(self, method, path, body=None, ctype="application/json", headers=None):
         data = body if isinstance(body, bytes) else None if body is None else json.dumps(body).encode()
-        req = urllib.request.Request(self.base + path, method=method, data=data, headers={"Content-Type": ctype})
+        req = urllib.request.Request(self.base + path, method=method, data=data, headers={"Content-Type": ctype, **(headers or {})})
         try:
             with self.op.open(req, timeout=10) as r:
                 return r.status, dict(r.headers), r.read()
@@ -180,13 +246,14 @@ def mock():
 class WebSocket:
     """Just enough of RFC 6455 for text frames: masked frames out, unmasked frames in."""
 
-    def __init__(self, client):
+    def __init__(self, client, headers=None):
         self.s = socket.create_connection(("127.0.0.1", client.port), timeout=5)
         cookie = "; ".join(f"{c.name}={c.value}" for c in client.jar)
+        more = "".join(f"{k}: {v}\r\n" for k, v in (headers or {}).items())
         key = base64.b64encode(os.urandom(16)).decode()
         self.s.sendall((f"GET /api/v1/ws HTTP/1.1\r\nHost: 127.0.0.1:{client.port}\r\nUpgrade: websocket\r\n"
                         f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
-                        f"Cookie: {cookie}\r\n\r\n").encode())
+                        f"Cookie: {cookie}\r\n{more}\r\n").encode())
         head = b""
         while b"\r\n\r\n" not in head:
             head += self.s.recv(1)
@@ -262,6 +329,52 @@ def test_websocket_frames(mock):
     ]
     assert [f for r in replies for f in _unknown_fields(r)] == []
     assert sorted({r["error"] for r in replies if "error" in r} - NAMES) == []
+
+
+def test_access_of_api_keys():
+    with running_mock(MOCK_STRICT_AUTH="1") as browser:
+        def create(**access):
+            status, _, body = browser.call("POST", "/api/v1/auth/keys", {"name": "test", **access})
+            return status, json.loads(body)
+        status, body = create(access="all")
+        assert status == 400 and body["error"]["code"] == "invalid_param"
+        keys = {}
+        for access in ("read", "control", "full"):
+            status, body = create(**({} if access == "control" else {"access": access}))  # control is the default
+            assert (status, body["access"]) == (200, access)
+            keys[access] = {"X-API-Key": body["key"]}
+        listed = json.loads(browser.call("GET", "/api/v1/auth/keys")[2])["keys"]
+        assert [k["access"] for k in listed if k["name"] == "test"] == ["read", "control", "full"]
+
+        app = Client(browser.port)  # without the session, which would count before the key
+
+        def ask(access, method, path, body=None, **headers):
+            status, _, answer = app.call(method, "/api/v1/" + path, body, headers={**keys[access], **headers})
+            return status if status < 400 else json.loads(answer)["error"]["code"]
+        for access in keys:
+            assert json.loads(app.call("GET", "/api/v1/auth/status", headers=keys[access])[2])["access"] == access
+            assert ask(access, "GET", "pumps") == 200
+        eng = {"X-Engineering-Key": _key(r'ENGKEY = "([^"]+)"')}
+        no = "key_not_allowed"
+        assert ask("read", "POST", "pumps/dose?pump=3&ml=1", {}) == no
+        assert ask("control", "POST", "pumps/dose?pump=3&ml=1", {}) == 200
+        assert ask("control", "POST", "pumps/stop?pump=3", {}) == 200
+        assert [ask(a, "PUT", "mqtt", {}) for a in keys] == [no, no, 200]
+        assert [ask(a, "GET", "hw/status") for a in keys] == [no, no, "engineering_locked"]
+        assert [ask(a, "GET", "hw/status", **eng) for a in keys] == [no, no, 200]
+
+        # over the WebSocket a key that only reads gets the live values, but cannot move a pump
+        for access, answer in (("read", no), ("control", "not_priming")):
+            ws = WebSocket(app, keys[access])
+            try:
+                assert ws.recv(skip_status=False)["type"] == "status"
+                ws.send('{"type":"ping","id":1}')
+                assert ws.recv() == {"type": "ping", "id": 1, "ok": True}
+                ws.send('{"type":"prime","id":2,"pump":1,"action":"stop"}')
+                reply = ws.recv()
+                assert (reply["type"], reply["id"], reply["ok"], reply["error"]) == ("prime", 2, False, answer)
+            finally:
+                ws.close()
 
 
 def test_rest_priming(mock):

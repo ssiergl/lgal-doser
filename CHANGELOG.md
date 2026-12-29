@@ -36,6 +36,12 @@ All notable changes to the LGAL Doser firmware. The format follows
   from outside, such as the name of a Wi-Fi network, could not bring one along even if a page showed it
   unescaped. The pages can still be shown in a frame, e.g. in Home Assistant. Links to other sites no
   longer tell them the address of the device.
+- An API key has one of three steps of access, chosen when it is created. "Read only" sees all values and
+  changes nothing. "Control", the default, also doses, changes schedules and pump settings, restarts the
+  device and installs its updates; that is enough for Home Assistant. "Everything" also changes network
+  and MQTT, uploads firmware files, reads the crash report and, with the engineering key, opens the
+  engineering area. Existing keys keep everything: to limit one, create a new key and delete the old one.
+  What a key may not do gets 403 `key_not_allowed`.
 
 ### Changed
 

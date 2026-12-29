@@ -44,7 +44,7 @@ test('change the admin password', async ({ page, cleanup }) => {
   expect((await page.request.post('/api/v1/auth/login', { data: { password: changed } })).ok()).toBe(true);
 });
 
-test('API keys (pro view): shown once, all slots, delete asks first', async ({ page, cleanup, browserName }) => {
+test('API keys (pro view): access, shown once, all slots, delete asks first', async ({ page, cleanup, browserName }) => {
   const before = (await (await page.request.get('/api/v1/auth/keys')).json()).keys.map(k => k.slot);
   cleanup(async () => {
     for (const k of (await (await page.request.get('/api/v1/auth/keys')).json()).keys) {
@@ -58,11 +58,18 @@ test('API keys (pro view): shown once, all slots, delete asks first', async ({ p
   const c = card(page, 'API keys');
   const keys = c.locator('ul.keys > li');
   await expect(keys).toHaveCount(1);
-  await expect(keys.first()).toContainText('Home Assistant');
+  await expect(keys.first()).toContainText(/^Home AssistantControl · created /);
 
   const name = c.getByRole('textbox', { name: 'Name of the new key' });
   const add = c.getByRole('button', { name: 'Create key' });
   await expect(add).toBeDisabled();
+  // each step says what it allows; a new key may control, not everything
+  const access = c.getByRole('combobox', { name: 'What the new key may do' });
+  await expect(access).toHaveValue('control');
+  for (const [step, hint] of [['Everything', /^Also changes network, MQTT/], ['Control', /Enough for Home Assistant\.$/], ['Read only', 'Sees all values, changes nothing.']]) {
+    await access.selectOption(step);
+    await expect(c.getByText(hint)).toBeVisible();
+  }
   await name.fill('Aquarium app');
   await add.click();
   const fresh = c.locator('.newkey');
@@ -70,6 +77,8 @@ test('API keys (pro view): shown once, all slots, delete asks first', async ({ p
   await expect(fresh.locator('code')).toHaveText(/^lgal_test_[0-9a-f]{32}$/);
   await expect(name).toHaveValue('');
   await expect(keys).toHaveCount(2);
+  await expect(keys.last()).toContainText('Read only · created');
+  await expect(access).toHaveValue('control');
   await fresh.getByRole('button', { name: 'Copy' }).click();
   await expect(fresh.getByRole('button', { name: 'Copied' })).toBeVisible();
   if (browserName === 'chromium') {
@@ -86,6 +95,7 @@ test('API keys (pro view): shown once, all slots, delete asks first', async ({ p
   }
   await expect(c.getByText('All 4 key slots are in use.')).toBeVisible();
   await expect(name).toBeDisabled();
+  await expect(access).toBeDisabled();
 
   const ask = page.getByRole('alertdialog');
   const app = keys.filter({ hasText: 'Aquarium app' });

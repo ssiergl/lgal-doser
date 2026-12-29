@@ -343,7 +343,7 @@ export.
 | Lock times (pro) | minimum gap between two pumps, e.g. alkalinity and calcium at least 30 min apart; a scheduled dose waits until the lock time is over; plus whether a manual dose during a lock time is rejected, waits too or asks |
 | Network | status; in pro LAN/Wi-Fi, static addresses, scan and test Wi-Fi |
 | MQTT (pro) | connection to Home Assistant or another MQTT broker, optionally with control from Home Assistant |
-| Sign-in | change password, sign out, sign out everywhere; in pro API keys for apps and scripts |
+| Sign-in | change password, sign out, sign out everywhere; in pro API keys for apps and scripts: read only, control (enough for Home Assistant) or everything |
 | Appearance | dark, light or as the system; language; 24- or 12-hour format |
 
 <p align="center"><img src="images/en/led.png" width="49%" alt="Status LED card with the night mode">

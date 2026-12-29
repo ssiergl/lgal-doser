@@ -19,7 +19,8 @@ Sign-in: an API key in LGAL_API_KEY (created in the web UI settings) or the admi
 LGAL_PASSWORD; without either the script asks for the password. The checks of the hardware
 (drivers on both UART buses, clock module, EEPROM, engineering values in the snapshot) need the
 engineering key in LGAL_ENG_KEY; without it they are skipped. Secrets are never taken as
-arguments (they would end up in the shell history).
+arguments (they would end up in the shell history). An API key that only reads is enough for the
+checks; --dose needs one for control, --ota and the engineering key one that may do everything.
 
 Exit code: 0 all checks passed (warnings allowed), 1 a check failed, 2 the device cannot be
 reached or the sign-in failed.
@@ -256,7 +257,8 @@ def check_gate(r, dev):
 def check_signed_in(r, dev):
     r.section("Sign-in")
     st = dev.json("/api/v1/auth/status")
-    r.check(st.get("logged_in"), "signed in", st.get("via", ""), "the device does not take the sign-in")
+    r.check(st.get("logged_in"), "signed in", ", ".join(st[k] for k in ("via", "access") if st.get(k)),
+            "the device does not take the sign-in")
     # foreign pages must not change anything (CSRF): a harmless stop of pump 1
     status, _, body = dev.raw("POST", "/api/v1/pumps/stop?pump=1", headers={"Origin": "http://foreign.example"})
     r.check(status == 403 and error_code(body) == "forbidden_origin", "changes from a foreign page refused",
@@ -266,8 +268,8 @@ def check_signed_in(r, dev):
     ws.close()
     if not dev.eng_key:
         status, _, body = dev.raw("GET", "/api/v1/hw/status")
-        r.check(status == 403 and error_code(body) == "engineering_locked", "engineering area locked",
-                detail_fail=f"{status} {error_code(body)}")
+        r.check(status == 403 and error_code(body) in ("engineering_locked", "key_not_allowed"),
+                "engineering area locked", detail_fail=f"{status} {error_code(body)}")
     return st
 
 

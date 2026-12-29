@@ -65,14 +65,18 @@ def test_no_sign_in(device):
     assert code == 1 and "Sign-in missing: LGAL_API_KEY or LGAL_PASSWORD" in out, out
 
 
-def test_api_key_with_engineering_key(device, tmp_path):
-    status, _, body = device.call("POST", "/api/v1/auth/keys", {"name": "acceptance"})
+def new_key(device, access):
+    status, _, body = device.call("POST", "/api/v1/auth/keys", {"name": "acceptance", "access": access})
     assert status == 200
-    key = json.loads(body)["key"]
+    return json.loads(body)["key"]
+
+
+def test_api_key_with_engineering_key(device, tmp_path):
+    key = new_key(device, "full")
     snap = tmp_path / "s.json"
     code, r, out = run(device, "--snapshot", str(snap), key=key, eng=True)
     assert code == 1, out  # the mock's driver 4 does not answer
-    assert r["signed in"] == ("PASS", "api_key")
+    assert r["signed in"] == ("PASS", "api_key, full")
     assert r["driver 4"] == ("FAIL", "does not answer on UART")
     for n in (1, 2, 3, 5):
         assert r[f"driver {n}"][0] == "PASS", out
@@ -91,6 +95,23 @@ def test_api_key_with_engineering_key(device, tmp_path):
         assert 'pumps[0].name: "KH" → "Renamed"' in out
     finally:
         device.call("POST", "/api/v1/pumps/settings?pump=1&name=KH", {})
+
+
+def test_key_that_only_reads(device):
+    device.login()  # every run tries a wrong password, and only a right one ends the count
+    assert device.call("DELETE", "/api/v1/system/coredump")[0] == 200
+    key = new_key(device, "read")
+    code, r, out = run(device, key=key)  # enough for the checks
+    assert code == 0 and r["signed in"] == ("PASS", "api_key, read"), out
+    assert r["engineering area locked"][0] == "PASS" and r["ping answered"][0] == "PASS", out
+    code, r, out = run(device, "--dose", "1:0.5", "--yes", key=key)
+    assert code == 1 and r["dose started"] == ("FAIL", "403 key_not_allowed"), out
+
+
+def test_wrong_api_key(device):
+    device.login()
+    code, r, out = run(device, key="lgal_wrong")
+    assert code == 1 and r["signed in"] == ("FAIL", "the device does not take the sign-in"), out
 
 
 def test_dose_needs_a_yes_without_a_terminal(device):

@@ -658,6 +658,11 @@ class H(BaseHTTPRequestHandler):
             if n: self.rfile.read(n)
             self.send(403, {"error": {"code": "forbidden_origin", "message": "Changes only from the device's own pages"}})
             return True
+        if sys_mock.key_refused(self, method, p):
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            if n: self.rfile.read(n)
+            self.send(403, {"error": {"code": "key_not_allowed", "message": "This API key may not do this"}})
+            return True
         if sys_mock.via(self) or (method, p) in OPEN or p.startswith(("/ui/", "/mock/")) or p in ("/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"): return False
         if p == "/" and not sys_mock.SETUP["completed"]: return False  # factory state: redirect to /setup first
         n = int(self.headers.get("Content-Length", 0) or 0)
@@ -812,6 +817,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(101); self.send_header("Upgrade", "websocket"); self.send_header("Connection", "Upgrade")
         self.send_header("Sec-WebSocket-Accept", acc); self.end_headers(); self.wfile.flush()
         s = self.connection
+        may_control = not sys_mock.key_refused(self, "POST", "/api/v1/ws")  # an API key that only reads
         hello = frame(json.dumps(dict(type="status", seq=0, utc=int(time.time()), time_valid=True, **live())))
         # under the lock: the pusher must not write into the middle of this frame
         with LOCK: cid = next(CIDS); CLIENTS[cid] = s; s.sendall(hello)
@@ -835,7 +841,9 @@ class H(BaseHTTPRequestHandler):
                     continue
                 r = {"type": t}
                 if isinstance(m.get("id"), int): r["id"] = m["id"]
-                e = prime(cid, m, r, "draining" if t == "drain" else "priming") if t != "ping" else None
+                if t == "ping": e = None
+                elif may_control: e = prime(cid, m, r, "draining" if t == "drain" else "priming")
+                else: e = "key_not_allowed"
                 r["ok"] = e is None
                 if e: r["error"] = e
                 with LOCK: s.sendall(frame(json.dumps(r)))

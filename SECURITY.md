@@ -30,7 +30,7 @@ The doser is built for the **home network**. What it protects:
 
 - **Access:** own admin password (PBKDF2 hash), sessions in RAM ("stay signed in" ones stored
   only as SHA-256), cookie with `SameSite=Lax`, changing browser requests only from the device's own pages, throttling of
-  password guessing, API keys stored only as SHA-256.
+  password guessing, API keys stored only as SHA-256 and limited to reading, control or everything.
 - **Device secret per device** in the `fctry` partition; the device password (rating plate,
   setup Wi-Fi) and the engineering key are derived from it. Firmware images contain no secret
   and may be public.
@@ -50,8 +50,8 @@ Known limits, deliberately accepted:
   a VPN for remote access.
 - **No secure boot, no flash encryption.** Anyone holding the device can read out the flash
   (including the device secret) and install their own firmware.
-- **Firmware images are not signed.** Whoever is signed in as admin or holds an API key can
-  install any firmware – protect password and keys accordingly.
+- **Firmware images are not signed.** Whoever is signed in as admin or holds an API key that may do
+  everything can install any firmware – protect password and keys accordingly.
 - **MQTT without TLS** sends credentials and commands in clear text. "Allow control via MQTT"
   lets anyone with write access to the topics start pumps – only enable it with a protected
   broker.
@@ -59,6 +59,7 @@ Known limits, deliberately accepted:
 ## Advice for owners
 
 - Choose an admin password that is not used anywhere else.
-- Delete unused API keys; treat backups "with passwords" like passwords.
+- Give an API key only the access it needs ("Control" is enough for Home Assistant) and delete unused
+  ones; treat backups "with passwords" like passwords.
 - Keep the firmware up to date.
 - Never publish passwords, API keys or engineering keys in issues or logs.

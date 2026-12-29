@@ -118,11 +118,11 @@ The CI also runs these checks; locally from the repository root:
 |---|---|---|
 | Translations | `python3 components/lgal_core/tools/check_translations.py` | a `lang/*.json` of the doser or of the core misses a key, has an unknown one or other placeholders (`{n}` …) than English; the code calls `t('…')` with a key English does not define |
 | Python tools | `python3 -m pytest tests/tools` | the pumps stored at provisioning are wrong; the acceptance script (`tools/acceptance.py`) no longer finds against the mock what it should (locked API, a stored crash, a driver that does not answer, a changed setting, a test dose, an update to the other partition), or the long-term test (`tools/endurance.py`) matches the planned doses with the history wrongly or misses a restart or a driver that does not answer |
-| Mock contract | `python3 -m pytest tests/tools/test_api_contract.py` (part of the Python tools) | the web pages call an API path or method the firmware does not register; the mock (`tools/mock/`) does not answer a firmware route, knows a path the firmware does not have, or answers a field or sends an error code that occurs nowhere in the firmware sources; over the WebSocket the status frame and the replies to ping, priming, an unknown type and broken JSON have other fields or another shape than the firmware's (the end-to-end tests run against the mock only, so a mock that drifts from the firmware would let them pass while the device fails) |
+| Mock contract | `python3 -m pytest tests/tools/test_api_contract.py` (part of the Python tools) | the web pages call an API path or method the firmware does not register; the mock (`tools/mock/`) does not answer a firmware route, knows a path the firmware does not have, or answers a field or sends an error code that occurs nowhere in the firmware sources; over the WebSocket the status frame and the replies to ping, priming, an unknown type and broken JSON have other fields or another shape than the firmware's; an API route does not ask for the sign-in; the mock wants another access of an API key for a route than the firmware (the end-to-end tests run against the mock only, so a mock that drifts from the firmware would let them pass while the device fails) |
 | Image size | `python3 components/lgal_core/tools/check_image_size.py build-d5v1-N8R8` | the app image fills more than 85 % of its OTA slot (an image too large cannot be installed over the air, and the slot size cannot be changed by OTA) |
 | ESLint | `npm ci --prefix components/lgal_core/tests/lint`, then `components/lgal_core/tests/lint/node_modules/.bin/eslint -c components/lgal_core/tests/lint/eslint.config.js components/webui/www` | the web UI uses an undefined name, has an unused variable or another error ESLint recommends against (no build step would find it) |
 | cppcheck | `tests/lint/cppcheck.sh` (needs cppcheck) | the firmware sources have a warning, performance or portability finding; findings checked and found false are listed with their reason in `tests/lint/cppcheck-suppressions.txt` |
-| End-to-end (web UI) | `npm ci --prefix tests/e2e`, once `npx --prefix tests/e2e playwright install chromium webkit firefox`, then `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) or Firefox one of these does not work: sign-in and an expired session (back to the same page after signing in), stay signed in and sign out everywhere, the wait after too many wrong passwords, overview, pump page (daily amount, dose and stopping it, hold to fill, pump tube replaced, emptying and filling the tube in pro, a boost above the daily limit), pump settings (container refilled or changed or not tracked, the amount since empty and making it up after refilling over days or, for a plan that does not run every day, over doses, pausing at an empty container, name, operation off or manual only, fine-tuning with its hint in the simple view), what the simple and the pro view show, the complete calibration (measure, apply, implausible value, discard), schedules (single times, weekdays, every N days, catch-up, invalid amount, spread doses turned into single times, a plan above the daily limit refused, export and import into another pump), boost over days and over doses (the preview counts the doses; a plan that does not run every day takes doses, over days one dose or none), lock time rules (invalid rules refused, a rule that collides with the schedules refused with the doses, a manual dose during a lock is refused with the time or waits), board v1.1 without or with too low 24 V supply (banner, every start refused, voltage on the maintenance page), dialogs (modal, focus, Escape), history (chart with the values of a day under the pointer, the text of every kind of event, event list with filters, paging and CSV export), settings (language, theme, time and time zone, status LED, admin password and API keys (copied over plain HTTP too), network with static addresses, Wi-Fi search and a Wi-Fi test over Wi-Fi, MQTT with an own CA and moving the topics), firmware updates (file, release, channel, update source, URL, another one right after an update, a failed update, restart, factory reset), backup and restore, the engineering area locked and unlocked (values checked and saved, tubes, diagnosis, clock aging by hand, history retention, EEPROM test, danger zone, channel population with restart: the pump is gone everywhere), the setup wizard from the factory state (Wi-Fi search, a wrong and a right password, an own POSIX time zone and time server), the emergency page `/recovery` (device data, firmware upload, reboot), device name and host name, a lost live connection (reconnects by itself; priming stops), a device that does not answer (the page says so, asks one question at a time and recovers), data right after loading, or the phone layout (no sideways scrolling, no clipped button in any of the 9 languages); a page logs an error or runs a script that did not come with the firmware; axe-core finds a WCAG 2.1 AA problem (contrast, missing names of fields and buttons) on a page (the engineering area locked and unlocked included), the sign-in, the setup or a dialog, in the light or the dark theme |
+| End-to-end (web UI) | `npm ci --prefix tests/e2e`, once `npx --prefix tests/e2e playwright install chromium webkit firefox`, then `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) or Firefox one of these does not work: sign-in and an expired session (back to the same page after signing in), stay signed in and sign out everywhere, the wait after too many wrong passwords, overview, pump page (daily amount, dose and stopping it, hold to fill, pump tube replaced, emptying and filling the tube in pro, a boost above the daily limit), pump settings (container refilled or changed or not tracked, the amount since empty and making it up after refilling over days or, for a plan that does not run every day, over doses, pausing at an empty container, name, operation off or manual only, fine-tuning with its hint in the simple view), what the simple and the pro view show, the complete calibration (measure, apply, implausible value, discard), schedules (single times, weekdays, every N days, catch-up, invalid amount, spread doses turned into single times, a plan above the daily limit refused, export and import into another pump), boost over days and over doses (the preview counts the doses; a plan that does not run every day takes doses, over days one dose or none), lock time rules (invalid rules refused, a rule that collides with the schedules refused with the doses, a manual dose during a lock is refused with the time or waits), board v1.1 without or with too low 24 V supply (banner, every start refused, voltage on the maintenance page), dialogs (modal, focus, Escape), history (chart with the values of a day under the pointer, the text of every kind of event, event list with filters, paging and CSV export), settings (language, theme, time and time zone, status LED, admin password and API keys (what they may do, copied over plain HTTP too), network with static addresses, Wi-Fi search and a Wi-Fi test over Wi-Fi, MQTT with an own CA and moving the topics), firmware updates (file, release, channel, update source, URL, another one right after an update, a failed update, restart, factory reset), backup and restore, the engineering area locked and unlocked (values checked and saved, tubes, diagnosis, clock aging by hand, history retention, EEPROM test, danger zone, channel population with restart: the pump is gone everywhere), the setup wizard from the factory state (Wi-Fi search, a wrong and a right password, an own POSIX time zone and time server), the emergency page `/recovery` (device data, firmware upload, reboot), device name and host name, a lost live connection (reconnects by itself; priming stops), a device that does not answer (the page says so, asks one question at a time and recovers), data right after loading, or the phone layout (no sideways scrolling, no clipped button in any of the 9 languages); a page logs an error or runs a script that did not come with the firmware; axe-core finds a WCAG 2.1 AA problem (contrast, missing names of fields and buttons) on a page (the engineering area locked and unlocked included), the sign-in, the setup or a dialog, in the light or the dark theme |
 
 The end-to-end tests start their own mocks on ports 8771 to 8775 (8772 in the factory state,
 `MOCK_FACTORY=1`; 8773 and 8774 as board v1.1 with 8 V and 18 V supply, `MOCK_BOARD_REV=1.1
@@ -369,22 +369,33 @@ the target right away; password, API keys and engineering live in the web UI.
   (settings → sign-in) ends every session, stored ones included. API keys stay valid.
 - **API keys** (max. 4) for apps, Home Assistant and scripts, header `X-API-Key: lgal_…` or
   `Authorization: Bearer lgal_…`. The key is shown only once; only its SHA-256 is stored. Keys
-  survive restarts and password changes.
+  survive restarts and password changes. What a key may do is chosen when it is created:
+
+  | Access | Allows |
+  |---|---|
+  | `read` (Read only) | see all values, also live over the WebSocket; changes nothing |
+  | `control` (Control, the default) | additionally operate the device: dose, prime and drain, schedules, lock times, pump settings, time, name, LED, restart and the updates of the update source. Enough for Home Assistant |
+  | `full` (Everything) | additionally network, MQTT, update channel and daily check, upload firmware files, read or delete the crash report and, with the engineering key, the engineering area |
+
+  Anything else gets 403 `key_not_allowed`. The access of a key stays as it is; for another one
+  create a new key and delete the old one. Keys from before firmware 0.1.8 keep everything, and a
+  firmware before 0.1.8 does not know the steps: after going back to one every key may do
+  everything.
 - **Failed attempts:** 5 free, then a wait per IP from 1 s, doubling up to 300 s. An IP is only
   forgotten after 1 h of quiet; if all 8 slots are taken, further IPs share one common wait
   (many addresses slow each other down).
 - **Forgotten password:** hold the button for 3 s → setup Wi-Fi. Connected through it, `/login`
   can set a new admin password with the device password. Settings, schedules and calibration
   are kept.
-- **Engineering** (manufacturer only): tap the firmware version in the web UI footer
-  7 times, key per device derived
-  from the device secret (`tools/ap_password.py --engineering`). It applies to the signed-in
-  session and locks 15 min after the last engineering request. With an API key, additionally
-  the header `X-Engineering-Key`. On start the web UI locks an unlock that does not come from
-  the same browser tab – a closed tab therefore stays locked.
+- **Engineering** (manufacturer only): tap the firmware version in the web UI footer 7 times, key
+  per device derived from the device secret (`tools/ap_password.py --engineering`). It applies to
+  the signed-in session and locks 15 min after the last engineering request. With an API key that
+  may do everything, the header `X-Engineering-Key` opens it for that request. On start the web UI
+  locks an unlock that does not come from the same browser tab – a closed tab therefore stays
+  locked.
 
 Browser pages without sign-in redirect to the sign-in (`login?next=…`); API calls answer 401
-`unauthorized` or 403 `engineering_locked`.
+`unauthorized`, 403 `key_not_allowed` or 403 `engineering_locked`.
 
 The pages name every address relative to the start page (`api/v1/…`, `ui/…`, `login`), and the
 device's redirects are relative too. So the web UI also works behind a proxy path, as Home Assistant
@@ -464,8 +475,9 @@ for `wlan` without SSID.
 
 ## WebSocket (M4)
 
-**`/api/v1/ws`** for live values, priming and draining. Sign-in as for the REST API (session cookie or
-API key header). Messages are JSON text frames.
+**`/api/v1/ws`** for live values, priming and draining. Sign-in as for the REST API (session cookie
+or API key header). An API key that only reads gets the live values and may ping; every other
+message is answered with `key_not_allowed`. Messages are JSON text frames.
 
 | Topic | Behaviour |
 |---|---|
@@ -520,7 +532,7 @@ changed in the brand repository or the core, never overridden here.
 | Status LED | In the settings for everyone: what the LED shows right now, the meaning of the colours and the night mode (time window, ready light at night off / 10 / 25 / 50 %). |
 | Network | In the settings: status (active interface, LAN and Wi-Fi address, signal, setup Wi-Fi, countdown to the Wi-Fi fallback) for everyone. Pro only: interface (automatic / LAN only / Wi-Fi only), DHCP or static addresses per interface (prefilled with the current ones), Wi-Fi scan, password, connection test and save; if the static LAN address changes, the page names the new one. A device on Wi-Fi leaves its network for the test: the page says so first, then waits until the device is back and shows the result. |
 | MQTT | In the settings: connection status with the last error (host name, unreachable, TLS, sign-in) for everyone. Pro only: broker and port, encryption (none / TLS with public certificate / TLS with own CA certificate incl. upload, replace, remove), user and password, base topic, Home Assistant discovery with prefix, "Allow control via MQTT" with a warning and the list of topics. See [MQTT / Home Assistant](#mqtt--home-assistant-m6). |
-| Sign-in | In the settings: change the password (or set it for the first time) and sign out for everyone; API keys (list, create with one-time display and copy, delete) only in pro. `/login` stays for sign-in and the forgotten password. |
+| Sign-in | In the settings: change the password (or set it for the first time) and sign out for everyone; API keys (list, create with a choice of what the key may do, one-time display and copy, delete) only in pro. `/login` stays for sign-in and the forgotten password. |
 | Maintenance | Firmware version, build date, address, uptime and a hint after a rollback for everyone; only with an [update source](#ota-update) the card "Updates": installed and available version (badge "Up to date" / "New: x.y.z"), time of the last check, link "What's new", "Check for updates", "Install x.y.z" with confirmation and progress, switch "Check daily", pro only: update channel stable/beta (beta with a warning, then a "Beta" badge and notice in every view); firmware update by `.bin` upload with progress (locked while a pump runs), afterwards the page waits for the restart and reloads; restart with confirmation; factory reset with the admin password entered again; licenses (GPLv3 and third-party software). Pro only: warning while http is allowed for updates, storage and OTA state, MAC, last reset reason, memory, log and crash report (download, delete). |
 | View | **Simple** / **Pro**, stored per browser. Only in pro: detailed schedules, pump fine-tuning (speed, retract, daily limit), rules between pumps (lock times, queueing, power cut) plus network and MQTT settings, time server and API keys. What is set in pro stays active in simple. |
 | Live values | Over WebSocket; without a connection the page polls every second. When the device does not answer, a question ends after 20 s with "No connection to the device", a change after 60 s, and the page only asks again when the last answer is there or its time is over. |
@@ -569,9 +581,10 @@ python3 tools/ota_upload.py lgal-doser-xxxx.local --key    # asks for an API key
 
 Sign-in: what is typed in does not show. For scripts the tool takes `LGAL_API_KEY` or
 `LGAL_PASSWORD` from the environment; a value right after `--key` or `--password` works too, but
-stays in the history of the shell. A new device needs its admin password from the setup first
-(steps 1 and 2); updates work from then on, also before the rest of the setup is done. With a
-password the script signs in again by itself after the restart.
+stays in the history of the shell. The API key has to be one that may do everything. A new device
+needs its admin password from the setup first (steps 1 and 2); updates work from then on, also
+before the rest of the setup is done. With a password the script signs in again by itself after the
+restart.
 
 Procedure and protection:
 - The image is checked before writing (ESP32-S3, project name `lgal_doser`, flash size, board) and
@@ -677,8 +690,10 @@ python3 tools/acceptance.py lgal-doser-xxxx.local --dose 1:2                # as
   for you to read.
 
 The script asks for the admin password, or takes `LGAL_API_KEY` or `LGAL_PASSWORD` from the
-environment, and the engineering key only from there (`LGAL_ENG_KEY`). So that a secret does not
-stay in the shell history, read it into the environment instead of typing it into the command:
+environment, and the engineering key only from there (`LGAL_ENG_KEY`). An API key that only reads is
+enough for the checks; `--dose` needs one for control, `--ota` and the engineering key one that may
+do everything. So that a secret does not stay in the shell history, read it into the environment
+instead of typing it into the command:
 
 ```bash
 read -rs LGAL_ENG_KEY && export LGAL_ENG_KEY    # type the key (it does not show), then Enter
@@ -726,11 +741,13 @@ Sign-in and exit codes as in the acceptance test.
 
 ## API
 
-All endpoints need a session or an API key (see [Access](#access)). Reachable without sign-in:
+All endpoints need a session or an API key (see [Access](#access)): a key that only reads for GET,
+one for control when a request changes something, one that may do everything where the table says
+"full access" and for all endpoints that need the engineering unlock. Reachable without sign-in:
 `/login`, `/setup`, `/api/v1/auth/status`, `/api/v1/auth/login`, `/api/v1/auth/claim`,
-`/api/v1/auth/recover` and `GET /api/v1/system/language`. Before the initial setup is completed
-only the setup is open (409 `setup_required`, see [Access](#access)). The `engineering` endpoints and all `/api/v1/hw/…` endpoints
-additionally need the engineering unlock.
+`/api/v1/auth/recover` and `GET /api/v1/system/language`. Before the initial setup is completed only
+the setup is open (409 `setup_required`, see [Access](#access)). The `engineering` endpoints and all
+`/api/v1/hw/…` endpoints additionally need the engineering unlock.
 
 **Parameters:** a query parameter that is not given keeps its value (settings) or takes its
 default. A number that is malformed, empty or out of range, a text that is too long and an unknown
@@ -759,17 +776,17 @@ setup and `/recovery` pages and in the settings of the web UI.
 | GET | `/apple-touch-icon.png`, `/apple-touch-icon-precomposed.png` | home screen icon (as `/ui/apple-touch-icon.png`, which every page names; Safari asks for these paths on its own) |
 | GET | `/login` | sign-in, forgotten password (setup Wi-Fi), first own password |
 | GET | `/api/v1/net/status` | active interface, LAN, Wi-Fi (state, RSSI, failure reason), setup Wi-Fi, `fallback_in_s` |
-| GET / PUT | `/api/v1/net/settings` | settings (JSON, see [Network](#network-m4)); PUT takes partial documents |
+| GET / PUT | `/api/v1/net/settings` | settings (JSON, see [Network](#network-m4)); PUT (full access) takes partial documents |
 | POST / GET | `/api/v1/net/scan` | start Wi-Fi scan / result (`idle\|running\|done\|failed`, strongest first) |
-| POST / GET | `/api/v1/net/wlan/test` | connection test `{"ssid","password"?,"dhcp",…}`, starts 1 s after the answer (over Wi-Fi the device cannot be reached meanwhile) / result (`ok` with `ip`, `failed` with `reason`) |
-| GET | `/api/v1/auth/status` | signed in?, password set?, this browser stays signed in (`remember`), how many do (`remembered`), engineering time left, recovery possible? |
+| POST / GET | `/api/v1/net/wlan/test` | full access: connection test `{"ssid","password"?,"dhcp",…}`, starts 1 s after the answer (over Wi-Fi the device cannot be reached meanwhile) / every key: result (`ok` with `ip`, `failed` with `reason`) |
+| GET | `/api/v1/auth/status` | signed in?, password set?, this browser stays signed in (`remember`), how many do (`remembered`), engineering time left, recovery possible?; with an API key what it may do (`access`) |
 | POST | `/api/v1/auth/login` | `{"password","remember"?}` → session cookie (`remember`: stay signed in for 90 days after the last use, also across restarts); without an admin password 409 `password_not_set` |
 | POST | `/api/v1/auth/claim` | `{"device_password","new","language"?}` first admin password, only while none is set; no session |
 | POST | `/api/v1/auth/logout` | end session |
 | POST | `/api/v1/auth/logout_all` | end every session, stored ones included (session); API keys stay valid |
 | POST | `/api/v1/auth/password` | `{"current","new"}` |
 | POST | `/api/v1/auth/recover` | `{"device_password","new"}`, only from the setup Wi-Fi |
-| GET / POST / DELETE | `/api/v1/auth/keys[?slot=1]` | list API keys / create `{"name"}` (after the initial setup) / delete |
+| GET / POST / DELETE | `/api/v1/auth/keys[?slot=1]` | list API keys / create `{"name","access"?}` (`read`, `control` = default, or `full`; after the initial setup) / delete (session) |
 | POST / DELETE | `/api/v1/auth/engineering` | `{"key"}` unlock / lock |
 | GET | `/api/v1/system/info` | model and board, version, partition, OTA status, network, memory, time, language, links; `board_rev` (`"1.1"`), `eeprom_ok` (`false` = the EEPROM does not answer) and on a board with 24 V sense `supply` (`{"state":"ok"\|"low"\|"missing","volts"}`) |
 | GET / POST | `/api/v1/system/language?lang=en\|de\|fr\|es\|it\|nl\|pl\|tr\|zh` | UI language |
@@ -783,15 +800,15 @@ setup and `/recovery` pages and in the settings of the web UI.
 | GET | `/flags.js` | flag icons of the languages and the styles of the language picker, for the pages and the web UI (without sign-in) |
 | GET | `/api/v1/system/log` | RAM log of the last ~32 KB |
 | POST | `/api/v1/system/reboot` | restart: running jobs stop first as with the stop button (the amount not pumped is credited, history `aborted`), new ones wait (`locked`, a scheduled dose runs after the restart); after 2 s at most it restarts anyway |
-| GET / DELETE | `/api/v1/system/coredump` | last crash dump (ELF) / delete |
+| GET / DELETE | `/api/v1/system/coredump` | full access: last crash dump (ELF) / delete |
 | POST | `/api/v1/system/factory_reset` | `{"password":"…"}` – factory reset with restart; only with a browser session (no API key) and the admin password, failed attempts count as for sign-in (403 `wrong_password`, 429 `too_many_attempts`) |
-| POST | `/api/v1/ota/firmware` | firmware upload (raw `.bin`); 409 `pump_running` / `ota_in_progress` / `ota_unconfirmed` (the last update is still being checked, see [OTA update](#ota-update)) |
+| POST | `/api/v1/ota/firmware` | full access: firmware upload (raw `.bin`); 409 `pump_running` / `ota_in_progress` / `ota_unconfirmed` (the last update is still being checked, see [OTA update](#ota-update)) |
 | GET | `/api/v1/ota/release` | last check of the update source: `{"source","channel"(null = no choice),"board","variant","current","auto_check","checking","checked_at"(null = not yet / clock unknown),"latest"(null = unknown),"available","notes"?,"error"?,"detail"?}` |
 | POST | `/api/v1/ota/release/check` | check the source now → 202 `started` (result at `GET /api/v1/ota/release`); 400 `no_source` |
 | POST | `/api/v1/ota/release/install` | install a newer version of the source → 202 `started`, progress at `GET /api/v1/ota/status`; errors there e.g. `no_update`, `sha256_mismatch`, `manifest_invalid`, `no_build`; 409 as for the upload |
 | POST | `/api/v1/ota/url` | engineering. `{"url":"https://…"}` → 202 `started`, the device downloads itself; 400 `invalid_url` / `http_not_allowed`, 409 as for the upload |
 | GET | `/api/v1/ota/status` | `{"state":"idle\|running\|failed\|rebooting","source":"api\|mqtt","http","received","total","error"?,"detail"?}` |
-| GET / PUT | `/api/v1/ota/settings` | `{"source","channel","auto_check","allow_http"}`; `auto_check` `true` by default, `allow_http` `false` by default. `channel` `"stable"` (factory setting) or `"beta"`, `null` while there is no choice; 409 `no_channel` then. `source` and `allow_http` only change with engineering (`source` or `channel` changed → immediate check) |
+| GET / PUT | `/api/v1/ota/settings` | `{"source","channel","auto_check","allow_http"}`; `auto_check` `true` by default, `allow_http` `false` by default. `channel` `"stable"` (factory setting) or `"beta"`, `null` while there is no choice; 409 `no_channel` then. PUT needs full access; `source` and `allow_http` only change with engineering (`source` or `channel` changed → immediate check) |
 | GET | `/api/v1/pumps` | status, calibration, retract, limit, container, tube of all pumps; `fitted` = fitted; `last` = the last run, with the `result` `fault` its cause in `fault` (as in the [history](#history-m6)) |
 | POST | `/api/v1/pumps/dose?pump=1&ml=1.5` | dose (optional `tier=0..2`, another value: 400 `invalid_param`). During a lock time: 409 `collision_lock` with `retry_at`/`retry_local`, `pump` (holding the lock) and `ask`, or 202 `queued` (lock rule "queue"). With the rule "ask" the caller repeats it with `lock=queue` (wait) or `lock=override` (dose anyway); `lock=` is refused (400) with any other rule |
 | POST | `/api/v1/pumps/stop?pump=1..5` | soft stop, the retract still runs; discards a queued dose. One pump at a time, as in the web UI (`pump=0` is refused) |
@@ -809,8 +826,8 @@ setup and `/recovery` pages and in the settings of the web UI.
 | DELETE | `/api/v1/history` | delete the history and reset today's amounts and skipped doses (engineering) |
 | GET | `/api/v1/backup?secrets=0\|1` | backup of the whole configuration (engineering, see [Backup](#backup-m6)) |
 | POST | `/api/v1/backup?parts=system,network,pumps,engineering,mqtt,auth` | restore a backup (engineering); everything checked first, then the chosen parts applied; 409 `pump_busy` while a pump runs, 409 with the reason when the schedules would not fit afterwards (see [Backup](#backup-m6)) |
-| GET / PUT | `/api/v1/mqtt` | MQTT settings (without password, `password_set`), base topic and port in use, `name_topic` (base topic with the current host name), connection status `disabled\|connecting\|connected` with the last error, CA info; PUT partial, leave out the password = keep, `""` = delete; the answer comes at once, the connection changes in the background |
-| PUT / DELETE | `/api/v1/mqtt/ca` | CA certificate(s) as PEM text in the body (max. 8 KB, checked) or remove (409 `ca_in_use` while TLS "own CA certificate" is active); only a connection that uses it is interrupted |
+| GET / PUT | `/api/v1/mqtt` | MQTT settings (without password, `password_set`), base topic and port in use, `name_topic` (base topic with the current host name), connection status `disabled\|connecting\|connected` with the last error, CA info; PUT (full access) partial, leave out the password = keep, `""` = delete; the answer comes at once, the connection changes in the background |
+| PUT / DELETE | `/api/v1/mqtt/ca` | full access: CA certificate(s) as PEM text in the body (max. 8 KB, checked) or remove (409 `ca_in_use` while TLS "own CA certificate" is active); only a connection that uses it is interrupted |
 | GET / POST | `/api/v1/engineering/dosing?…` | engineering: `retract_rev`, `calib_ml`, `tier1_rpm`…`tier3_rpm`, `prime_max_s`, `prime_heartbeat_ms`, `min_dose_ml`, `tube_life_h`, `limit_mode=calendar_day\|rolling_24h`, `warn_days` (warning when the container lasts fewer days, default 7), `low_days` (alarm "almost empty", default 4; 0 = off each, alarm at most equal to warning); 409 `dose_too_small` with the pump (see below) for a `min_dose_ml` above a dose of a saved schedule, and 409 `speed_too_high` for a speed that a pump cannot reach with its microsteps (`pump`, and `max_rpm` = the highest speed it can, see [step clocks](#hardware-m1)); nothing is changed then |
 | GET / PUT | `/api/v1/pumps/schedule?pump=1` | schedule of a pump (JSON, see below) + time grid `grid_min` + today's doses |
 | GET | `/api/v1/pumps/boost?pump=1&days=3` | preview of a boost started now over `days=1..30` or `doses=1..100`: `doses` = scheduled doses of the period (0 = none, the start answers `no_slots`), `end_utc`/`end_local` = its end (days: now + days × 24 h, doses: the last of them) |
@@ -1079,7 +1096,7 @@ part of it. Selectable on export:
 | Variant | Content |
 |---|---|
 | without passwords | no Wi-Fi and MQTT password, no credentials; on restore the stored Wi-Fi password stays if the network (SSID) is the same, and the MQTT password for the same broker and user |
-| with passwords | additionally Wi-Fi and MQTT password (clear text) plus admin password and API keys (only as PBKDF2 or SHA-256 hash, as stored in the device) |
+| with passwords | additionally Wi-Fi and MQTT password (clear text) plus admin password and API keys with their access (only as PBKDF2 or SHA-256 hash, as stored in the device) |
 
 On restore the page shows device, firmware and date of the backup and lets you choose the parts;
 network and credentials are deselected beforehand. The firmware checks the whole document
