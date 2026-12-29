@@ -19,6 +19,10 @@
 # the tagged commit as well; it runs next to the build.
 # The images hold no secret: every device keeps its own in the factory
 # partition (tools/provision.py).
+# The actions are pinned to commits, because this workflow publishes the firmware every device installs
+# and a tag such as v7 can be moved. For a newer one take the commit of its version from
+#   git ls-remote --tags https://github.com/actions/checkout
+# and change the version behind it as well.
 name: Release
 on:
   push:
@@ -35,7 +39,7 @@ jobs:
         run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: true  # brand/: the logo and the shared web design; components/lgal_core: the shared core
       - uses: ./components/lgal_core/.github/actions/esp-idf
@@ -51,7 +55,7 @@ jobs:
           . "$IDF_PATH/export.sh"
           pip install -q esp-idf-sbom==1.5.0
           tools/release.sh
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dist
           path: dist/
@@ -69,11 +73,11 @@ jobs:
         run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gh ca-certificates python3 git
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0  # tags and history for the release notes
           submodules: true  # components/lgal_core: the tools
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: dist
           path: dist
