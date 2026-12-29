@@ -67,6 +67,7 @@ add({
     'res.interrupted': 'interrupted (device off), counted in full',
     'act.dosing': 'Dose', 'act.priming': 'Filling', 'act.calibrating': 'Calibration', 'act.draining': 'Emptying',
     'pset.title': 'Settings', 'pset.name': 'Name', 'pset.name.ph': 'e.g. KH or Calcium', 'pset.mode': 'Operation',
+    'pset.name.long': 'Name: at most 23 bytes (umlauts count twice)',
     'pset.recal': 'Calibration reminder', 'pset.recal.off': 'Off', 'pset.recal.m': '{m} mon.',
     'pset.recal.hint': 'Warns when the last calibration is older. The pump tube wears and the amount per turn drifts.',
     'mode.auto': 'Automatic', 'mode.manual_only': 'Manual only', 'mode.disabled': 'Off',
@@ -594,6 +595,10 @@ function recalOptions(cur) {
   return ms.map(m => [m, m ? t('pset.recal.m', { m }) : t('pset.recal.off')]);
 }
 
+// The device takes names of up to 23 bytes; maxlength counts characters
+const kMaxName = 23;
+const nameTooLong = s => new TextEncoder().encode(s.trim()).length > kMaxName;
+
 // Form values of the settings as the device has them
 const settingsOf = p => ({
   name: p.name, mode: p.mode, tier: p.speed.tier, retract: p.retract.setting,
@@ -659,6 +664,7 @@ function SettingsCard({ p, pro }) {
   });
   const save = e => {
     e.preventDefault();
+    if (nameTooLong(f.name)) { msg.err(t('pset.name.long')); return; }
     const q = settingsChanges(f, p, pro);
     if (!q) { msg.err({ code: 'invalid_param' }); return; }
     api('POST', 'api/v1/pumps/settings?' + qs({ pump: p.pump, ...q }))
@@ -668,7 +674,8 @@ function SettingsCard({ p, pro }) {
   return html`<section class="card"><h2>${t('pset.title')}</h2>
     <form onSubmit=${save}>
       <label class="field">${t('pset.name')}
-        <input type="text" maxlength="23" value=${f.name} placeholder=${t('pset.name.ph')} onInput=${e => set({ name: e.target.value })}/></label>
+        <input type="text" maxlength=${kMaxName} class=${nameTooLong(f.name) ? 'bad' : ''} value=${f.name}
+          placeholder=${t('pset.name.ph')} onInput=${e => set({ name: e.target.value })}/></label>
       <div class="field"><span class="lbl">${t('pset.mode')}</span>
         <${Seg} value=${f.mode} onChange=${v => set({ mode: v })} options=${['auto', 'manual_only', 'disabled'].map(m => [m, t('mode.' + m)])}/>
         <span class="mut small">${t('mode.hint.' + f.mode)}</span></div>

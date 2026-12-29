@@ -342,6 +342,25 @@ test('name: an emptied field takes the name away', async ({ page, cleanup }) => 
   await restore();
 });
 
+// The device takes 23 bytes, and an umlaut has two
+test('name: too long with umlauts', async ({ page, cleanup }) => {
+  await open(page, '#/pump/1');
+  const restore = cleanup(await keep(page, 1));
+  const before = (await pumpOf(page, 1)).name;
+  const s = card(page, 'Settings'), name = s.getByRole('textbox', { name: 'Name' });
+  await expect(name).not.toHaveClass(/bad/);
+  await name.fill('Zusätze für Großpolyper');  // 23 characters, 26 bytes
+  await expect(name).toHaveClass(/bad/);
+  await s.getByRole('button', { name: 'Save' }).click();
+  await expect(s.locator('.msg.err')).toHaveText('Name: at most 23 bytes (umlauts count twice)');
+  expect((await pumpOf(page, 1)).name).toBe(before);
+  await name.fill('Zusätze: Großpolypen');  // 20 characters, 22 bytes
+  await expect(name).not.toHaveClass(/bad/);
+  await saveSettings(page);
+  expect((await pumpOf(page, 1)).name).toBe('Zusätze: Großpolypen');
+  await restore();
+});
+
 test('manual only: the schedule and boosts pause, manual doses still run', async ({ page, cleanup }) => {
   await open(page, '#/pump/1');
   const restore = cleanup(await keep(page, 1));
