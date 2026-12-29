@@ -42,6 +42,8 @@ All notable changes to the LGAL Doser firmware. The format follows
   and MQTT, uploads firmware files, reads the crash report and, with the engineering key, opens the
   engineering area. Existing keys keep everything: to limit one, create a new key and delete the old one.
   What a key may not do gets 403 `key_not_allowed`.
+- The long-term test (`tools/endurance.py`, with the engineering key) names the tasks of the firmware with
+  the least stack left and warns below 300 bytes. A task that runs out of stack restarts the device.
 
 ### Changed
 

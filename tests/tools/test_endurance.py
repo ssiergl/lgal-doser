@@ -116,6 +116,28 @@ def test_a_dose_may_wait_for_a_lock_time():
     assert r.lines[0][:2] == ("FAIL", "pump 1") and r.lines[0][2].startswith("0 of 1 doses"), r.lines
 
 
+def test_a_task_close_to_overflowing_its_stack():
+    def report(*samples):
+        run = endurance.Run(Answers({
+            "/api/v1/pumps": {"pumps": []}, "/api/v1/schedule/locks": {}, "/api/v1/engineering/scheduler": {},
+            "/api/v1/hw/status": {}, "/api/v1/engineering/telemetry": {},
+        }))
+        run.dev.eng_key = "x"
+        for stacks in samples:
+            run.dev.answers["/api/v1/engineering/telemetry"] = {
+                "stacks": [{"task": t, "free": n} for t, n in stacks.items()]}
+            run.slow({})
+        r = Lines()
+        run.evaluate_hardware(r)
+        return {name: (kind, detail) for kind, name, detail in r.lines}["stack reserve"]
+
+    calm = {"ipc0": 412, "httpd": 1208, "motion": 1636, "sched": 2592}
+    assert report(calm) == ("PASS", "tightest tasks: ipc0 412 bytes, httpd 1208 bytes, motion 1636 bytes")
+    # after a restart the device counts from the start again: the least of the whole run counts
+    assert report(calm, {**calm, "httpd": 299}, calm) == ("WARN", "close to overflowing: httpd 299 bytes")
+    assert report({**calm, "httpd": 300})[0] == "PASS"
+
+
 def test_live_watch_pings(monkeypatch):
     sent = []
 
@@ -190,6 +212,7 @@ def test_hardware_with_the_engineering_key(device):
     assert code == 1, out
     assert r["driver 4"][0] == "FAIL"           # the mock's driver 4 does not answer
     assert r["UART bus A"][0] == "PASS" and r["chip temperature"][0] == "PASS", out
+    assert r["stack reserve"][0] == "PASS", out
     # the engineering area is locked again afterwards
     assert json.loads(device.call("GET", "/api/v1/auth/status")[2])["engineering"] is False
 

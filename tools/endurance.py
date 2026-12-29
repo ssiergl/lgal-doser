@@ -14,8 +14,8 @@ Checked: restarts (and their reason), a new core dump, outages and response time
 and its trend, clock (valid, NTP sync, difference to this computer), network interface, 24 V
 supply (board v1.1), the live connection (WebSocket frames, drops, longest gap), alarms, and
 per pump that every scheduled dose ran, how much it dosed or why it was skipped. With the
-engineering key also the drivers, the UART error rate, the chip temperature and the history
-storage. Ctrl-C ends the run early and checks what was recorded so far.
+engineering key also the drivers, the UART error rate, the chip temperature, the stack reserve of
+every task and the history storage. Ctrl-C ends the run early and checks what was recorded so far.
 
 Sign-in as in tools/acceptance.py: LGAL_API_KEY or LGAL_PASSWORD (otherwise asked), LGAL_ENG_KEY
 for the hardware. Exit code: 0 passed (warnings allowed), 1 a check failed, 2 the device cannot be
@@ -40,6 +40,7 @@ OUTAGE_FAIL_S = 180            # unanswered this long in one piece: failed
 LATENCY_WARN_S = 5.0
 HEAP_DROP_WARN = 16 * 1024     # free memory in the last hour this much below the first hour: a leak?
 LARGEST_BLOCK_WARN = 16 * 1024
+STACK_WARN = 300               # bytes; the web UI marks 512, but small tasks of ESP-IDF (ipc0) may never have more
 CLOCK_OFF_WARN_S = 10
 WS_GAP_WARN_S = 30             # the firmware pushes the status at least every 10 s
 WS_PING_S = 30                 # up to rc.2 a client that only listens is the first one closed when the sockets run out
@@ -207,6 +208,7 @@ class Run:
         self.uart = {}               # bus -> (first, last) counters
         self.temps = []
         self.dropped = []            # history_dropped values
+        self.stacks = {}             # task -> least stack ever left, in bytes
         self.max_delay_min = DEFAULT_MAX_DELAY_MIN
         self.lock_min = {}           # pump -> longest lock time to another pump seen
         self.slow_at = 0.0
@@ -317,6 +319,8 @@ class Run:
             if tel.get("chip_temp_c") is not None:
                 s["temp"] = tel["chip_temp_c"]
                 self.temps.append(tel["chip_temp_c"])
+            for t in tel.get("stacks") or []:  # least since the task started: a restart begins anew
+                self.stacks[t["task"]] = min(t["free"], self.stacks.get(t["task"], t["free"]))
             self.dropped.append((tel.get("storage") or {}).get("history_dropped", 0))
         except (OSError, ApiError, ValueError, LoginError, KeyError) as e:
             self.note(f"reading the plans or the hardware failed: {e}")
@@ -428,7 +432,9 @@ class Run:
             r.ok("WebSocket", f"{frames} frames, no drop, longest gap {gap:.0f} s")
 
         self.evaluate_doses(r, S)
+        self.evaluate_hardware(r)
 
+    def evaluate_hardware(self, r):
         r.section("Hardware (engineering)")
         if not self.dev.eng_key:
             r.skip("drivers, UART, temperature", "no LGAL_ENG_KEY")
@@ -443,6 +449,12 @@ class Run:
             (r.ok if err <= 0.01 * max(1, n) else r.warn)(f"UART bus {bus.split()[0]}", f"{n} transfers, {err} errors")
         if self.temps:
             r.ok("chip temperature", f"{min(self.temps):.0f} – {max(self.temps):.0f} °C")
+        if self.stacks:
+            tight = sorted((free, task) for task, free in self.stacks.items())
+            low = [x for x in tight if x[0] < STACK_WARN]
+            (r.warn if low else r.ok)(
+                "stack reserve", ("close to overflowing: " if low else "tightest tasks: ")
+                + ", ".join(f"{task} {free} bytes" for free, task in low or tight[:3]))
         if self.dropped and self.dropped[-1] > self.dropped[0]:
             r.warn("history storage", f"{self.dropped[-1] - self.dropped[0]} events dropped during the run")
 

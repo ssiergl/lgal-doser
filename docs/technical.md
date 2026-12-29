@@ -735,7 +735,9 @@ At the end it checks:
   A dose may start up to the longest lock time of its pump plus the longest delay of the scheduler
   (engineering value, 30 minutes when the script has no engineering key) after its slot.
 - **Hardware** (with `LGAL_ENG_KEY`): every fitted driver answers without a fault the whole run,
-  error rate of both UART buses during the run, chip temperature, no history events dropped.
+  error rate of both UART buses during the run, chip temperature, the stack every task of the
+  firmware had left at its tightest moment (less than 300 bytes is a warning), no history events
+  dropped.
 
 Sign-in and exit codes as in the acceptance test.
 
