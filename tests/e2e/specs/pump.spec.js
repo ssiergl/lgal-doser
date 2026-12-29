@@ -86,6 +86,17 @@ test('a running dose can be stopped', async ({ page }) => {
   await expect(card(page, 'Consumption').getByText(/^Dose · [\d.]+ ml · stopped$/)).toBeVisible();
 });
 
+test('last run: a dose that a power cut ended', async ({ page }) => {
+  await page.routeWebSocket(/./, () => {});  // no status push: it would bring the last run of the mock
+  await page.route('**/api/v1/pumps', async route => {
+    const j = await (await route.fetch()).json();
+    j.pumps[0].last = { result: 'interrupted', activity: 'dosing', target_ml: 5, done_ml: 5, at: 1794000000 };
+    await route.fulfill({ json: j });
+  });
+  await open(page, '#/pump/1');
+  await expect(page.locator('section.usage').getByText('Dose · 5 ml · interrupted (device off), counted in full')).toBeVisible();
+});
+
 // The driver notices it some revolutions after the start (the mock after a second)
 test('a motor that is not connected stops the dose, and the page says so', async ({ page, cleanup }) => {
   const connect = cleanup(() => page.request.post('/mock/motor?open=0'));

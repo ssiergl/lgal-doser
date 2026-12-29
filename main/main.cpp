@@ -379,6 +379,7 @@ extern "C" void app_main(void) {
     ESP_ERROR_CHECK(lgal::net::init(eth));
     lgal::captive::start();
     init_time();
+    doser::dosing::settle_interrupted();  // a dose that a power cut ended: needs the clock
     // Schedules: needs the dosing engine and the time zone
     if (doser::scheduler::init() != ESP_OK) ESP_LOGE(TAG, "Scheduler not ready");
     doser::mqtt_ha::init();

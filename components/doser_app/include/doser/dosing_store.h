@@ -26,9 +26,9 @@ esp_err_t save_engineering(const dose::Engineering& e);
 void load_settings(int pump, dose::PumpSettings* p);
 esp_err_t save_settings(int pump, const dose::PumpSettings& p);
 
-// false = no valid record found (s stays unchanged)
-bool load_state(int pump, dose::PumpState* s);
-esp_err_t save_state(int pump, const dose::PumpState& s);
+// false = no valid record found (s and running stay unchanged)
+bool load_state(int pump, dose::PumpState* s, dose::RunningDose* running);
+esp_err_t save_state(int pump, const dose::PumpState& s, const dose::RunningDose& running);
 
 const char* state_backend();  // "eeprom" / "nvs"
 

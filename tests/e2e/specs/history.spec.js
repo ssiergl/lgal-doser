@@ -165,6 +165,7 @@ test('events: the text of every kind', async ({ page }) => {
     [ev('dose', 1, 'schedule', 'success', { target_ml: 2.5, done_ml: 2.5 }), 'Dose · schedule', '2.5 ml', 'done', 'mut'],
     [ev('dose', 2, 'manual', 'aborted', { target_ml: 5, done_ml: 1.25 }), 'Dose · manual', '1.25 of 5 ml', 'stopped', 'err'],
     [ev('dose', 5, 'schedule', 'success', { target_ml: 2, done_ml: 2, from_empty: true }), 'Dose · schedule', '2 ml', 'done · container empty', 'err'],
+    [ev('dose', 3, 'schedule', 'interrupted', { target_ml: 5, done_ml: 5 }), 'Dose · schedule', '5 ml', 'interrupted (device off), counted in full', 'err'],
     [ev('dose', 1, 'api', 'heartbeat_lost', { target_ml: 4, done_ml: 1 }), 'Dose · API', '1 of 4 ml', 'stopped (connection)', 'err'],
     [ev('prime', 3, 'manual', 'aborted', { target_ml: 10, done_ml: 3 }), 'Filling · manual', '3 ml', 'stopped', 'err'],
     [ev('drain', 4, 'manual', 'success', { target_ml: 0, done_ml: 6.2 }), 'Emptying · manual', '6.2 ml', 'done', 'mut'],

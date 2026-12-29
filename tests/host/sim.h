@@ -52,7 +52,10 @@ int hw_saves[5];
 esp_err_t hw_err = ESP_OK;      // saving the driver configuration fails
 esp_err_t driver_err = ESP_OK;  // the driver does not answer when it is configured
 float boot_ul_per_rev[5];         // calibration in the stored settings at the start
+uint32_t boot_capacity_ul[5];     //   and the container size
 dose::PumpState stored[5];
+dose::RunningDose running[5];     // saved with it
+bool have_state[5];               // stored[] and running[] exist at the start
 std::vector<history::Event> events;  // recorded history (utc 0 = "now" on the device)
 
 void advance(int64_t dt_us) {
@@ -132,6 +135,7 @@ const history::Event* last_event(history::Kind k, int pump) {
 
 namespace doser::history {
 void record(const Event& e) { sim::events.push_back(e); }
+bool flush(uint32_t) { return true; }
 // newest first, like the store on the device
 size_t query(const Filter& f, bool (*cb)(const Event&, void*), void* ctx) {
     size_t hits = 0;
@@ -231,12 +235,19 @@ esp_err_t save_engineering(const dose::Engineering&) { return ESP_OK; }
 void load_settings(int i, dose::PumpSettings* p) {
     p->retract_mrev = -1;
     p->ul_per_rev = sim::boot_ul_per_rev[i];
+    p->capacity_ul = sim::boot_capacity_ul[i];
 }
 esp_err_t save_settings(int, const dose::PumpSettings&) { return sim::settings_err; }
-bool load_state(int, dose::PumpState*) { return false; }
-esp_err_t save_state(int pump, const dose::PumpState& s) {
+bool load_state(int pump, dose::PumpState* s, dose::RunningDose* running) {
+    if (!sim::have_state[pump]) return false;
+    *s = sim::stored[pump];
+    *running = sim::running[pump];
+    return true;
+}
+esp_err_t save_state(int pump, const dose::PumpState& s, const dose::RunningDose& running) {
     ++sim::saves[pump];
     sim::stored[pump] = s;
+    sim::running[pump] = running;
     return ESP_OK;
 }
 const char* state_backend() { return "sim"; }

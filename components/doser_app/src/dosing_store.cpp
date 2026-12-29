@@ -66,7 +66,7 @@ esp_err_t save_settings(int pump, const dose::PumpSettings& p) {
     return nvs_save(k, p);
 }
 
-bool load_state(int pump, dose::PumpState* s) {
+bool load_state(int pump, dose::PumpState* s, dose::RunningDose* running) {
     dose::Record r[3]{};  // EEPROM A, EEPROM B, NVS
     bool have[3] = {false, false, false};
     if (eeprom::present()) {
@@ -88,14 +88,15 @@ bool load_state(int pump, dose::PumpState* s) {
     if (best < 0) return false;
     s_slots[pump].seq = r[best].seq;
     *s = r[best].state;
+    *running = dose::running_dose(r[best]);
     ESP_LOGI(TAG, "Pump %d: state #%" PRIu32 " from %s", pump + 1, r[best].seq, best == 2 ? "NVS" : "EEPROM");
     return true;
 }
 
-esp_err_t save_state(int pump, const dose::PumpState& s) {
+esp_err_t save_state(int pump, const dose::PumpState& s, const dose::RunningDose& running) {
     Slots& sl = s_slots[pump];
     dose::Record r;
-    dose::seal(r, sl.seq + 1, s);
+    dose::seal(r, sl.seq + 1, s, running);
     esp_err_t err = ESP_ERR_NOT_FOUND;
     if (eeprom::present()) {
         err = eeprom::write(slot_addr(pump, sl.next), &r, sizeof(r));

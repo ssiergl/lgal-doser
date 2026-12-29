@@ -80,6 +80,11 @@ struct Status {
 
 esp_err_t init();  // after motion::init and eeprom::init
 
+// Once after init(), as soon as the clock is up and before anything can start a dose: a dose that a
+// power cut or a crash ended gets its entry in the history. Its amount stays booked in full (nobody
+// knows how much of it came out) and its lock time counts.
+void settle_interrupted();
+
 // Start guard of the device (24 V supply, lgal/supply.h; an update in progress):
 // returns the reason code that blocks every new job ("supply_missing",
 // "supply_low", "locked") or nullptr.

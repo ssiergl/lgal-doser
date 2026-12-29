@@ -170,6 +170,14 @@ void refill(PumpState& s, int32_t remaining_ul);
 const char* check_dose(uint32_t ul, const PumpSettings& p, const Engineering& e, const PumpState& s,
                        uint32_t used_today_ul);
 
+// A dose that runs. It is saved with the run state before the motor turns, and its end saves the
+// state without it: one that the start of the device finds was cut short by a power cut or a crash.
+struct RunningDose {
+    uint32_t ul = 0;      // its amount, 0 = none
+    uint8_t trigger = 0;  // who started it (dosing::Trigger)
+    bool timed = false;   // its start is in PumpState::last_end (the clock was valid)
+};
+
 // ---------------------------------------------------------------------------
 // Sealed record (A/B slots with sequence number and CRC32)
 struct Record {
@@ -177,7 +185,7 @@ struct Record {
     uint16_t version;
     uint16_t size;
     uint32_t seq;
-    uint32_t reserved;
+    uint32_t running;  // the running dose, see running_dose() (up to 0.1.7 always 0)
     PumpState state;
     uint32_t crc;
     uint32_t reserved2;
@@ -187,7 +195,8 @@ constexpr uint32_t kRecordMagic = 0x4C474453;  // "LGDS"
 constexpr uint16_t kRecordVersion = 1;
 
 uint32_t crc32(const void* data, size_t len, uint32_t crc = 0);
-void seal(Record& r, uint32_t seq, const PumpState& s);
+void seal(Record& r, uint32_t seq, const PumpState& s, const RunningDose& running = {});
+RunningDose running_dose(const Record& r);
 bool valid(const Record& r);
 // Index (0/1) of the newest valid slot, -1 if none is valid
 int newest(const Record& a, const Record& b);

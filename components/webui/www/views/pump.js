@@ -64,6 +64,7 @@ add({
     'res.success': 'done', 'res.aborted': 'stopped', 'res.heartbeat_lost': 'stopped (connection)',
     'res.max_duration': 'stopped (max. time)', 'res.fault': 'driver fault', 'res.locked': 'locked (update)',
     'res.motor_open': 'motor not connected', 'res.supply_missing': 'no 24 V supply', 'res.supply_low': '24 V supply too low',
+    'res.interrupted': 'interrupted (device off), counted in full',
     'act.dosing': 'Dose', 'act.priming': 'Filling', 'act.calibrating': 'Calibration', 'act.draining': 'Emptying',
     'pset.title': 'Settings', 'pset.name': 'Name', 'pset.name.ph': 'e.g. KH or Calcium', 'pset.mode': 'Operation',
     'pset.recal': 'Calibration reminder', 'pset.recal.off': 'Off', 'pset.recal.m': '{m} mon.',

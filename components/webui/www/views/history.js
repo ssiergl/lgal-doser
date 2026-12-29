@@ -38,7 +38,7 @@ add({
     'hc.delay_timeout': 'waited too long', 'hc.pump_disabled': 'pump off', 'hc.pump_manual_only': 'manual only',
     'hc.driver_unavailable': 'driver not reachable', 'hc.time_invalid': 'no valid time', 'hc.dose_too_small': 'dose too small',
     'hc.dose_too_large': 'dose too large', 'hc.pump_busy': 'pump busy', 'hc.collision_lock': 'lock time',
-    'hc.plan_changed': 'schedule changed',
+    'hc.plan_changed': 'schedule changed', 'hc.interrupted': 'interrupted (device off), counted in full',
     'hc.container_low': 'container almost empty', 'hc.container_empty': 'container empty', 'hc.tube_worn': 'replace the pump tube',
     'hc.rtc_fault': 'clock module does not answer', 'hc.supply_missing': 'no 24 V supply', 'hc.supply_low': '24 V supply too low',
     'hc.set': 'changed', 'hc.refilled': 'refilled', 'hc.other': 'other',
@@ -66,7 +66,7 @@ const kMaxKeep = 90;  // the longest retention: how far back a period can start 
 const kKinds = ['dose', 'skip', 'boost', 'prime', 'drain', 'calib_run', 'container', 'calibration', 'tube', 'mode', 'schedule',
   'settings', 'locks', 'alarm', 'alarm_end', 'system'];
 const kPage = 50;
-const kBad = ['aborted', 'fault', 'locked', 'heartbeat_lost', 'max_duration', 'rtc_fault', 'daily_limit', 'supply_missing', 'supply_low'];
+const kBad = ['aborted', 'interrupted', 'fault', 'locked', 'heartbeat_lost', 'max_duration', 'rtc_fault', 'daily_limit', 'supply_missing', 'supply_low'];
 
 // "2026-11-07" -> "Fr., 07.11." in the UI language (calendar date, no time zone shift)
 function dayLabel(date, opts = { weekday: 'short', day: '2-digit', month: '2-digit' }) {
@@ -251,7 +251,9 @@ function DailyCard({ keep }) {
 function detail(e, nameOf) {
   switch (e.kind) {
     case 'dose': case 'prime': case 'drain': case 'calib_run': {
-      const amount = e.code === 'success' || e.kind === 'prime' || e.kind === 'drain' ? t('hd.done', { d: num(e.done_ml, 2) })
+      // an interrupted dose is counted in full: how much of it came out is unknown
+      const whole = ['success', 'interrupted'].includes(e.code) || e.kind === 'prime' || e.kind === 'drain';
+      const amount = whole ? t('hd.done', { d: num(e.done_ml, 2) })
         : t('hd.part', { d: num(e.done_ml, 2), t: num(e.target_ml, 2) });
       return e.lock_overridden ? amount + ' · ' + t('hd.over', { p: nameOf(e.lock_overridden) }) : amount;
     }

@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 #include "doser/dosing_core.h"
 #include "doser/ramp.h"
@@ -382,6 +383,17 @@ static void test_records() {
     CHECK(newest(a, b) == 1);
     b.state.remaining_ul ^= 1;  // bit error / half written
     CHECK(!valid(b) && newest(a, b) == 0);
+    // the running dose is part of the record; firmware up to 0.1.7 wrote 0 there
+    CHECK(running_dose(a).ul == 0 && a.running == 0);
+    for (const RunningDose d : {RunningDose{20, 0, false}, RunningDose{kMaxDoseUl, 4, true}}) {
+        Record r;
+        seal(r, 9, s, d);
+        const RunningDose back = running_dose(r);
+        CHECK(valid(r) && back.ul == d.ul && back.trigger == d.trigger && back.timed == d.timed);
+        CHECK(std::memcmp(&r.state, &s, sizeof(s)) == 0);
+        r.running ^= 1;
+        CHECK(!valid(r));  // covered by the checksum
+    }
     Record z{};
     CHECK(newest(z, z) == -1);
     seal(a, 0xFFFFFFFFu, s);  // sequence number wraps around

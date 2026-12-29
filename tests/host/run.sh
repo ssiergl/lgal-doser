@@ -74,6 +74,23 @@ $CXX \
 "$OUT/dosing" $1
 
 echo
+# The same engine at its start after a power cut during a dose
+$CXX \
+    -I tests/host/stubs \
+    -I components/doser_hal/include \
+    -I components/doser_app/include \
+    -I components/lgal_core/include \
+    tests/host/test_power_cut.cpp \
+    components/doser_app/src/dosing.cpp \
+    components/doser_app/src/history_core.cpp \
+    components/doser_app/src/dosing_core.cpp \
+    components/doser_app/src/schedule_core.cpp \
+    components/lgal_core/src/posix_tz.cpp \
+    components/doser_hal/src/tmc2209_proto.cpp \
+    -o "$OUT/power_cut"
+"$OUT/power_cut" $1
+
+echo
 $CXX \
     -I components/lgal_core/include \
     -I components/doser_hal/include \

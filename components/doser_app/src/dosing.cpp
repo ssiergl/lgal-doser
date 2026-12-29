@@ -3,6 +3,7 @@
 
 #include "doser/dosing.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstring>
 #include <ctime>
@@ -61,6 +62,7 @@ struct Pump {
     Job job;
     dose::PumpSettings set;
     dose::PumpState st{};
+    dose::RunningDose running;  // goes with st into the storage: see save()
     const char* last_result = nullptr;
     const char* last_fault = nullptr;
     Activity last_act = Activity::Idle;
@@ -83,6 +85,8 @@ struct Guard {
 
 bool valid_pump(int i) { return i >= 0 && i < kN && s_mx; }
 
+void save(int i) { dosing_store::save_state(i, s_p[i].st, s_p[i].running); }
+
 // Priming and draining run while the user holds the button (dead man)
 bool held(Activity a) { return a == Activity::Priming || a == Activity::Draining; }
 
@@ -91,9 +95,11 @@ int32_t main_move(const Job& j) {
     return j.act == Activity::Draining ? -static_cast<int32_t>(j.main_steps) : static_cast<int32_t>(j.main_steps);
 }
 
+// utc 0 = now
 void log_event(history::Kind kind, int i, Trigger trigger, const char* code, uint32_t target_ul, uint32_t done_ul,
-               int32_t value = 0) {
+               int32_t value = 0, uint32_t utc = 0) {
     history::Event e;
+    e.utc = utc;
     e.kind = kind;
     e.pump = static_cast<uint8_t>(i + 1);
     e.source = source_of(trigger);
@@ -213,7 +219,7 @@ void settle_clock(int64_t now) {
         ESP_LOGW(TAG, "Pump %d: last dose lies in the future, counted as of now", q + 1);
         if (st.last_end > now) st.last_end = static_cast<uint32_t>(now);
         if (amounts) st.ledger.add(dose::ledger_hour(now, local_midnight(now)), 0);  // moves them to this hour
-        dosing_store::save_state(q, st);
+        save(q);
     }
 }
 
@@ -310,7 +316,8 @@ void finish(int i, bool fault, const char* why = nullptr) {
     // only a dose reaches the aquarium: priming and calibration go into a glass
     // or the measuring cup and start no lock time
     if (j.act == Activity::Dosing && time_valid()) p.st.last_end = static_cast<uint32_t>(now_utc());
-    dosing_store::save_state(i, p.st);
+    p.running = {};
+    save(i);
     if (std::strcmp(result, "fault") != 0) why = nullptr;
     p.last_result = result;
     p.last_fault = why;
@@ -507,7 +514,7 @@ esp_err_t init() {
             ESP_LOGW(TAG, "Pump %d: implausible calibration (%.1f ul/rev) dropped", i + 1, set.ul_per_rev);
             set.ul_per_rev = 0.0f;
         }
-        if (!dosing_store::load_state(i, &s_p[i].st)) s_p[i].st = dose::PumpState{};
+        if (!dosing_store::load_state(i, &s_p[i].st, &s_p[i].running)) s_p[i].st = dose::PumpState{};
     }
     // the history is mounted before (main.cpp); nothing runs yet, so no lock
     const int64_t t0 = esp_timer_get_time();
@@ -520,6 +527,47 @@ esp_err_t init() {
              dosing_store::state_backend());
     if (xTaskCreate(task, "dosing", 4096, nullptr, 6, nullptr) != pdPASS) return ESP_ERR_NO_MEM;
     return ESP_OK;
+}
+
+void settle_interrupted() {
+    if (!s_mx) return;
+    uint8_t cut = 0;
+    {
+        Guard g;
+        for (int i = 0; i < kN; ++i) {
+            Pump& p = s_p[i];
+            const dose::RunningDose d = p.running;
+            if (!d.ul || p.job.act != Activity::Idle) continue;
+            cut |= static_cast<uint8_t>(1u << i);
+            // it ended at the latest when it would have been done, and before this start
+            const auto cfg = motion::config(i);
+            const auto run = sched::run_params(p.set, s_eng, cfg.accel_or_default(), cfg.steps_per_rev());
+            int64_t end = d.timed ? int64_t(p.st.last_end) + sched::run_seconds(d.ul, run) : INT64_MAX;
+            if (time_valid()) end = std::min(end, now_utc() - esp_timer_get_time() / 1000000);
+            if (end == INT64_MAX) end = 0;  // no valid clock, neither then nor now
+            const bool known = d.trigger <= static_cast<uint8_t>(Trigger::Mqtt);
+            const auto trigger = known ? static_cast<Trigger>(d.trigger) : Trigger::Manual;
+            const int32_t empty = p.set.capacity_ul && p.st.remaining_ul < 0 ? history::kDoseFromEmpty : 0;
+            log_event(history::Kind::Dose, i, trigger, "interrupted", d.ul, d.ul, empty, static_cast<uint32_t>(end));
+            ESP_LOGW(TAG, "Pump %d: the device went off during a dose of %" PRIu32 " ul, counted in full", i + 1,
+                     d.ul);
+            p.last_result = "interrupted";
+            p.last_fault = nullptr;
+            p.last_act = Activity::Dosing;
+            p.last_target = p.last_done = d.ul;
+            p.last_at = end;
+            if (end) {
+                p.last_dose_at = end;
+                p.st.last_end = static_cast<uint32_t>(end);
+            }
+            p.running = {};
+        }
+    }
+    if (!cut) return;
+    history::flush(1000);  // the entries first: a power cut right now would lose them otherwise
+    Guard g;
+    for (int i = 0; i < kN; ++i)
+        if (cut >> i & 1) save(i);
 }
 
 const char* dose(int pump, uint32_t ul, Trigger trigger, int tier, int64_t* retry_at, int* lock_pump,
@@ -564,12 +612,15 @@ const char* dose(int pump, uint32_t ul, Trigger trigger, int tier, int64_t* retr
     if (ctr) dose::take_dose(p.st, ul);
     p.st.total_ul += ul;
     p.st.retracted_mrev = 0;  // will be compensated right away
-    dosing_store::save_state(pump, p.st);
+    p.running = {ul, static_cast<uint8_t>(trigger), ledger};
+    if (ledger) p.st.last_end = static_cast<uint32_t>(now);  // its start, until its end is known
+    save(pump);
 
     const char* err = begin(pump, Activity::Dosing, steps, tier, before.retracted_mrev);
     if (err) {
         p.st = before;
-        dosing_store::save_state(pump, p.st);
+        p.running = {};
+        save(pump);
         return err;
     }
     Job& j = p.job;
@@ -595,7 +646,7 @@ void drop_retraction(int i) {
     Pump& p = s_p[i];
     if (!p.st.retracted_mrev) return;
     p.st.retracted_mrev = 0;
-    dosing_store::save_state(i, p.st);
+    save(i);
 }
 
 // Priming or draining: runs at the pump's speed as long as the heartbeat arrives
@@ -687,7 +738,7 @@ const char* calibrate_apply(int pump, uint32_t measured_ul) {
     if (p.set.capacity_ul) dose::take_aside(p.st, measured_ul);
     if (p.set.capacity_ul || (p.st.flags & dose::kTubeChanged)) {
         p.st.flags &= static_cast<uint8_t>(~dose::kTubeChanged);
-        dosing_store::save_state(pump, p.st);
+        save(pump);
     }
     log_setting(history::Kind::Calibration, pump, "set", p.calib_target, measured_ul,
                 static_cast<int32_t>(r.ul_per_rev * 1000.0f + 0.5f));
@@ -825,7 +876,7 @@ const char* set_container(int pump, int64_t remaining_ul, int64_t capacity_ul) {
     const uint32_t since_empty = dose::since_empty_ul(p.st);
     if (remaining_ul >= 0) dose::refill(p.st, static_cast<int32_t>(remaining_ul));
     else if (capacity_ul >= 0) dose::refill(p.st, static_cast<int32_t>(cap));  // new container: full
-    dosing_store::save_state(pump, p.st);
+    save(pump);
     log_setting(history::Kind::Container, pump, remaining_ul < 0 ? "refilled" : "set", p.set.capacity_ul,
                 since_empty, p.st.remaining_ul);
     ESP_LOGI(TAG, "Pump %d: container %" PRId32 " of %" PRIu32 " ul", pump + 1, p.st.remaining_ul, p.set.capacity_ul);
@@ -838,7 +889,7 @@ void count_missed(int pump, uint32_t ul) {
     Pump& p = s_p[pump];
     if (!p.set.capacity_ul) return;
     dose::take_dose(p.st, ul);
-    dosing_store::save_state(pump, p.st);
+    save(pump);
 }
 
 void clear_today() {
@@ -847,7 +898,7 @@ void clear_today() {
     for (int i = 0; i < kN; ++i) {
         Pump& p = s_p[i];
         p.st.ledger.clear();
-        dosing_store::save_state(i, p.st);
+        save(i);
     }
     ESP_LOGW(TAG, "Amounts of today cleared");
 }
@@ -857,7 +908,7 @@ const char* set_tube_hours(int pump, uint32_t hours) {
     Guard g;
     s_p[pump].st.tube_ms = uint64_t(hours) * 3600000ULL;
     if (hours == 0) s_p[pump].st.flags |= dose::kTubeChanged;  // a new tube: calibrate again
-    dosing_store::save_state(pump, s_p[pump].st);
+    save(pump);
     log_setting(history::Kind::Tube, pump, "set", 0, 0, static_cast<int32_t>(hours));
     return nullptr;
 }
