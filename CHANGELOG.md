@@ -32,6 +32,10 @@ All notable changes to the LGAL Doser firmware. The format follows
 - The clock module is checked every minute while the device runs. When it stops working, e.g. because it
   came loose, the LED blinks red within a few minutes, and the settings of the time, the history and
   MQTT (`rtc_fault`) say so. Until now that showed at the next start, when the time was already gone.
+- Web UI: the browser runs only the scripts that come with the firmware (Content Security Policy). Text
+  from outside, such as the name of a Wi-Fi network, could not bring one along even if a page showed it
+  unescaped. The pages can still be shown in a frame, e.g. in Home Assistant. Links to other sites no
+  longer tell them the address of the device.
 
 ### Changed
 

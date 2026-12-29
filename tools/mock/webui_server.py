@@ -18,6 +18,9 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import params
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.append(ROOT + "/components/lgal_core/tools")
+import csp
+
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8767
 LANG = {"v": "de"}
 ENG = {"retract_rev": 0.25, "calib_ml": 10.0, "tier_rpm": [100, 200, 300], "prime_max_s": 60, "prime_heartbeat_ms": 4000,
@@ -673,6 +676,12 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store")
         for k, v in headers: self.send_header(k, v)
         self.end_headers(); self.wfile.write(b)
+    def page(self, name):
+        """A page of the core with the headers of http::page_headers"""
+        www = ROOT + "/components/lgal_core/www/"
+        policy = csp.policy([open(f"{www}{n}.html", encoding="utf-8").read() for n in ("index", "login", "recovery", "setup")])
+        self.send(200, open(f"{www}{name}.html", "rb").read(), "text/html; charset=utf-8",
+                  [("Content-Security-Policy", policy), ("Referrer-Policy", "same-origin")])
     def no_route(self):
         """As the device answers an unknown address; the header marks it for tests/tools/test_api_contract.py"""
         self.send(404, {"error": {"code": "not_found", "message": "Not found"}}, headers=[("X-Mock-No-Route", "1")])
@@ -682,10 +691,10 @@ class H(BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         if p == "/api/v1/ws": return self.ws()
         if sysr(self, "GET"): return
-        if p in ("/login", "/setup", "/recovery"): return self.send(200, open(ROOT + "/components/lgal_core/www" + p + ".html", "rb").read(), "text/html; charset=utf-8")
+        if p in ("/login", "/setup", "/recovery"): return self.page(p[1:])
         if p == "/" and not sys_mock.SETUP["completed"]:  # factory state: the start page is the setup
             self.send_response(302); self.send_header("Location", "setup"); self.send_header("Content-Length", "0"); self.end_headers(); return
-        if p == "/": return self.send(200, open(ROOT + "/components/lgal_core/www/index.html", "rb").read(), "text/html; charset=utf-8")
+        if p == "/": return self.page("index")
         if p == "/favicon.ico":  # as webfiles.cpp of the core: browsers ask for it on their own
             self.send_response(301); self.send_header("Location", "ui/icon.svg"); self.send_header("Content-Length", "0"); self.end_headers(); return
         if p in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):  # as webfiles.cpp: Safari asks for them on its own

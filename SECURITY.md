@@ -40,6 +40,8 @@ The doser is built for the **home network**. What it protects:
   engineering menu). A failed start leads to a rollback.
 - **External input** (API, MQTT, backup files, manifest, DNS in the setup Wi-Fi) is fully
   validated; the parsers run regularly under fuzzers and sanitizers.
+- **Web pages:** the browser runs only the scripts that come with the firmware (Content Security
+  Policy), so text from outside, e.g. the name of a Wi-Fi network, cannot bring one along.
 
 Known limits, deliberately accepted:
 
