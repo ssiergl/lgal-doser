@@ -91,7 +91,7 @@ add({
     'sv.dz.hist.ok': 'History deleted.', 'sv.dz.net.ok': 'Network settings reset – the device applies them in a moment.',
     'sv.f.driver_lost': 'stopped: driver stopped answering', 'sv.f.driver_reset': 'stopped: driver restarted (24 V dropped?)',
     'sv.f.driver_error': 'stopped: driver reports an error', 'sv.f.short_circuit': 'stopped: short circuit at the motor',
-    'sv.f.overtemperature': 'stopped: driver overheated',
+    'sv.f.overtemperature': 'stopped: driver overheated', 'sv.f.motor_open': 'stopped: motor not connected',
     'err.driver_config_failed': 'Saved, but the driver could not be configured',
     'sv.sps.range': 'Frequency out of range', 'err.rtc_unavailable': 'Clock module not reachable',
   },

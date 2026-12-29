@@ -449,6 +449,8 @@ static void test_fault() {
     CHECK(sim::run_until_idle(p, 1));
     auto s = dosing::status(p);
     CHECK_STR(s.last_result, "fault");
+    CHECK_STR(s.last_fault, "short_circuit");
+    CHECK_STR(history::run_fault(*sim::last_event(history::Kind::Dose, p + 1)), "short_circuit");
     CHECK(s.state.retracted_mrev == 0);  // no retraction after a fault
     CHECK(s.used_today_ul == before.used_today_ul + s.last_done_ul);
     CHECK(s.last_done_ul > 0 && s.last_done_ul < 10000);
@@ -459,6 +461,8 @@ static void test_fault() {
     sim::motor[p].running = false;  // motion::lock stops immediately
     CHECK(sim::run_until_idle(p, 1));
     CHECK_STR(dosing::status(p).last_result, "locked");
+    CHECK(!dosing::status(p).last_fault);  // the lock stopped it, no fault
+    CHECK(!history::run_fault(*sim::last_event(history::Kind::Dose, p + 1)));
     CHECK(!dosing::busy());
 }
 
@@ -468,6 +472,76 @@ static void enable(int p) {
     s.mode = dose::Mode::Auto;
     s.daily_limit_ul = 0;
     CHECK(dosing::set_settings(p, s) == nullptr);
+}
+
+// No motor connected: the driver shows it some revolutions after the start.
+// What the steps "pumped" from its first sign on is credited again.
+static void test_motor_open() {
+    sim::reset();
+    const int p = 3;
+    enable(p);
+    auto& m = sim::motor[p];
+    // as the motion layer ends a move: from step `from` on the coil was open
+    const auto stop_open = [&] {
+        m.fault = motion::kMotorOpen;
+        m.running = false;
+    };
+    const float upr = dose::ul_per_rev(dosing::settings(p));
+
+    // in the main move
+    CHECK(dosing::set_container(p, -1, 500000) == nullptr);
+    auto before = dosing::status(p);
+    CHECK(dosing::dose(p, 10000, dosing::Trigger::Schedule) == nullptr);
+    m.open_from = 1000;
+    for (int i = 0; i < 80; ++i) sim::tick();
+    CHECK(m.position > 4000);
+    stop_open();
+    CHECK(sim::run_until_idle(p, 1));
+    auto s = dosing::status(p);
+    const uint32_t sure = dose::steps_to_ul(1000, upr, kSpr);
+    CHECK_STR(s.last_result, "fault");
+    CHECK_STR(s.last_fault, "motor_open");
+    CHECK(sure > 0 && s.last_done_ul == sure && s.used_today_ul == before.used_today_ul + sure);
+    CHECK(s.state.remaining_ul == int32_t(500000 - sure) && s.state.total_ul == before.state.total_ul + sure);
+    auto* e = sim::last_event(history::Kind::Dose, p + 1);
+    CHECK(e && e->target_ul == 10000 && e->done_ul == sure);
+    CHECK(e && history::run_fault(*e) && std::strcmp(history::run_fault(*e), "motor_open") == 0);
+
+    // a small dose: its main move is over before the driver is certain, that comes while retracting
+    before = s;
+    m.moves.clear();
+    m.open_from = 300;
+    CHECK(dosing::dose(p, 1000, dosing::Trigger::Schedule) == nullptr);
+    while (dosing::status(p).phase == dosing::Phase::Main) sim::tick();
+    CHECK(dosing::status(p).phase == dosing::Phase::Retract && m.moves.size() == 2);
+    m.open_from = 0;  // the sign was there before this move started
+    sim::tick();
+    stop_open();
+    CHECK(sim::run_until_idle(p, 1));
+    s = dosing::status(p);
+    const uint32_t sure2 = dose::steps_to_ul(300, upr, kSpr);
+    CHECK_STR(s.last_fault, "motor_open");
+    CHECK(s.last_done_ul == sure2 && s.used_today_ul == before.used_today_ul + sure2);
+    CHECK(s.state.remaining_ul == before.state.remaining_ul - int32_t(sure2) && s.state.retracted_mrev == 0);
+
+    // the same in a calibration run: there is nothing to measure
+    m.open_from = 300;
+    CHECK(dosing::calibrate_start(p, 1000) == nullptr);
+    while (dosing::status(p).phase == dosing::Phase::Main) sim::tick();
+    CHECK(dosing::status(p).calib_pending);
+    m.open_from = 0;
+    stop_open();
+    CHECK(sim::run_until_idle(p, 1));
+    CHECK(!dosing::status(p).calib_pending && dosing::status(p).last_done_ul == sure2);
+
+    // an open load flag alone, with a motor that turns: everything counts
+    before = dosing::status(p);
+    m.open_from = 300;
+    CHECK(dosing::dose(p, 1000, dosing::Trigger::Schedule) == nullptr);
+    CHECK(sim::run_until_idle(p));
+    s = dosing::status(p);
+    CHECK_STR(s.last_result, "success");
+    CHECK(!s.last_fault && s.last_done_ul == 1000 && s.used_today_ul == before.used_today_ul + 1000);
 }
 
 // A move that does not start (driver missing, speed refused, ...): the
@@ -548,6 +622,7 @@ static void test_fault_phases() {
     CHECK(sim::run_until_idle(p));
     s = dosing::status(p);
     CHECK_STR(s.last_result, "fault");
+    CHECK_STR(s.last_fault, "internal_error");
     CHECK(s.used_today_ul == before.used_today_ul && s.state.retracted_mrev == 0);
 
     // fault while retracting: the main move counts, the retraction only partly
@@ -1077,7 +1152,8 @@ constexpr size_t kSeedEvents = 10;
 
 static void seed_history() {
     using history::Kind;
-    const auto add = [](Kind k, int pump, const char* code, uint32_t target_ul, uint32_t done_ul, uint32_t dt) {
+    const auto add = [](Kind k, int pump, const char* code, uint32_t target_ul, uint32_t done_ul, uint32_t dt,
+                        int32_t value = 0) {
         history::Event e;
         e.kind = k;
         e.pump = static_cast<uint8_t>(pump);
@@ -1086,11 +1162,12 @@ static void seed_history() {
         e.target_ul = target_ul;
         e.done_ul = done_ul;
         e.utc = kSeedUtc + dt;
+        e.value = value;
         sim::events.push_back(e);
     };
     add(Kind::Dose, 1, "success", 2000, 2000, 0);
     add(Kind::Dose, 2, "success", 1000, 1000, 30);         // the last dose of pump 2
-    add(Kind::Dose, 2, "fault", 1000, 0, 60);
+    add(Kind::Dose, 2, "fault", 1000, 0, 60, history::fault_bits("driver_lost"));
     add(Kind::Prime, 1, "heartbeat_lost", 0, 1500, 120);   // after the dose of pump 1
     add(Kind::Container, 2, "refilled", 500000, 0, 180);   // no run
     add(Kind::Dose, 4, "success", 1750, 1750, 240);
@@ -1109,6 +1186,7 @@ static void test_last_runs() {
     CHECK_STR(s.last_result, "fault");
     CHECK(s.last_activity == dosing::Activity::Dosing && s.last_target_ul == 1000 && s.last_done_ul == 0 &&
           s.last_at == kSeedUtc + 60);
+    CHECK_STR(s.last_fault, "driver_lost");
     CHECK(s.last_dose_at == kSeedUtc + 30);  // the fault pumped nothing
     CHECK(dosing::status(2).last_result == nullptr && dosing::status(2).last_dose_at == 0);
     // unknown, not the older run
@@ -1157,6 +1235,8 @@ int main(int argc, char**) {
     test_calibration();
     std::printf("Driver fault and OTA lock\n");
     test_fault();
+    std::printf("No motor connected\n");
+    test_motor_open();
     std::printf("Moves that do not start\n");
     test_start_errors();
     std::printf("Faults while compensating and retracting\n");

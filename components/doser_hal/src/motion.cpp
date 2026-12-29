@@ -29,6 +29,7 @@ constexpr int64_t kHealthEveryUs = 1000 * 1000;
 constexpr int64_t kEnOffDelayUs = 500 * 1000;
 constexpr int64_t kSgSettleUs = 300 * 1000;  // do not count the acceleration ramp in sg_min
 constexpr int kDirectionTries = 3;
+constexpr int kOpenCoilSamples = 5;  // in a row, kSgEveryUs apart
 
 struct Pump {
     Tmc2209 drv;
@@ -48,6 +49,10 @@ struct Pump {
     uint32_t tstep = 0;
     uint32_t pwm_scale = 0;
     uint8_t gstat = 0;
+    bool watch_coils = false;  // the current move: stop it if a coil is open
+    int open_samples = 0;      // signs of an open coil in a row, also across moves
+    bool open_load = false;    // an open load flag is set...
+    uint32_t open_from = 0;    // ...since this position of the move
     const char* fault = nullptr;
     int64_t start_us = 0;
 };
@@ -88,6 +93,8 @@ esp_err_t configure(int i) {
     p.configured = (err == ESP_OK);
     p.shaft_reverse = false;
     p.tuned = false;
+    p.open_samples = 0;
+    p.open_load = false;
     if (p.configured) {
         ESP_LOGI(TAG, "Pump %d: %u microsteps, run current %u mA, hold current %u mA%s", i + 1, p.cfg.driver.microsteps,
                  p.regs.current.run_ma, p.regs.current.hold_ma, p.cfg.driver.invert ? ", direction inverted" : "");
@@ -152,6 +159,23 @@ esp_err_t set_direction(int i, bool reverse) {
     return ESP_ERR_NOT_FOUND;
 }
 
+// A motor that is not plugged in, or a broken wire: the pump would "dose" without turning. The open
+// load flag alone may also be set with a motor that turns, so there has to be a second sign with it
+// (tmc::coil_open). The driver takes a few revolutions to show both, so small doses count together.
+// What the move did since the flag has been set does not count as pumped.
+void check_coils(int i, const tmc::DrvStatus& d) {
+    Pump& p = s_pump[i];
+    const bool open_load = d.ola || d.olb;
+    if (open_load && !p.open_load) p.open_from = step::channel(i)->position();
+    p.open_load = open_load;
+    p.open_samples = tmc::coil_open(d, p.pwm_scale) ? p.open_samples + 1 : 0;
+    if (p.open_samples < kOpenCoilSamples) return;
+    log_drv_status(i, p.drv_status);
+    fault_stop(i, kMotorOpen);
+    p.open_samples = 0;
+    p.tuned = false;  // the current control of the driver has gone up to its limit: tune it again first
+}
+
 void health_check(int i) {
     Pump& p = s_pump[i];
     if (!p.fitted) return;
@@ -205,12 +229,14 @@ void sample_running(int i, int64_t now) {
         if (now - p.start_us > kSgSettleUs && p.sg < p.sg_min) p.sg_min = p.sg;
     }
     if (p.drv.read(tmc::reg::TSTEP, &v) == ESP_OK) p.tstep = v & 0xFFFFF;
+    if (p.drv.read(tmc::reg::PWM_SCALE, &v) == ESP_OK) p.pwm_scale = v;
     if (p.drv.read(tmc::reg::DRV_STATUS, &v) == ESP_OK) {
         p.drv_status = v;
         const auto d = tmc::decode_drv_status(v);
         if (d.short_circuit() || d.ot) log_drv_status(i, v);
         if (d.short_circuit()) fault_stop(i, "short_circuit");
         else if (d.ot) fault_stop(i, "overtemperature");
+        else if (p.watch_coils) check_coils(i, d);
     }
 }
 
@@ -341,6 +367,8 @@ esp_err_t run(int pump, const Move& move) {
         p.fault = nullptr;
         p.sg = 0;
         p.sg_min = 0x3FF;
+        p.watch_coils = p.configured && !move.force;  // a forced move also runs without a motor
+        p.open_from = 0;
         p.start_us = esp_timer_get_time();
         p.was_running = true;
         ESP_LOGI(TAG, "Pump %d: %s%" PRIu32 " steps, %" PRIu32 " steps/s, ramp %" PRIu32 " steps/s^2%s",
@@ -403,6 +431,7 @@ PumpStatus status(int pump) {
     if (ch) {
         s.running = ch->busy();
         s.position = ch->position();
+        s.turned = p.open_load ? std::min(p.open_from, s.position) : s.position;
         s.target = ch->target();
         s.velocity = ch->velocity();
         s.stepgen = ch->kind();

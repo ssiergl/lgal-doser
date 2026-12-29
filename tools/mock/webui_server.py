@@ -68,6 +68,9 @@ if DEMO_NAMES: LOCKS["rules"][0]["gap_min"] = 30  # alkalinity and calcium half 
 # waiting for the end of a lock time (one per pump: {"ml", "tier", "since"})
 LAST_END = [0.0] * 5
 QUEUED = [None] * 5
+# pumps without a motor (POST /mock/motor?open=3): a dose ends after a second with nothing pumped, as
+# on the device, whose driver notices it after some revolutions
+NO_MOTOR = set()
 
 def queued_json(i):
     qd = QUEUED[i]
@@ -90,7 +93,9 @@ def start_dose(i, ml, now, tier=None, **note_extra):
     if tier is not None: p["tier_dose"] = tier
     p.update(activity="dosing", start=now, done=0.0, target=ml)
     if CAP[i] and p["remaining"] - ml < 0: note_extra["from_empty"] = True  # as the firmware: below 0 ml
-    note("dose", i + 1, "success", target_ml=ml, done_ml=ml, **note_extra)  # the mock books it at once
+    # the mock books it at once
+    if i + 1 in NO_MOTOR: return note("dose", i + 1, "fault", target_ml=ml, done_ml=0.0, fault="motor_open", **note_extra)
+    note("dose", i + 1, "success", target_ml=ml, done_ml=ml, **note_extra)
 
 def hm(x):
     h, m = x.split(":"); return int(h) * 60 + int(m)
@@ -325,6 +330,11 @@ def tick():
     with LOCK:
         for i, p in enumerate(P):
             if p["activity"] in ("dosing", "calibrating"):
+                if i + 1 in NO_MOTOR:
+                    if now - p["start"] > 1:
+                        p["last"] = {"result": "fault", "fault": "motor_open", "activity": p["activity"], "target_ml": p["target"], "done_ml": 0.0, "at": int(now)}
+                        p["activity"] = "idle"
+                    continue
                 rate = [37.0, 74.0, 111.0][p["tier"]] / 60 / 4
                 p["done"] = min(p["target"], (now - p["start"]) * rate)
                 if p["done"] >= p["target"]:
@@ -377,7 +387,7 @@ def live():
             elif p["activity"] != "idle":
                 l.update(trigger="api", target_ml=p["target"], done_ml=round(p["done"], 3), rpm=[100, 200, 300][p["tier"]])
             l.update(container_json(i), used_today_ml=USED[i])
-            if p["last"]: l["last"] = {k: p["last"][k] for k in ("result", "activity", "done_ml", "at")}
+            if p["last"]: l["last"] = {k: v for k, v in p["last"].items() if k != "target_ml"}
             out.append(l)
     return {"pumps": out}
 
@@ -746,6 +756,13 @@ class H(BaseHTTPRequestHandler):
             sys_mock.reset_firmware("rolledback=1" in p); return self.send(200, {"status": "ok"})
         if p.startswith("/mock/time"):  # tests: time settings and clock as at start
             sys_mock.reset_time(); return self.send(200, {"status": "ok"})
+        if p.startswith("/mock/motor"):  # tests: no motor at this pump; 0: all connected, their faults forgotten
+            n = params.whole(params.query(p), "open", 0, 5, params.REQUIRED)
+            with LOCK:
+                NO_MOTOR.clear(); NO_MOTOR.update({n} - {0})
+                for q in P:
+                    if not n and q["last"].get("fault") == "motor_open": q["last"] = {}
+            return self.send(200, {"status": "ok"})
         if p.startswith("/mock/locks"):  # tests: no dose ended yet, nothing queued
             with LOCK: LAST_END[:] = [0.0] * 5; QUEUED[:] = [None] * 5
             return self.send(200, {"status": "ok"})

@@ -9,6 +9,13 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ## Unreleased – 0.1.8
 
+### Added
+
+- Motor not connected: with a loose motor plug or a broken wire a pump counted its doses as pumped.
+  Now the run stops and says so on the pump page, in the history and in the API (`last.fault`), the
+  LED blinks red, and what was not pumped is not counted. The driver takes a few revolutions to tell,
+  up to about 2 ml; smaller doses count together. A blocked tube is still not noticed.
+
 ### Fixed
 
 - Crash while a pump runs: the pumps stop at once now. The device writes its crash report before it

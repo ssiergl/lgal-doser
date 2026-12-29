@@ -26,7 +26,7 @@ onLive('status', m => {
     p.container.remaining_ml = l.remaining_ml;
     if (l.percent !== undefined) p.container.percent = l.percent;
     p.daily.used_ml = l.used_today_ml;
-    if (l.last) p.last = { ...p.last, ...l.last };
+    if (l.last) p.last = { ...p.last, fault: undefined, ...l.last };  // the cause of an older fault does not stay
   }
   emit();
   if (ended) { reloadPumps(); reloadSched(); }

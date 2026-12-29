@@ -85,6 +85,24 @@ static void test_codec() {
     CHECK(code_of("container_empty") == code_of("container_low") + 1);
     CHECK(code_of("nonsense") == 0 && std::strcmp(code_str(0), "other") == 0);
     CHECK(std::strcmp(code_str(250), "other") == 0);
+    CHECK(code_of("supply_low") == 41 && code_of("motor_open") == 47);  // the index is what is stored
+    // the cause of a fault in the value of a run, next to the other bits
+    Event f = ev(kDay0 + 123, Kind::Dose, 1, 0);
+    f.kind = Kind::Prime;
+    f.code = code_of("fault");
+    f.value = 3 | kDoseFromEmpty | fault_bits("short_circuit");
+    CHECK(run_fault(f) && std::strcmp(run_fault(f), "short_circuit") == 0);
+    CHECK((f.value & 0xFF) == 3 && (f.value & kDoseFromEmpty));
+    f.value = 3;  // not known (recorded by firmware before 0.1.8)
+    CHECK(!run_fault(f) && !fault_bits(nullptr) && !fault_bits("nonsense"));
+    f.value = 250 << kFaultShift;  // a code of newer firmware
+    CHECK(!run_fault(f));
+    f.value = fault_bits("short_circuit");
+    f.code = code_of("success");
+    CHECK(!run_fault(f));
+    f.code = code_of("fault");
+    f.kind = Kind::Container;  // the value means something else
+    CHECK(!run_fault(f));
     Kind k;
     CHECK(parse_kind("calib_run", &k) && k == Kind::CalibRun);
     CHECK(!parse_kind("doses", &k) && !parse_kind(nullptr, &k));

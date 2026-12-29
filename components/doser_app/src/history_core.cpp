@@ -25,7 +25,8 @@ constexpr const char* kCodes[] = {
     "cancelled",       "finished",         "cleared",            "boot",            "updated",
     "restored",        "time_set",         "settings",           "channels",        "engineering",
     "network",         "mqtt",             "password",           "key_added",       "key_removed",
-    "supply_missing",  "supply_low",
+    "supply_missing",  "supply_low",       "driver_lost",        "driver_reset",    "driver_error",
+    "short_circuit",   "overtemperature",  "motor_open",
 };
 constexpr uint8_t kCodeCount = sizeof(kCodes) / sizeof(kCodes[0]);
 constexpr const char* kKinds[] = {"",         "dose",     "prime",  "calib_run", "skip",      "container",
@@ -86,6 +87,13 @@ uint8_t code_of(const char* s) {
     for (uint8_t i = 1; i < kCodeCount; ++i)
         if (std::strcmp(s, kCodes[i]) == 0) return i;
     return 0;
+}
+
+const char* run_fault(const Event& e) {
+    if (e.kind != Kind::Dose && e.kind != Kind::Prime && e.kind != Kind::Drain && e.kind != Kind::CalibRun)
+        return nullptr;
+    const auto cause = static_cast<uint8_t>(e.value >> kFaultShift);
+    return cause && cause < kCodeCount && std::strcmp(code_str(e.code), "fault") == 0 ? kCodes[cause] : nullptr;
 }
 
 // Layout (little endian): utc u32 | kind u8 | pump u8 | source u8 | code u8 |

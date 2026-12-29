@@ -160,4 +160,8 @@ DrvStatus decode_drv_status(uint32_t v) {
     return d;
 }
 
+bool coil_open(const DrvStatus& d, uint32_t pwm_scale) {
+    return d.stealth && !d.stst && (d.ola || d.olb) && (pwm_scale & 0xFF) >= kPwmScaleLimit;
+}
+
 }  // namespace doser::tmc

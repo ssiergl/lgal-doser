@@ -304,6 +304,7 @@ and the card warns. A boost ends by itself and can be ended earlier. It needs a 
 | Container empty | the tracked content is 0 ml (red LED); the pump keeps dosing to its schedule (the content is calculated, not measured) or pauses, as set in the pump settings → refill, press "Refilled" and make up the missing amount if needed |
 | Daily limit reached | a dose was skipped → check schedule and limit |
 | Driver fault in the last run | check motor or cable; if it happens again: set the pump to "off" |
+| Motor not connected | no current flows through the motor: its plug is loose or a wire is broken. The device notices it after up to about 2 ml, with small doses after several → unplug the power supply first, then check plug and cable |
 | Dose waiting (lock time) | another pump has just dosed; the dose starts when the lock time is over → nothing to do |
 | Dose waiting | the pump is still dosing or being filled, or an update is running; the dose starts right after that → nothing to do |
 | Calibration missing / too old | calibrate the pump |

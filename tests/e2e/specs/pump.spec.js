@@ -86,6 +86,32 @@ test('a running dose can be stopped', async ({ page }) => {
   await expect(card(page, 'Consumption').getByText(/^Dose · [\d.]+ ml · stopped$/)).toBeVisible();
 });
 
+// The driver notices it some revolutions after the start (the mock after a second)
+test('a motor that is not connected stops the dose, and the page says so', async ({ page, cleanup }) => {
+  const connect = cleanup(() => page.request.post('/mock/motor?open=0'));
+  await page.request.post('/mock/motor?open=3');
+  await open(page, '#/pump/3');
+  await proMode(page);
+  const c = card(page, 'Dose now');
+  await c.getByRole('textbox', { name: 'Amount ml', exact: true }).fill('4.5');
+  await c.getByRole('button', { name: 'Dose', exact: true }).click();
+  const notice = page.locator('section.notice.err');
+  await expect(notice).toContainText('Last run stopped: motor not connected');
+  await expect(card(page, 'Consumption').getByText('Dose · 0 ml · motor not connected')).toBeVisible();
+  await open(page, '#/history/3');
+  const row = page.locator('.hi-list li').filter({ hasText: '0 of 4.5 ml' }).first();  // each browser leaves one
+  await expect(row.locator('.hi-c')).toHaveText('motor not connected');
+  await expect(row.locator('.hi-c')).toHaveClass(/err/);
+
+  // connected again: the next dose runs, and the cause of the fault is gone with it
+  await connect();
+  await open(page, '#/pump/3');
+  await c.getByRole('textbox', { name: 'Amount ml', exact: true }).fill('0.5');
+  await c.getByRole('button', { name: 'Dose', exact: true }).click();
+  await expect(card(page, 'Consumption').getByText('Dose · 0.5 ml · done')).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
 test('tube replaced (pro view): asks first, then resets the counter', async ({ page, cleanup }) => {
   const hours = Math.floor((await pumpOf(page, 2)).tube.hours);  // the counter is set in whole hours
   cleanup(async () => { await page.request.post(`/api/v1/pumps/tube?pump=2&hours=${hours}`); });

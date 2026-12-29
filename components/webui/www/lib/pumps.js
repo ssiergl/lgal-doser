@@ -15,7 +15,7 @@ add({
     'al.low': 'Container almost empty', 'al.empty': 'Container empty',
     'al.empty.pause': 'Container empty – the pump pauses until it is refilled', 'al.days': 'Lasts {d} more days', 'al.day1': 'Lasts 1 more day', 'al.lt1': 'Lasts less than 1 more day',
     'al.uncal': 'Not calibrated', 'al.recal': 'Calibration older than {m} months', 'al.newtube': 'New pump tube – calibrate again', 'al.limit': 'Daily limit reached', 'al.tube': 'Replace the pump tube',
-    'al.fault': 'Last run stopped: driver fault',
+    'al.fault': 'Last run stopped: driver fault', 'al.motor_open': 'Last run stopped: motor not connected',
     'al.delayed': 'Dose waiting (lock time)', 'al.waiting': 'Dose waiting', 'al.skipped': '{n} doses skipped today', 'al.calib': 'Enter the measured amount',
     'day.tomorrow': 'tomorrow',
     'ct.untracked': 'not tracked',
@@ -60,6 +60,9 @@ const lastsText = d => (d < 1 ? t('al.lt1')
 // effect (device values, 0 = off; defaults for older firmware)
 export const daysCls = (d, c) => d === null ? '' : d < (c.low_days ?? 4) ? 'err' : d < (c.warn_days ?? 7) ? 'warn' : '';
 
+// Result of a run for its text: of the driver faults, a motor that is not connected has its own
+export const resultOf = (result, fault) => (fault === 'motor_open' ? fault : result);
+
 // Double chevron: dosing raised (chip on the dashboard)
 icons.boost = 'M6 12.5l6-6 6 6M6 19l6-6 6 6';
 
@@ -68,7 +71,7 @@ export function alerts(p, sp) {
   const out = [];
   const c = p.container;
   const d = daysLeft(sp);
-  if (p.last && p.last.result === 'fault') out.push({ cls: 'err', text: t('al.fault') });
+  if (p.last && p.last.result === 'fault') out.push({ cls: 'err', text: t('al.' + resultOf('fault', p.last.fault)) });
   if (p.calibration.pending) out.push({ cls: 'warn', text: t('al.calib') });
   const dc = c.tracked ? daysCls(d, c) : '';
   // an empty container is an alarm even without a schedule (no range then)

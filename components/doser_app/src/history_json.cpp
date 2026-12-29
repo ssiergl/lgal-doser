@@ -102,6 +102,8 @@ void write_event(lgal::Json& j, const Event& e, int64_t local, bool leave_open) 
             if (e.kind == Kind::Dose && (e.value & 0xFF)) j.kv("lock_overridden", static_cast<int64_t>(e.value & 0xFF));
             // (part of) the dose came from a container that is empty by calculation
             if (e.kind == Kind::Dose && (e.value & history::kDoseFromEmpty)) j.kv("from_empty", true);
+            // what stopped the run (from 0.1.8)
+            if (const char* f = history::run_fault(e)) j.kv("fault", f);
             break;
         case Kind::Skip:
             if (e.target_ul) j.kv("target_ml", ml(e.target_ul), 3);
@@ -192,12 +194,19 @@ size_t csv_line(const Event& e, int64_t local, char* out, size_t len) {
     char loc[20];
     fmt_local_s(local, loc);
     char value[128] = "";
+    const auto append = [&value](const char* word) {
+        const size_t n = std::strlen(value);
+        std::snprintf(value + n, sizeof(value) - n, "%s%s", n ? " " : "", word);
+    };
     switch (e.kind) {
-        case Kind::Dose:  // pump whose lock time was passed over, "from_empty"
+        case Kind::Dose:  // pump whose lock time was passed over, "from_empty", cause of a fault
             if (e.value & 0xFF) std::snprintf(value, sizeof(value), "%ld", long(e.value & 0xFF));
-            if (e.value & history::kDoseFromEmpty)
-                std::snprintf(value + std::strlen(value), sizeof(value) - std::strlen(value), "%sfrom_empty",
-                              value[0] ? " " : "");
+            if (e.value & history::kDoseFromEmpty) append("from_empty");
+            [[fallthrough]];
+        case Kind::Prime:
+        case Kind::Drain:
+        case Kind::CalibRun:
+            if (const char* f = history::run_fault(e)) append(f);
             break;
         case Kind::Container: std::snprintf(value, sizeof(value), "%.3f", ml(e.value)); break;
         case Kind::Calibration: std::snprintf(value, sizeof(value), "%.2f", e.value / 1000.0); break;

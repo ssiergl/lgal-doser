@@ -38,6 +38,7 @@ struct Job {
     uint32_t retract_steps = 0;
     uint16_t retract_mrev = 0;      // to be stored after the retraction
     uint32_t done_ul = 0;
+    uint32_t sure_ul = 0;           // of which before a sign of an open coil
     // booking (dosing only)
     uint32_t booked_hour = 0;       // ledger hour
     uint32_t booked_ul = 0;
@@ -61,6 +62,7 @@ struct Pump {
     dose::PumpSettings set;
     dose::PumpState st{};
     const char* last_result = nullptr;
+    const char* last_fault = nullptr;
     Activity last_act = Activity::Idle;
     uint32_t last_target = 0, last_done = 0;
     int64_t last_at = 0;
@@ -170,6 +172,7 @@ int restore_last_runs(int* doses) {
         // unknown rather than showing an older one
         if (!l.found[i] || e.code == 0) continue;
         p.last_result = history::code_str(e.code);
+        p.last_fault = history::run_fault(e);
         p.last_act = activity_of(e.kind);
         p.last_target = e.target_ul;
         p.last_done = e.done_ul;
@@ -295,7 +298,8 @@ void refund(Pump& p, uint32_t ul) {
     }
 }
 
-void finish(int i, bool fault) {
+// why: what the motion layer says about a fault
+void finish(int i, bool fault, const char* why = nullptr) {
     Pump& p = s_p[i];
     Job& j = p.job;
     const char* blocked = fault ? guard_reason() : nullptr;
@@ -307,7 +311,9 @@ void finish(int i, bool fault) {
     // or the measuring cup and start no lock time
     if (j.act == Activity::Dosing && time_valid()) p.st.last_end = static_cast<uint32_t>(now_utc());
     dosing_store::save_state(i, p.st);
+    if (std::strcmp(result, "fault") != 0) why = nullptr;
     p.last_result = result;
+    p.last_fault = why;
     p.last_act = j.act;
     p.last_target = j.target_ul;
     p.last_done = j.done_ul;
@@ -325,7 +331,7 @@ void finish(int i, bool fault) {
                                                        : history::Kind::Dose;
     // a dose (part of it) from a container that is empty by calculation
     const int32_t empty = j.act == Activity::Dosing && j.ctr && p.st.remaining_ul < 0 ? history::kDoseFromEmpty : 0;
-    log_event(kind, i, j.trigger, result, j.target_ul, j.done_ul, j.lock_over | empty);
+    log_event(kind, i, j.trigger, result, j.target_ul, j.done_ul, j.lock_over | empty | history::fault_bits(why));
     j = Job{};
 }
 
@@ -360,14 +366,15 @@ void tick_pump(int i) {
     // Move finished
     p.st.tube_ms += static_cast<uint64_t>((now_us - j.phase_start_us) / 1000);
     const bool fault = ms.fault != nullptr || motion::locked();
-    const uint32_t moved = ms.position;
+    const bool open = ms.fault && std::strcmp(ms.fault, motion::kMotorOpen) == 0;  // no motor connected
+    const uint32_t moved = open ? ms.turned : ms.position;
 
     switch (j.phase) {
         case Phase::Unretract:
             if (fault) {
                 p.st.retracted_mrev = 0;  // partially compensated: rather a little too little
                 refund(p, j.booked_ul);
-                finish(i, true);
+                finish(i, true, ms.fault);
             } else if (j.aborted) {
                 refund(p, j.booked_ul);
                 // Back to the retracted position
@@ -381,19 +388,20 @@ void tick_pump(int i) {
                 }
             } else {
                 j.phase = Phase::Main;
-                if (start_move(i, main_move(j)) != ESP_OK) {
+                if (const char* e = map_motion_err(start_move(i, main_move(j)))) {
                     refund(p, j.booked_ul);
-                    finish(i, true);
+                    finish(i, true, e);
                 }
             }
             return;
 
         case Phase::Main: {
             const bool complete = moved >= j.main_steps && !held(j.act);
-            const uint32_t ul = complete && j.act == Activity::Dosing
-                                    ? j.target_ul
-                                    : dose::steps_to_ul(moved, dose::ul_per_rev(p.set), j.spr);
+            const float upr = dose::ul_per_rev(p.set);
+            const uint32_t ul = complete && j.act == Activity::Dosing ? j.target_ul
+                                                                      : dose::steps_to_ul(moved, upr, j.spr);
             j.done_ul = ul;
+            j.sure_ul = ms.turned < moved ? dose::steps_to_ul(ms.turned, upr, j.spr) : ul;
             if (j.act == Activity::Dosing) refund(p, j.booked_ul > ul ? j.booked_ul - ul : 0);
             if (j.act == Activity::Calibrating) {
                 p.calib_pending = complete && !fault;
@@ -404,7 +412,7 @@ void tick_pump(int i) {
             }
             if (fault) {
                 p.st.retracted_mrev = 0;
-                finish(i, true);
+                finish(i, true, ms.fault);
             } else if (j.retract_steps) {
                 j.phase = Phase::Retract;
                 if (start_move(i, -static_cast<int32_t>(j.retract_steps)) != ESP_OK) {
@@ -419,6 +427,13 @@ void tick_pump(int i) {
         }
 
         case Phase::Retract:
+            if (open && !moved) {
+                // A small dose was over before the driver showed for certain that no motor is
+                // connected: it did not pump any more either from where the signs began
+                if (j.act == Activity::Dosing) refund(p, j.done_ul - j.sure_ul);
+                j.done_ul = j.sure_ul;
+                p.calib_pending = false;
+            }
             if (fault) {
                 p.st.retracted_mrev = j.retract_steps
                                           ? static_cast<uint16_t>(uint64_t(j.retract_mrev) * moved / j.retract_steps)
@@ -426,7 +441,7 @@ void tick_pump(int i) {
             } else {
                 p.st.retracted_mrev = j.retract_mrev;
             }
-            finish(i, fault);
+            finish(i, fault, ms.fault);
             return;
 
         default:
@@ -876,6 +891,7 @@ Status status(int pump) {
         if (held(j.act)) s.prime_ms = uint32_t((esp_timer_get_time() - j.prime_start_us) / 1000);
     }
     s.last_result = p.last_result;
+    s.last_fault = p.last_fault;
     s.last_activity = p.last_act;
     s.last_target_ul = p.last_target;
     s.last_done_ul = p.last_done;

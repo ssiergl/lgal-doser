@@ -118,6 +118,7 @@ void write_pump(Json& j, int i) {
             .kv("target_ml", ml(s.last_target_ul), 3)
             .kv("done_ml", ml(s.last_done_ul), 3)
             .kv("at", s.last_at);
+        if (s.last_fault) j.kv("fault", s.last_fault);
     }
     j.end();
 
@@ -447,8 +448,9 @@ void write_live(Json& j) {
                 .kv("result", s.last_result)
                 .kv("activity", dosing::activity_str(s.last_activity))
                 .kv("done_ml", ml(s.last_done_ul), 3)
-                .kv("at", s.last_at)
-                .end();
+                .kv("at", s.last_at);
+            if (s.last_fault) j.kv("fault", s.last_fault);
+            j.end();
         }
         j.end();
     }

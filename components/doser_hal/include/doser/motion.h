@@ -38,7 +38,7 @@ struct Move {
     uint32_t sps;      // target speed [steps/s]
     uint32_t accel;    // 0 = from PumpConfig
     uint32_t v_start;  // 0 = from PumpConfig
-    bool force;        // step even without a reachable driver (test with oscilloscope)
+    bool force;        // step even without a reachable driver or a motor (test with oscilloscope)
 };
 
 struct PumpStatus {
@@ -48,6 +48,8 @@ struct PumpStatus {
     bool running;
     bool reverse;
     uint32_t position;     // steps of the current/last move
+    uint32_t turned;       // of these up to where the open load flag came: all the motor made if it is
+                           // open (kMotorOpen, now or in one of the next moves)
     uint32_t target;
     uint32_t velocity;     // steps/s
     uint16_t sg_result;    // last StallGuard value (only meaningful while moving)
@@ -58,9 +60,14 @@ struct PumpStatus {
     uint32_t pwm_scale;
     uint16_t run_ma;       // actually set
     uint16_t hold_ma;
-    const char* fault;     // error code (driver_lost, driver_reset, driver_error, short_circuit, overtemperature), nullptr = ok
+    const char* fault;     // error code (driver_lost, driver_reset, driver_error, short_circuit, overtemperature,
+                           // kMotorOpen), nullptr = ok
     const char* stepgen;   // "rmt" / "mcpwm"
 };
+// Fault of a move: no current through a coil, the motor is not plugged in or a wire is broken. The
+// driver shows it after up to about five revolutions (it raises its output only step by step), so
+// a small dose may end before that; the next ones count on.
+inline constexpr char kMotorOpen[] = "motor_open";
 
 // Starts buses, drivers, step clocks and the monitoring task (core 1).
 // fitted: bit i = pump i+1 is fitted; the others are never probed or moved.

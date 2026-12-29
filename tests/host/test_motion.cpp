@@ -6,10 +6,12 @@
 //  - A lock that comes while run() sets up a driver must hold: once lock() has returned, no pump
 //    runs and EN is off.
 //  - A pump never turns the wrong way because a datagram to its driver got lost.
+//  - A motor that is not connected stops the move, one that turns never does.
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <thread>
 
@@ -54,6 +56,7 @@ bool tuning_value(uint32_t ihold_irun) { return (ihold_irun & 0x1F) == (ihold_ir
 struct FakeDriver {
     std::atomic<uint32_t> reg[128]{};
     std::atomic<int> lose_gconf{0};  // so many writes of GCONF get lost: the driver keeps the old value
+    std::atomic<int> samples{0};     // how often the motion task looked at the running pump
 };
 FakeDriver g_driver[kMaxPumps];
 
@@ -106,7 +109,9 @@ esp_err_t Tmc2209::write(uint8_t reg, uint32_t value) {
     return ESP_OK;
 }
 esp_err_t Tmc2209::read(uint8_t reg, uint32_t* value) {
-    *value = driver_at(bus_, addr_).reg[reg];
+    FakeDriver& d = driver_at(bus_, addr_);
+    if (reg == tmc::reg::SG_RESULT) ++d.samples;  // read while the pump runs only
+    *value = d.reg[reg];
     return ESP_OK;
 }
 
@@ -114,16 +119,18 @@ namespace step {
 struct FakeChannel : Channel {
     std::atomic<bool> running{false};
     std::atomic<int> starts{0};
+    std::atomic<uint32_t> pos{0};
     uint32_t steps = 0;
     esp_err_t start(const RampParams& move) override {
         steps = move.steps;
+        pos = 0;
         ++starts;
         running = true;
         return ESP_OK;
     }
     void stop(bool) override { running = false; }
     bool busy() const override { return running; }
-    uint32_t position() const override { return 0; }
+    uint32_t position() const override { return pos; }
     uint32_t target() const override { return steps; }
     uint32_t velocity() const override { return 0; }
     const char* kind() const override { return "fake"; }
@@ -282,6 +289,88 @@ static void test_direction_lost() {
     pump(kP).stop(true);
 }
 
+// What the driver of a pump reports while it runs
+void driver_reports(int i, uint32_t drv_status, uint32_t pwm_scale) {
+    g_driver[i].reg[tmc::reg::DRV_STATUS] = drv_status;
+    g_driver[i].reg[tmc::reg::PWM_SCALE] = pwm_scale;
+}
+
+// Waits until the motion task has looked at the running pump n more times, or has stopped it
+void wait_samples(int i, int n) {
+    const int until = g_driver[i].samples + n;
+    CHECK(wait_for([&] { return g_driver[i].samples >= until || !pump(i).busy(); }, 3000));
+    motion::status(i);  // and has finished the last look (it holds the mutex meanwhile)
+}
+
+bool open_fault(int i) {
+    const char* f = motion::status(i).fault;
+    return f && std::strcmp(f, motion::kMotorOpen) == 0;
+}
+
+// A motor that is not plugged in: the driver sets its open load flag, and its current control goes
+// up to the limit. Only both together, for a while, stop the move.
+static void test_motor_open() {
+    std::printf("Motion: motor not connected\n");
+    constexpr uint32_t kTurns = 1u << 30;  // StealthChop
+    constexpr uint32_t kOpenA = kTurns | 1u << 6, kOpenB = kTurns | 1u << 7;
+    constexpr uint32_t kLimit = tmc::kPwmScaleLimit;
+    const motion::Move forced{3200, 1000, 0, 0, true};
+
+    driver_reports(0, kOpenA, 150);     // the flag alone: also with a motor that turns
+    driver_reports(1, kTurns, kLimit);  // the limit alone
+    driver_reports(2, kOpenB, kLimit);  // no motor, but a forced move (bench test without one)
+    driver_reports(3, kOpenA, kLimit);  // signs that go away again in between
+    driver_reports(4, kTurns, 120);
+    for (int i : {0, 1, 3, 4}) CHECK(motion::run(i, kMove) == ESP_OK);
+    CHECK(motion::run(2, forced) == ESP_OK);
+    const int samples = g_driver[0].samples;
+    wait_samples(3, 3);
+    driver_reports(3, kOpenA, 200);
+    // pump 5 loses its motor on the way: first the flag, some revolutions later the limit
+    pump(4).pos = 1200;
+    driver_reports(4, kOpenB, 180);
+    wait_samples(4, 2);
+    pump(4).pos = 2000;
+    CHECK(pump(4).busy() && !motion::status(4).fault);
+    driver_reports(3, kOpenA, kLimit);
+    driver_reports(4, kOpenB, kLimit);
+    wait_samples(3, 3);
+    driver_reports(3, kTurns, 120);
+    CHECK(wait_for([] { return !pump(4).busy(); }, 3000));
+    const auto st = motion::status(4);
+    CHECK(open_fault(4) && st.position == 2000);
+    CHECK(st.turned == 1200);  // up to the flag: what came after it was not pumped
+    CHECK(wait_for([&] { return g_driver[0].samples >= samples + 10; }, 5000));
+    for (int i : {0, 1, 2, 3}) {
+        CHECK(pump(i).busy() && !motion::status(i).fault);
+        pump(i).stop(true);
+        driver_reports(i, kTurns, 120);
+    }
+
+    // Small doses end before the signs have been there for long enough: they count together
+    int doses = 0;
+    do {
+        const int tunings = g_tunings;
+        CHECK(motion::run(4, kMove) == ESP_OK);
+        CHECK(!motion::status(4).fault);             // the fault of the last move is over
+        CHECK(g_tunings == tunings + (doses == 0));  // after it the driver finds its current again first
+        pump(4).pos = 300;
+        wait_samples(4, 2);
+        pump(4).stop(true);
+        ++doses;
+    } while (!open_fault(4) && doses < 5);
+    CHECK(doses == 2 || doses == 3);       // two or three looks per dose, five in a row
+    CHECK(motion::status(4).turned == 0);  // the flag was there from the start: nothing was pumped
+
+    // Plugged in again: it just runs
+    driver_reports(4, kTurns, 120);
+    CHECK(motion::run(4, kMove) == ESP_OK);
+    pump(4).pos = 3200;
+    wait_samples(4, 7);
+    CHECK(pump(4).busy() && !motion::status(4).fault && motion::status(4).turned == 3200);
+    pump(4).stop(true);
+}
+
 int main(int argc, char**) {
     g_log_verbose = argc > 1;
     test_lock_without_init();
@@ -294,6 +383,7 @@ int main(int argc, char**) {
     test_lock_before_start();
     test_tuning_after_lock();
     test_direction_lost();
+    test_motor_open();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);
     std::fflush(stdout);
     std::_Exit(g_fail ? 1 : 0);  // the motion task keeps running: no static destructors under it

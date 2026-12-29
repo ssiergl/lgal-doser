@@ -133,6 +133,23 @@ static SimResult simulate_steps(const RampParams& p) {
     return s;
 }
 
+// Open coil: only while the motor turns in StealthChop, and only with both signs
+static void test_coil_open() {
+    constexpr uint32_t kStealth = 1u << 30, kStandstill = 1u << 31, kOla = 1u << 6, kOlb = 1u << 7;
+    const auto open = [](uint32_t drv_status, uint32_t pwm_scale) {
+        return tmc::coil_open(tmc::decode_drv_status(drv_status), pwm_scale);
+    };
+    CHECK(open(kStealth | kOla, 255));
+    CHECK(open(kStealth | kOlb, 255));
+    CHECK(open(kStealth | kOla | kOlb, 255));
+    CHECK(open(kStealth | kOla, 0x01FF00FF));  // PWM_SCALE_AUTO in the upper half does not count
+    CHECK(!open(kStealth | kOla, 0x01FF00FE));
+    CHECK(!open(kStealth | kOla, 212));  // a motor at the largest current and speed
+    CHECK(!open(kStealth, 255));
+    CHECK(!open(kOla, 255));  // SpreadCycle: no such limit
+    CHECK(!open(kStealth | kStandstill | kOla | kOlb, 255));
+}
+
 static void test_ramp_steps() {
     // 300 rpm at 3200 µsteps/rev = 16000 steps/s, ramp 32000 steps/s²
     RampParams p{100000, 16000, 1066, 32000};
@@ -377,6 +394,7 @@ int main() {
     test_crc_and_datagrams();
     std::printf("Current calculation\n");
     test_current();
+    test_coil_open();
     std::printf("Ramp (step mode)\n");
     test_ramp_steps();
     test_ramp_soft_stop();

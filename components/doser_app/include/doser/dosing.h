@@ -48,6 +48,8 @@ struct Status {
     uint32_t prime_ms;       // priming or draining: duration so far
     // last finished job
     const char* last_result;  // "success", "aborted", "fault", "locked", start guard reason, nullptr
+    const char* last_fault;   // result "fault": its cause (motion::PumpStatus::fault, "driver_unavailable" ...),
+                              // nullptr = not known
     Activity last_activity;
     uint32_t last_target_ul;
     uint32_t last_done_ul;

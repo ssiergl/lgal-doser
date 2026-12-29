@@ -67,6 +67,9 @@ constexpr int kChangedCount = 10;
 // byte, and this bit when the dose (or part of it) came from a container that
 // is empty by calculation
 constexpr int32_t kDoseFromEmpty = 1 << 8;
+// Value of any run (dose, prime, drain, calib_run) with the result "fault": its
+// cause ("motor_open", "driver_lost" ...) as a code in the third byte, 0 = not known
+constexpr int kFaultShift = 16;
 const char* changed_str(int bit);  // name of bit 0..kChangedCount-1
 
 struct Event {
@@ -88,6 +91,9 @@ const char* source_str(Source s);
 // Results, skip reasons and alarms share one table; unknown -> "other" (0)
 const char* code_str(uint8_t code);
 uint8_t code_of(const char* s);
+// The cause of a fault as part of the value of a run, and back (nullptr = not known, or no fault)
+inline int32_t fault_bits(const char* cause) { return int32_t(code_of(cause)) << kFaultShift; }
+const char* run_fault(const Event& e);
 
 void encode(const Event& e, uint8_t (&out)[kRecordSize]);
 bool decode(const uint8_t* in, Event* out);  // false: empty or damaged record

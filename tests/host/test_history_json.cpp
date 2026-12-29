@@ -58,6 +58,9 @@ static void test_event_json() {
     hj::write_event(j, ev(Kind::Skip, 4, 0, 0, 3, "missed"), local_at(kDay, 11, 0));
     hj::write_event(j, ev(Kind::Alarm, 0, 0, 0, 0, "rtc_fault"), local_at(kDay, 12, 0));
     hj::write_event(j, ev(Kind::Dose, 1, 1000, 1000, 3), local_at(kDay, 13, 0));  // over pump 3's lock time
+    hj::write_event(j, ev(Kind::Dose, 5, 2000, 400, 2 | fault_bits("motor_open"), "fault"), local_at(kDay, 14, 0));
+    hj::write_event(j, ev(Kind::Drain, 5, 0, 400, fault_bits("driver_lost"), "fault"), local_at(kDay, 15, 0));
+    hj::write_event(j, ev(Kind::Dose, 5, 2000, 400, 0, "fault"), local_at(kDay, 16, 0));  // cause not recorded
     j.end();
     lgal::JsonReader r;
     CHECK(r.parse(j.c_str(), j.str().size(), g_tok, 256));
@@ -74,6 +77,10 @@ static void test_event_json() {
     CHECK(a[3]["count"].get(&v) && v == 3 && !a[3]["target_ml"].valid());
     CHECK(a[4]["code"].equals("rtc_fault") && a[4]["pump"].get(&v) && v == 0);
     CHECK(!a[0]["lock_overridden"].valid() && a[5]["lock_overridden"].get(&v) && v == 3);
+    CHECK(a[6]["code"].equals("fault") && a[6]["fault"].equals("motor_open"));
+    CHECK(a[6]["lock_overridden"].get(&v) && v == 2 && !a[6]["from_empty"].valid());
+    CHECK(a[7]["fault"].equals("driver_lost") && !a[7]["lock_overridden"].valid());
+    CHECK(!a[5]["fault"].valid() && !a[8]["fault"].valid());
 }
 
 static void test_kinds_and_csv() {
@@ -93,6 +100,13 @@ static void test_kinds_and_csv() {
     CHECK(n > 0 && std::string(line) == "1794000000,2026-11-07 08:00:00,dose,1,schedule,success,1.000,1.000,\r\n");
     n = hj::csv_line(ev(Kind::Dose, 1, 1000, 1000, 3), local_at(kDay, 8, 0), line, sizeof(line));
     CHECK(n > 0 && std::string(line) == "1794000000,2026-11-07 08:00:00,dose,1,schedule,success,1.000,1.000,3\r\n");
+    n = hj::csv_line(ev(Kind::Dose, 1, 2000, 400, 3 | kDoseFromEmpty | fault_bits("motor_open"), "fault"),
+                     local_at(kDay, 8, 0), line, sizeof(line));
+    CHECK(n > 0 && std::string(line) ==
+                       "1794000000,2026-11-07 08:00:00,dose,1,schedule,fault,2.000,0.400,3 from_empty motor_open\r\n");
+    n = hj::csv_line(ev(Kind::Prime, 1, 0, 400, fault_bits("driver_lost"), "fault"), local_at(kDay, 8, 0), line,
+                     sizeof(line));
+    CHECK(n > 0 && std::string(line) == "1794000000,2026-11-07 08:00:00,prime,1,schedule,fault,0.000,0.400,driver_lost\r\n");
     n = hj::csv_line(ev(Kind::Container, 5, 250000, 0, 125500, "set"), local_at(kDay, 8, 0), line, sizeof(line));
     CHECK(n > 0 && std::string(line) == "1794000000,2026-11-07 08:00:00,container,5,schedule,set,250.000,0.000,125.500\r\n");
     Event t = ev(Kind::Tube, 2, 0, 0, 1200, "set");

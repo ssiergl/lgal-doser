@@ -13,8 +13,8 @@ import { useStore } from 'lgal/lib/store.js';
 import { Amount, Ic, Seg, ask, parseNum, useMsg } from 'lgal/lib/ui.js';
 import { reloadPumps, reloadSched } from '../lib/data.js';
 import { HoldButton } from '../lib/hold.js';
-import { Container, PumpStats, PumpTabs, alerts, dosesText, fittedOf, pumpColor, pumpName, sinceEmpty, status,
-  whenLocal } from '../lib/pumps.js';
+import { Container, PumpStats, PumpTabs, alerts, dosesText, fittedOf, pumpColor, pumpName, resultOf, sinceEmpty,
+  status, whenLocal } from '../lib/pumps.js';
 import { ScheduleCard } from './schedule.js';
 
 add({
@@ -63,6 +63,7 @@ add({
     'use.none': '–', 'use.off': 'off',
     'res.success': 'done', 'res.aborted': 'stopped', 'res.heartbeat_lost': 'stopped (connection)',
     'res.max_duration': 'stopped (max. time)', 'res.fault': 'driver fault', 'res.locked': 'locked (update)',
+    'res.motor_open': 'motor not connected',
     'act.dosing': 'Dose', 'act.priming': 'Filling', 'act.calibrating': 'Calibration', 'act.draining': 'Emptying',
     'pset.title': 'Settings', 'pset.name': 'Name', 'pset.name.ph': 'e.g. KH or Calcium', 'pset.mode': 'Operation',
     'pset.recal': 'Calibration reminder', 'pset.recal.off': 'Off', 'pset.recal.m': '{m} mon.',
@@ -436,7 +437,7 @@ function UsageCard({ p, pro }) {
   };
   const none = html`<span class="mut">${t('use.none')}</span>`;
   const lastText = last.result
-    ? `${t('act.' + last.activity)} · ${num(last.done_ml, 2)} ml · ${t('res.' + last.result)}` : none;
+    ? `${t('act.' + last.activity)} · ${num(last.done_ml, 2)} ml · ${t('res.' + resultOf(last.result, last.fault))}` : none;
   return html`<section class="card usage"><h2>${t('use.title')}</h2>
     <dl class="stats">
       <dt>${t('use.limit')}</dt><dd class="num">${d.limit_ml ? num(d.limit_ml, 2) + ' ml' : t('use.off')}</dd>

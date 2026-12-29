@@ -5,7 +5,7 @@
 // TMC2209 – registers, UART datagrams and current calculation.
 //
 // Pure logic without ESP-IDF dependency (also tested in tests/host).
-// Source: TMC2209 datasheet rev. 1.08.
+// Source: TMC2209 datasheet rev. 1.09.
 
 #include <cstddef>
 #include <cstdint>
@@ -112,5 +112,13 @@ struct DrvStatus {
     bool short_circuit() const { return s2ga || s2gb || s2vsa || s2vsb; }
 };
 DrvStatus decode_drv_status(uint32_t v);
+
+// Signs of an open coil while the motor turns in StealthChop (datasheet 6.6.1, 6.6.2, 15.3): the
+// current does not reach its target, so an open load flag is set, and the regulator raises the
+// PWM amplitude (PWM_SCALE_SUM) up to its limit, the full supply voltage. The flag alone also
+// shows up with a motor that turns; the limit does not come with one here: at 24 V, 1 A and 600 rpm
+// the motor needs about 15 V.
+constexpr uint32_t kPwmScaleLimit = 255;
+bool coil_open(const DrvStatus& d, uint32_t pwm_scale);
 
 }  // namespace doser::tmc

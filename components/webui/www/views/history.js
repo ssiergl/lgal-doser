@@ -11,7 +11,7 @@ import { add, errText, getLang, num, t } from 'lgal/lib/i18n.js';
 import { hm, usePrefs } from 'lgal/lib/prefs.js';
 import { useStore } from 'lgal/lib/store.js';
 import { Seg } from 'lgal/lib/ui.js';
-import { pumpColor, pumpName, fittedOf } from '../lib/pumps.js';
+import { pumpColor, pumpName, fittedOf, resultOf } from '../lib/pumps.js';
 
 add({
   en: {
@@ -32,6 +32,7 @@ add({
     'hd.ct.since': '{ml} ml since empty', 'hc.from_empty': '{r} · container empty',
     'hd.cal': '{v} ml/rev. · measured {m} of {t} ml', 'hd.tube': '{h} h',
     'hc.success': 'done', 'hc.aborted': 'stopped', 'hc.fault': 'driver fault', 'hc.locked': 'locked (update)',
+    'hc.motor_open': 'motor not connected',
     'hc.heartbeat_lost': 'stopped (connection)', 'hc.max_duration': 'stopped (max. time)',
     'hc.missed': 'missed (device off)', 'hc.daily_limit': 'daily limit reached',
     'hc.delay_timeout': 'waited too long', 'hc.pump_disabled': 'pump off', 'hc.pump_manual_only': 'manual only',
@@ -289,7 +290,10 @@ function codeCls(e) {
 }
 
 // Result of an event; a dose from a container that is empty by calculation says so
-const codeText = e => (e.from_empty ? t('hc.from_empty', { r: t('hc.' + e.code) }) : t('hc.' + e.code));
+function codeText(e) {
+  const r = t('hc.' + resultOf(e.code, e.fault));
+  return e.from_empty ? t('hc.from_empty', { r }) : r;
+}
 
 function EventsCard({ pump, keep }) {
   const s = useStore();

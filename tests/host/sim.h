@@ -37,6 +37,7 @@ struct Motor {
     uint32_t position = 0, target = 0, sps = 0;
     double frac = 0;
     const char* fault = nullptr;
+    uint32_t open_from = UINT32_MAX;  // from this step of a move on the driver reports an open coil
     std::vector<int32_t> moves;  // started moves (± steps)
     int fail_move = -1;          // the move with this index does not start (driver error)
     esp_err_t fail_err = ESP_FAIL;
@@ -181,6 +182,7 @@ PumpStatus status(int pump) {
     const auto& s = sim::motor[pump];
     st.running = s.running;
     st.position = s.position;
+    st.turned = std::min(s.position, s.open_from);
     st.target = s.target;
     st.fault = s.fault;
     st.configured = true;
