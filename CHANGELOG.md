@@ -41,6 +41,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 - `tools/ota_upload.py` and `tools/ap_password.py` ask for the admin password, the API key or the device
   secret without showing it. On the command line, as the documentation suggested until now, such a value
   stays in the history of the shell; that still works.
+- When a new firmware does not become reachable and the device goes back to the previous one, it lets a
+  running dose end first (10 minutes at most) and starts no other. A dose that is due in that time runs
+  after the restart. Until now the restart came at once and cut the dose off.
 
 ### Fixed
 

@@ -584,7 +584,8 @@ Procedure and protection:
   restarting still rolls back.
 - From the moment an update is accepted no dose starts: a manual one gets 409 `locked`, a
   scheduled one waits (at most `max_delay_min`). The pump drivers are switched off for the
-  duration of the update.
+  duration of the update. The same holds for a rollback after a failed check: the pumps work then,
+  so what runs may end first (10 min at most), before the device restarts.
 
 **Update source:** a fixed address of the release manifest, e.g.
 `https://github.com/<owner>/<repo>/releases/latest/download/manifest.json`. Factory value from

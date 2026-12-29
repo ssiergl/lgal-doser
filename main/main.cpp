@@ -446,8 +446,8 @@ void init_time() {
     lgal::timesync::init(lgal::rtc_trim::hooks(), CONFIG_LGAL_TIMEZONE, CONFIG_LGAL_NTP_SERVER);
 }
 
-// What needs the network: updates, MQTT, setup Wi-Fi and the web server with its pages
-void start_services(bool powered) {
+// An update and the way back to the previous firmware wait for the pumps and lock them
+void init_updates() {
     lgal::ota::set_guard([](std::string& reason) {
         if (doser::motion::any_running() || doser::dosing::busy()) {
             reason = "pump_running";
@@ -459,6 +459,10 @@ void start_services(bool powered) {
         doser::motion::lock(locked, doser::motion::LockBy::Ota);
         if (locked) copy_run_state();  // the restart after it does not come through prepare_restart()
     });
+}
+
+// What needs the network: MQTT, setup Wi-Fi and the web server with its pages
+void start_services(bool powered) {
     lgal::ota::set_change_hook(doser::mqtt_ha::update_changed);
 
     doser::mqtt_ha::init();
@@ -546,6 +550,7 @@ extern "C" void app_main(void) {
     if (doser::scheduler::init() != ESP_OK) ESP_LOGE(TAG, "Scheduler not ready");
 
     // 6. Updates, MQTT, web server
+    init_updates();
     if (online) start_services(powered);
 
     // A new image only counts as valid once it can dose and the device is reachable.
