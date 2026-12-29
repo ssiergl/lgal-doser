@@ -50,6 +50,7 @@ add({
     'hc.settings': 'settings changed', 'hc.channels': 'fitted pumps changed', 'hc.engineering': 'engineering changed',
     'hc.network': 'network changed', 'hc.mqtt': 'MQTT changed', 'hc.password': 'password changed',
     'hc.key_added': 'API key added', 'hc.key_removed': 'API key deleted',
+    'hc.emergency': 'emergency mode: dosing without the network',
     'hd.bo.days': '{t} ml over {n} days', 'hd.bo.doses': '{t} ml over {n} doses', 'hd.plan': '{d} ml/day · {n} doses',
     'hd.rules': '{n} rules', 'hd.pumps': 'pumps {p}', 'hd.ver': '{from} → {to}',
     'hd.ar.language': 'Language', 'hd.ar.time': 'Time zone / time server', 'hd.ar.led': 'Status LED', 'hd.ar.name': 'Device name',
@@ -67,7 +68,8 @@ const kMaxKeep = 90;  // the longest retention: how far back a period can start 
 const kKinds = ['dose', 'skip', 'boost', 'prime', 'drain', 'calib_run', 'container', 'calibration', 'tube', 'mode', 'schedule',
   'settings', 'locks', 'alarm', 'alarm_end', 'system'];
 const kPage = 50;
-const kBad = ['aborted', 'interrupted', 'fault', 'locked', 'heartbeat_lost', 'max_duration', 'rtc_fault', 'daily_limit', 'supply_missing', 'supply_low'];
+const kBad = ['aborted', 'interrupted', 'fault', 'locked', 'heartbeat_lost', 'max_duration', 'rtc_fault', 'daily_limit', 'supply_missing', 'supply_low',
+  'emergency'];
 
 // "2026-11-07" -> "Fr., 07.11." in the UI language (calendar date, no time zone shift)
 function dayLabel(date, opts = { weekday: 'short', day: '2-digit', month: '2-digit' }) {

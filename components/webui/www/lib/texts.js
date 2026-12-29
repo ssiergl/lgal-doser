@@ -12,7 +12,7 @@ add({
     'lowsupply': 'The 24 V supply is too low ({v} V) – no new doses start.',
     // Settings
     'set.mode.hint': 'Simple shows what daily use needs. Pro adds detailed schedules, pump fine-tuning, rules between pumps and network options. Settings made in Pro stay active in Simple. Stored in this browser.',
-    'led.s.critical': 'Red, fast blinking – alarm: container empty, daily limit reached, dose failed, driver or clock module fault, no 24 V supply',
+    'led.s.critical': 'Red, fast blinking – alarm: container empty, daily limit reached, dose failed, driver or clock module fault, no 24 V supply, emergency mode (dosing without the network)',
     'led.s.ota': 'White, fast blinking – firmware update running, pumps locked',
     'led.s.service': 'Magenta pulsing – calibration, filling or emptying the tube',
     'led.s.active': 'Blue pulsing – a pump is dosing',

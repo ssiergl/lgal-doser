@@ -27,7 +27,7 @@ constexpr const char* kCodes[] = {
     "network",         "mqtt",             "password",           "key_added",       "key_removed",
     "supply_missing",  "supply_low",       "driver_lost",        "driver_reset",    "driver_error",
     "short_circuit",   "overtemperature",  "motor_open",         "plan_changed",
-    "interrupted",     "eeprom_fault",
+    "interrupted",     "eeprom_fault",     "emergency",
 };
 constexpr uint8_t kCodeCount = sizeof(kCodes) / sizeof(kCodes[0]);
 constexpr const char* kKinds[] = {"",         "dose",     "prime",  "calib_run", "skip",      "container",

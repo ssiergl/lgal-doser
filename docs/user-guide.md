@@ -387,7 +387,7 @@ The button sits on the enclosure. It counts on release:
 
 | Hold | Effect | LED while holding |
 |---|---|---|
-| 3 seconds | setup Wi-Fi for 30 minutes (repair the network, reset the password) | white |
+| 3 seconds | setup Wi-Fi for 30 minutes (repair the network, reset the password); in the emergency mode: restart with the network | white |
 | 10 seconds | **factory reset:** erases all settings, schedules, calibrations and the history | red |
 
 Do **not** hold the button while plugging in the power supply – otherwise the chip starts in
@@ -397,7 +397,7 @@ The LED always shows the most important state:
 
 | LED | Meaning |
 |---|---|
-| red, fast blinking | alarm (container empty, daily limit, dose failed, driver fault, clock module, no 24 V supply) |
+| red, fast blinking | alarm (container empty, daily limit, dose failed, driver fault, clock module, no 24 V supply, emergency mode) |
 | white, fast blinking | firmware update running |
 | magenta pulsing | calibrating, filling or emptying the tube |
 | blue pulsing | a pump is running |
@@ -424,6 +424,7 @@ offers firmware upload, restart and log.
 |---|---|
 | Device unreachable | LED blinking yellow = no network: check cable, router, Wi-Fi. Use the IP address from the router instead of `….local`. If that does not help, unplug the power supply for a moment. Without a network the device goes on dosing by its schedules. |
 | "No 24 V supply" (LED red) | Board v1.1 only: the power supply is not connected or has failed; pumps, LAN and clock module are off, the device opens its setup Wi-Fi. Connect the power supply, the device restarts by itself. "Too low" = check the power supply (24 V). |
+| Device unreachable, LED blinking red | Probably the **emergency mode**: after three crashes in a row the device runs without the network, so that the pumps go on dosing by their schedules. After an hour it tries the network again, at once if you hold the button for 3 seconds. The history then shows "emergency mode". Please report it, with the crash report from the maintenance page (pro). |
 | Pump does not dose as planned | Mode "automatic"? Valid time? Daily limit or lock time? The history (pro) names the reason of every skipped dose. |
 | Amount is wrong | Tube filled up to its end? Calibrate again; always after a pump tube change. An old pump tube delivers less. |
 | Pump hums but does not turn | Tube stuck or pump head blocked; set the pump to "off" and check. |

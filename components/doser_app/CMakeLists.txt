@@ -4,6 +4,7 @@
 idf_component_register(
     SRCS
         "src/alarms.cpp"
+        "src/emergency.cpp"
         "src/history_core.cpp"
         "src/history.cpp"
         "src/history_json.cpp"

@@ -17,6 +17,7 @@
 #include "doser/dosing.h"
 #include "doser/dosing_api.h"
 #include "doser/eeprom.h"
+#include "doser/emergency.h"
 #include "doser/engineering_api.h"
 #include "doser/history.h"
 #include "doser/history_api.h"
@@ -31,6 +32,7 @@
 #include "doser/schedule_core.h"
 #include "doser/scheduler.h"
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -68,6 +70,25 @@
 
 namespace {
 constexpr const char* TAG = "main";
+
+// Crashes in a row (doser/emergency.h). A restart leaves the RTC memory as it is.
+RTC_NOINIT_ATTR doser::emergency::Memory s_crashes;
+bool s_emergency = false;              // emergency mode: started without the network
+std::atomic<bool> s_go_online{false};  // the button asks for a restart with the network
+
+// What led to this start
+doser::emergency::Start start_kind() {
+    using doser::emergency::Start;
+    switch (esp_reset_reason()) {
+        case ESP_RST_PANIC:
+        case ESP_RST_INT_WDT:
+        case ESP_RST_TASK_WDT:
+        case ESP_RST_WDT:
+        case ESP_RST_CPU_LOCKUP: return Start::Crash;
+        case ESP_RST_SW: return Start::Restart;
+        default: return Start::Other;
+    }
+}
 
 void print_banner() {
     const esp_app_desc_t* app = esp_app_get_description();
@@ -170,6 +191,11 @@ void log_boot(const lgal::timesync::Status& ts) {
     e.code = history::code_of("boot");
     e.value = static_cast<int32_t>(esp_reset_reason());
     history::record(e);
+    if (s_emergency) {
+        e.code = history::code_of("emergency");
+        e.value = 0;
+        history::record(e);
+    }
 
     const char* version = esp_app_get_description()->version;
     nvs_handle_t h;
@@ -247,9 +273,11 @@ void prepare_restart() {
 
 // Before a factory reset (button held 10 s, maintenance page): all pumps stop, no new move starts,
 // and the EEPROM is cleared (run state of the doses and schedules). The core then erases its NVS and
-// the data partition and restarts.
+// the data partition and restarts, with the network: the setup Wi-Fi opens then.
 void prepare_factory_reset() {
     ESP_LOGW(TAG, "Factory reset: stopping pumps, clearing EEPROM");
+    s_restarting = true;
+    doser::emergency::clear(s_crashes);
     doser::motion::lock(true);
     vTaskDelay(pdMS_TO_TICKS(100));
     if (!doser::eeprom::present()) return;
@@ -295,6 +323,20 @@ void watch_supply() {
     }
 }
 
+// Without crashes for a while the count starts again. The emergency mode ends after an hour, or when
+// the button asks for it: restart with the network.
+void watch_crashes() {
+    if (s_restarting) return;
+    const int64_t uptime_s = esp_timer_get_time() / 1000000;
+    if (s_go_online)
+        doser::emergency::clear(s_crashes);
+    else if (!doser::emergency::poll(s_crashes, s_emergency, uptime_s, doser::dosing::busy()))
+        return;
+    ESP_LOGW(TAG, "Restarting with the network");
+    prepare_restart();
+    esp_restart();
+}
+
 void update_status_led() {
     using lgal::led::State;
     const auto ns = lgal::net::status();
@@ -311,7 +353,7 @@ void update_status_led() {
         doser::mqtt_ha::set_alarms(al.critical, al.warning, conditions);
         if (lgal::supply::present()) doser::mqtt_ha::set_supply(lgal::supply::millivolts() / 1000.0f);
     }
-    lgal::led::set(State::Critical, al.critical);
+    lgal::led::set(State::Critical, al.critical || s_emergency);
     lgal::led::set(State::SetupAp, ns.ap_active);
     lgal::led::set(State::IdleLan, ns.active == lgal::net::Iface::Lan);
     lgal::led::set(State::IdleWlan, ns.active == lgal::net::Iface::Wlan);
@@ -468,6 +510,7 @@ void start_services(bool powered) {
 extern "C" void app_main(void) {
     // 1. Safe hardware state: drivers OFF, STEP LOW
     doser::safe_init();
+    s_emergency = doser::emergency::begin(s_crashes, start_kind());
     lgal::entropy::init();  // true random numbers also with the radio off
 
     // 2. Status LED (boot = fade in white). GPIO45 only now, after boot.
@@ -479,6 +522,7 @@ extern "C" void app_main(void) {
 
     // 3. Basic services
     lgal::logbuf::init();
+    if (s_emergency) ESP_LOGE(TAG, "%u crashes in a row: starting without the network", unsigned(s_crashes.crashes));
     ESP_ERROR_CHECK(lgal::settings::init());
     lgal::device::init();
     lgal::auth::init();
@@ -493,8 +537,8 @@ extern "C" void app_main(void) {
     const bool powered = check_supply();
     init_hardware(powered);
 
-    // 5. Network and time. Without a network the device goes on dosing
-    const bool online = start_network(powered);
+    // 5. Network and time. Without a network (it does not start, emergency mode) the device goes on dosing
+    const bool online = !s_emergency && start_network(powered);
     if (!online) start_tcpip();
     init_time();
     doser::dosing::settle_interrupted();  // a dose that a power cut ended: needs the clock
@@ -511,10 +555,16 @@ extern "C" void app_main(void) {
                (ns.active != lgal::net::Iface::None || ns.ap_active);
     });
 
-    // 7. Button: 3 s = setup AP, 10 s = factory reset
+    // 7. Button: 3 s = setup AP, 10 s = factory reset. The setup AP needs the web server: without one
+    // (emergency mode, or it did not start) the device restarts with the network instead.
     lgal::button::Config btn{};
     btn.gpio = doser::pins::kButton;
-    btn.on_setup_ap = [] { lgal::net::start_setup_ap(true); };
+    btn.on_setup_ap = [] {
+        if (lgal::http::handle())
+            lgal::net::start_setup_ap(true);
+        else
+            s_go_online = true;
+    };
     btn.on_factory_reset = lgal::settings::factory_reset;
     lgal::button::init(btn);
 
@@ -525,6 +575,7 @@ extern "C" void app_main(void) {
 
     for (uint32_t i = 0;; ++i) {
         watch_supply();
+        watch_crashes();
         update_status_led();
         watch_run_state();
         if (i % 120 == 0 && !eeprom_ok()) doser::eeprom::recheck();  // every minute

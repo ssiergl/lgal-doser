@@ -197,6 +197,7 @@ test('events: the text of every kind', async ({ page }) => {
     [ev('alarm_end', 2, '', 'container_low'), 'Alarm over', '', 'container almost empty', 'ok'],
     [ev('system', 0, '', 'boot', { reason: 'crash' }), 'System', 'after a crash', 'started', 'warn'],
     [ev('system', 0, '', 'boot', { reason: 'power_on' }), 'System', 'power on', 'started', 'mut'],
+    [ev('system', 0, '', 'emergency'), 'System', '', 'emergency mode: dosing without the network', 'err'],
     [ev('system', 0, '', 'channels', { pumps: [1, 2, 3] }), 'System', 'pumps 1, 2, 3', 'fitted pumps changed', 'mut'],
     [ev('system', 0, '', 'updated', { version: '0.2.0' }), 'System', '0.2.0', 'firmware updated', 'mut'],
   ];
