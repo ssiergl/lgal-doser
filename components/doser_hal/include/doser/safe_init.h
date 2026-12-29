@@ -10,6 +10,7 @@ namespace doser {
 //  - EN (GPIO21) driven HIGH -> all drivers without current
 //  - STEP pins as output LOW
 //  - UART pins stay high-impedance
+// In a crash EN goes HIGH again first of all, before the crash report is written.
 void safe_init();
 
 // Board without 24 V (lgal/supply.h): releases EN (input, no pull). Driven

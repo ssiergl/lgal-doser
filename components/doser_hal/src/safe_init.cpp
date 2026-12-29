@@ -7,8 +7,25 @@
 
 #include "doser/pins.h"
 #include "driver/gpio.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_private/esp_gpio_reserve.h"
+#include "soc/gpio_reg.h"
+#include "soc/soc.h"
+
+// Crash: drivers off before anything else. ESP-IDF writes the crash report (serial console, core
+// dump in the flash) before it restarts. The step clocks run in hardware and go on by themselves
+// meanwhile, so a pump that was running would dose on without anyone counting. Linked in front of
+// ESP-IDF's handler with --wrap (CMakeLists.txt); without that option the firmware does not link.
+extern "C" {
+void __real_esp_panic_handler(void* info);
+void __wrap_esp_panic_handler(void* info);
+void IRAM_ATTR __wrap_esp_panic_handler(void* info) {
+    static_assert(doser::pins::kDriverEnable < 32, "GPIO_OUT_W1TS_REG holds GPIO 0-31");
+    REG_WRITE(GPIO_OUT_W1TS_REG, 1u << doser::pins::kDriverEnable);  // only the register: nothing else is safe here
+    __real_esp_panic_handler(info);
+}
+}
 
 namespace doser {
 

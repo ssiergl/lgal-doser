@@ -26,3 +26,6 @@ idf_component_register(
         esp_hal_mcpwm
         esp_hal_uart
 )
+
+# A crash switches the pump drivers off before the crash report is written (src/safe_init.cpp)
+target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")
