@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 # Name and logo
 
 "LG Aquatic Life", "LGAL" and the LG Aquatic Life logo are the name and brand of
