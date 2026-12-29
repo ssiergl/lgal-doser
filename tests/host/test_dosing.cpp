@@ -478,6 +478,22 @@ static void test_calibration() {
     CHECK(dosing::dose(p, 1000, dosing::Trigger::Manual) == nullptr);
     CHECK(sim::run_until_idle(p));
     CHECK(m.moves[1] == int32_t(steps_for(1000, s.settings.ul_per_rev)));
+    // not while the pump runs: the measured amount comes off the container, and the credit of a
+    // stopped dose would put it back
+    CHECK(dosing::set_container(p, 100000, 200000) == nullptr);
+    CHECK(dosing::calibrate_start(p) == nullptr);
+    CHECK(sim::run_until_idle(p));
+    CHECK(dosing::dose(p, 20000, dosing::Trigger::Schedule) == nullptr);
+    for (int i = 0; i < 20; ++i) sim::tick();
+    CHECK_STR(dosing::calibrate_apply(p, 10000), "pump_busy");
+    CHECK(dosing::status(p).settings.ul_per_rev == s.settings.ul_per_rev);
+    dosing::stop(p);
+    CHECK(sim::run_until_idle(p));
+    s = dosing::status(p);
+    CHECK(s.calib_pending && s.last_done_ul > 0 && s.state.remaining_ul == 100000 - int32_t(s.last_done_ul));
+    CHECK(dosing::calibrate_apply(p, 10000) == nullptr);
+    CHECK(dosing::status(p).state.remaining_ul == s.state.remaining_ul - 10000);
+    CHECK(dosing::set_container(p, 0, 0) == nullptr);
     // aborted calibration -> nothing to apply
     CHECK(dosing::calibrate_start(p, 5000) == nullptr);
     for (int i = 0; i < 20; ++i) sim::tick();

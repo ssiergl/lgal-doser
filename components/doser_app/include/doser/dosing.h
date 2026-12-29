@@ -131,7 +131,8 @@ const char* drain_stop(int pump);
 // Calibration: pumps the target amount (0 = engineering default) with the
 // current calibration value, always at the pump's speed (the speed it doses
 // at, as the amount per revolution depends a little on it); then apply or
-// discard the measured amount.
+// discard the measured amount. Applying needs a pump that stands still
+// ("pump_busy"); the run stays pending until then.
 const char* calibrate_start(int pump, uint32_t target_ul = 0);
 const char* calibrate_apply(int pump, uint32_t measured_ul);
 void calibrate_cancel(int pump);

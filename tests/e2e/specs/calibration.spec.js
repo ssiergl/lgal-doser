@@ -3,8 +3,8 @@
 
 import { expect, open, proMode, test } from './fixtures.js';
 
-// the implausible measurement is refused with 400 on purpose
-test.use({ allowErrors: /status of 400 .*\/api\/v1\/pumps\/calibrate/ });
+// refused on purpose: the implausible measurement with 400, applying while the pump runs with 409
+test.use({ allowErrors: /status of (400|409) .*\/api\/v1\/pumps\/calibrate/ });
 
 const card = page => page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Calibration', level: 2 }) });
 
@@ -22,7 +22,7 @@ async function run(page, target) {
   return c;
 }
 
-test('calibration: measure, apply, out of range, discard', async ({ page }) => {
+test('calibration: measure, apply, out of range, discard', async ({ page, request }) => {
   await open(page, '#/pump/5');
   await proMode(page);
   const before = await card(page).getByText(/^Calibrated: /).textContent();
@@ -38,9 +38,17 @@ test('calibration: measure, apply, out of range, discard', async ({ page }) => {
   const mlrev = s => parseFloat(s.match(/([\d.]+) ml per revolution/)[1]);
   expect(mlrev(after) / mlrev(before)).toBeCloseTo(1.1, 2);
 
+  // while a dose runs the value has to wait: the amount stays in the field
+  c = await run(page, '1.00');
+  await c.getByRole('textbox', { name: 'Measured amount' }).fill('1');
+  expect((await request.post('/api/v1/pumps/dose?pump=5&ml=3')).ok()).toBeTruthy();
+  await c.getByRole('button', { name: 'Apply' }).click();
+  await expect(c.locator('.msg.err')).toHaveText('Pump is busy');
+  await expect(c.getByRole('textbox', { name: 'Measured amount' })).toHaveValue('1');
+  await request.post('/api/v1/pumps/stop?pump=5');
+
   // an implausible measurement (more than four times the nominal flow) is refused, the run can
   // then be discarded
-  c = await run(page, '1.00');
   await c.getByRole('textbox', { name: 'Measured amount' }).fill('9');
   await c.getByRole('button', { name: 'Apply' }).click();
   await expect(c.locator('.msg.err')).toBeVisible();

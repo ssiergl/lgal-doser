@@ -771,6 +771,8 @@ const char* calibrate_apply(int pump, uint32_t measured_ul) {
     Guard g;
     Pump& p = s_p[pump];
     if (!p.calib_pending) return "no_calibration_run";
+    // a running dose is booked from the container: stopping it would put back the measured amount too
+    if (p.job.act != Activity::Idle) return "pump_busy";
     const auto r = dose::calibrate(p.calib_steps, p.calib_spr, measured_ul);
     if (!r.ok) return r.error;
     p.set.ul_per_rev = r.ul_per_rev;

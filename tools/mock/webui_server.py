@@ -480,7 +480,7 @@ def pumps_post(h, path, q):
         if path == "/api/v1/pumps/dose":
             if p["mode"] == "disabled": return err(h, "pump_disabled", status=409)
             if CAP[i] and p["onempty"] == "pause" and p["remaining"] <= 0: return err(h, "container_empty", status=409)
-            if p["activity"] != "idle": return err(h, "busy", status=409)
+            if p["activity"] != "idle": return err(h, "pump_busy", status=409)
             # lock time to another pump: reject, queue or ask, as on the device
             now = time.time()
             until, by = lock_until(i, now)
@@ -504,12 +504,13 @@ def pumps_post(h, path, q):
             a = q.get("action")
             if a == "start":
                 target = params.decimal(q, "ml", 1, 200, ENG["calib_ml"])
-                if p["activity"] != "idle": return err(h, "busy", status=409)
+                if p["activity"] != "idle": return err(h, "pump_busy", status=409)
                 p.update(activity="calibrating", start=time.time(), done=0.0, target=target, pending=False)
                 return h.send(200, {"status": "calibrating"})
             if a == "apply":
                 m = params.decimal(q, "measured_ml", 0.001, 1000, params.REQUIRED)
                 if not p["pending"]: return err(h, "no_calibration_run", status=409)
+                if p["activity"] != "idle": return err(h, "pump_busy", status=409)
                 # as the firmware (dosing_core.cpp calibrate): the run turned target / old ml per rev
                 # revolutions; the result must lie within a quarter to four times the nominal value
                 upr = (p["mlrev"] or ENG["nominal_ml_per_rev"]) * m / p["ptarget"]
