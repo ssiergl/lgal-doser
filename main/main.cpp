@@ -31,7 +31,9 @@
 #include "doser/schedule_core.h"
 #include "doser/scheduler.h"
 #include "esp_app_desc.h"
+#include "esp_event.h"
 #include "esp_log.h"
+#include "esp_netif.h"
 #include "esp_system.h"
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
@@ -313,8 +315,9 @@ void update_status_led() {
     lgal::led::set(State::SetupAp, ns.ap_active);
     lgal::led::set(State::IdleLan, ns.active == lgal::net::Iface::Lan);
     lgal::led::set(State::IdleWlan, ns.active == lgal::net::Iface::Wlan);
-    // network disconnected: neither LAN/WLAN IP nor setup AP
-    lgal::led::set(State::Warning, al.warning || (ns.active == lgal::net::Iface::None && !ns.ap_active));
+    // network disconnected: neither LAN/WLAN IP nor setup AP, or no web server
+    const bool offline = ns.active == lgal::net::Iface::None && !ns.ap_active;
+    lgal::led::set(State::Warning, al.warning || offline || !lgal::http::handle());
     lgal::led::set(State::Active, doser::motion::any_running());
     lgal::led::set(State::Service, doser::dosing::service());
 
@@ -366,11 +369,99 @@ bool dosing_runs(bool powered) {
     return true;
 }
 
+// Ethernet and Wi-Fi; one that does not work is only missing. false = the network did not start at all
+bool start_network(bool powered) {
+    lgal::net::EthConfig eth{};
+    eth.spi_host = doser::pins::kEthSpiHost;
+    eth.mosi = doser::pins::kEthMosi;
+    eth.miso = doser::pins::kEthMiso;
+    eth.sclk = doser::pins::kEthSclk;
+    eth.cs = doser::pins::kEthCs;
+    eth.int_gpio = doser::pins::kEthInt;
+    eth.clock_mhz = CONFIG_LGAL_ETH_SPI_CLOCK_MHZ;
+    eth.enabled = powered;
+    const esp_err_t err = lgal::net::init(eth);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Network not available: %s", esp_err_to_name(err));
+        return false;
+    }
+    lgal::captive::start();
+    return true;
+}
+
+// Without a network the time synchronisation still needs the TCP/IP stack and the event loop. They
+// only fail without memory; without the time nothing is dosed, so then a restart is the best try.
+void start_tcpip() {
+    ESP_ERROR_CHECK(esp_netif_init());
+    const esp_err_t err = esp_event_loop_create_default();
+    if (err != ESP_ERR_INVALID_STATE) ESP_ERROR_CHECK(err);  // invalid state: it runs already
+}
+
 void init_time() {
     doser::adopt_rtc_trim();
     lgal::rtc_trim::init();
     // the RTC is read and written through the trim (in phase, keeps its drift measurement)
     lgal::timesync::init(lgal::rtc_trim::hooks(), CONFIG_LGAL_TIMEZONE, CONFIG_LGAL_NTP_SERVER);
+}
+
+// What needs the network: updates, MQTT, setup Wi-Fi and the web server with its pages
+void start_services(bool powered) {
+    lgal::ota::set_guard([](std::string& reason) {
+        if (doser::motion::any_running() || doser::dosing::busy()) {
+            reason = "pump_running";
+            return false;
+        }
+        return true;
+    });
+    lgal::ota::set_lock_hook([](bool locked) {
+        doser::motion::lock(locked, doser::motion::LockBy::Ota);
+        if (locked) copy_run_state();  // the restart after it does not come through prepare_restart()
+    });
+    lgal::ota::set_change_hook(doser::mqtt_ha::update_changed);
+
+    doser::mqtt_ha::init();
+    if (lgal::mqtt::init() != ESP_OK) ESP_LOGE(TAG, "MQTT not available");
+
+    if (!lgal::settings::setup_completed()) {
+        // Factory state: setup AP permanently open until the setup
+        // wizard has been completed.
+        lgal::net::start_setup_ap(false);
+    } else if (!powered) {
+        // without Ethernet: reachable also without configured Wi-Fi
+        lgal::net::start_setup_ap(true);
+    }
+
+    const esp_err_t err = lgal::http::start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Web server not available: %s", esp_err_to_name(err));
+        return;
+    }
+    const httpd_handle_t server = lgal::http::handle();
+    lgal::auth::register_handlers(server);
+    lgal::sysapi::register_handlers(server);
+    lgal::netapi::register_handlers(server);
+    lgal::mqtt::register_handlers(server);
+    lgal::captive::register_handlers(server);
+    lgal::setup::register_handlers(server);
+    lgal::ws::register_handlers(server);
+    webui::register_handlers(server);
+    doser::hwtest::register_handlers(server);
+    doser::dosing_api::register_handlers(server);
+    doser::schedule_api::register_handlers(server);
+    doser::history_api::register_handlers(server);
+    doser::backup_api::register_handlers(server);
+    doser::engineering::register_handlers(server);
+    lgal::ota::register_handlers(server);
+    lgal::sysapi::add_link("app", "Web interface", "/");
+    // board revision and 24 V supply (board v1.1) for the web UI
+    lgal::sysapi::add_info([](lgal::Json& j) {
+        j.kv("board_rev", lgal::device::board_version()).kv("eeprom_ok", eeprom_ok());
+        if (!lgal::supply::present()) return;
+        j.obj("supply").kv("state", lgal::supply::state_name(lgal::supply::state()));
+        j.kv("volts", lgal::supply::millivolts() / 1000.0, 1).end();
+    });
+    lgal::sysapi::add_link("setup", "Setup wizard", "/setup");
+    lgal::sysapi::set_restart_hook(prepare_restart);
 }
 }  // namespace
 
@@ -402,74 +493,16 @@ extern "C" void app_main(void) {
     const bool powered = check_supply();
     init_hardware(powered);
 
-    // 5. Network and time
-    lgal::net::EthConfig eth{};
-    eth.spi_host = doser::pins::kEthSpiHost;
-    eth.mosi = doser::pins::kEthMosi;
-    eth.miso = doser::pins::kEthMiso;
-    eth.sclk = doser::pins::kEthSclk;
-    eth.cs = doser::pins::kEthCs;
-    eth.int_gpio = doser::pins::kEthInt;
-    eth.clock_mhz = CONFIG_LGAL_ETH_SPI_CLOCK_MHZ;
-    eth.enabled = powered;
-    ESP_ERROR_CHECK(lgal::net::init(eth));
-    lgal::captive::start();
+    // 5. Network and time. Without a network the device goes on dosing
+    const bool online = start_network(powered);
+    if (!online) start_tcpip();
     init_time();
     doser::dosing::settle_interrupted();  // a dose that a power cut ended: needs the clock
     // Schedules: needs the dosing engine and the time zone
     if (doser::scheduler::init() != ESP_OK) ESP_LOGE(TAG, "Scheduler not ready");
-    doser::mqtt_ha::init();
-    if (lgal::mqtt::init() != ESP_OK) ESP_LOGE(TAG, "MQTT not available");
 
-    if (!lgal::settings::setup_completed()) {
-        // Factory state: setup AP permanently open until the setup
-        // wizard has been completed.
-        lgal::net::start_setup_ap(false);
-    } else if (!powered) {
-        // without Ethernet: reachable also without configured Wi-Fi
-        lgal::net::start_setup_ap(true);
-    }
-
-    // 6. Web server, system API, dosing and hardware test, OTA
-    ESP_ERROR_CHECK(lgal::http::start());
-    lgal::auth::register_handlers(lgal::http::handle());
-    lgal::sysapi::register_handlers(lgal::http::handle());
-    lgal::netapi::register_handlers(lgal::http::handle());
-    lgal::mqtt::register_handlers(lgal::http::handle());
-    lgal::captive::register_handlers(lgal::http::handle());
-    lgal::setup::register_handlers(lgal::http::handle());
-    lgal::ws::register_handlers(lgal::http::handle());
-    webui::register_handlers(lgal::http::handle());
-    doser::hwtest::register_handlers(lgal::http::handle());
-    doser::dosing_api::register_handlers(lgal::http::handle());
-    doser::schedule_api::register_handlers(lgal::http::handle());
-    doser::history_api::register_handlers(lgal::http::handle());
-    doser::backup_api::register_handlers(lgal::http::handle());
-    doser::engineering::register_handlers(lgal::http::handle());
-    lgal::sysapi::add_link("app", "Web interface", "/");
-    // board revision and 24 V supply (board v1.1) for the web UI
-    lgal::sysapi::add_info([](lgal::Json& j) {
-        j.kv("board_rev", lgal::device::board_version()).kv("eeprom_ok", eeprom_ok());
-        if (!lgal::supply::present()) return;
-        j.obj("supply").kv("state", lgal::supply::state_name(lgal::supply::state()));
-        j.kv("volts", lgal::supply::millivolts() / 1000.0, 1).end();
-    });
-    lgal::sysapi::add_link("setup", "Setup wizard", "/setup");
-    lgal::sysapi::set_restart_hook(prepare_restart);
-
-    lgal::ota::set_guard([](std::string& reason) {
-        if (doser::motion::any_running() || doser::dosing::busy()) {
-            reason = "pump_running";
-            return false;
-        }
-        return true;
-    });
-    lgal::ota::set_lock_hook([](bool locked) {
-        doser::motion::lock(locked, doser::motion::LockBy::Ota);
-        if (locked) copy_run_state();  // the restart after it does not come through prepare_restart()
-    });
-    lgal::ota::set_change_hook(doser::mqtt_ha::update_changed);
-    lgal::ota::register_handlers(lgal::http::handle());
+    // 6. Updates, MQTT, web server
+    if (online) start_services(powered);
 
     // A new image only counts as valid once it can dose and the device is reachable.
     lgal::ota::start_rollback_guard([powered] {

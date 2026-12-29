@@ -78,6 +78,8 @@ All notable changes to the LGAL Doser firmware. The format follows
   highest speed that is possible. One that is saved already goes on dosing at that speed.
 - Home Assistant: switching a schedule on or off could undo a setting of that pump which was changed at
   the same moment elsewhere, e.g. in the web UI. Now the switch only changes the mode.
+- When the network or the web server did not start, the device restarted again and again and did not
+  dose. Now it goes on dosing without them, and the LED blinks yellow.
 - Home Assistant and MQTT: when the clock of the device was set back while it ran, no events were sent
   until the time was reached again.
 - Calibration: when the measured amount was taken over while a dose ran and that dose was stopped, the

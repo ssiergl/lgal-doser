@@ -1112,7 +1112,7 @@ LED states, highest priority first:
 | magenta pulsing | calibration, priming or draining |
 | blue pulsing | pump running |
 | white, slowly pulsing | setup Wi-Fi on |
-| yellow, slow blinking | warning: container almost empty (lasts fewer days than the alarm threshold, default 4), a dose that was missed, pump tube life reached, no network, no valid time, EEPROM not answering, 24 V supply below 20 V (board v1.1) |
+| yellow, slow blinking | warning: container almost empty (lasts fewer days than the alarm threshold, default 4), a dose that was missed, pump tube life reached, no network or no web server (the pumps go on dosing), no valid time, EEPROM not answering, 24 V supply below 20 V (board v1.1) |
 | green | ready, connected via LAN or Wi-Fi |
 | white fading in | start |
 
