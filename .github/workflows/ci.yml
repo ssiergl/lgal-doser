@@ -51,7 +51,7 @@ jobs:
       - name: ESLint (web UI)
         run: |
           npm ci --prefix components/lgal_core/tests/lint --ignore-scripts --no-audit --no-fund
-          components/lgal_core/tests/lint/node_modules/.bin/eslint -c components/lgal_core/tests/lint/eslint.config.js components/webui/www
+          components/lgal_core/tests/lint/node_modules/.bin/eslint -c components/lgal_core/tests/lint/eslint.config.js components/webui/www brand/web
       - name: cppcheck (firmware)
         run: sh tests/lint/cppcheck.sh
   e2e:
