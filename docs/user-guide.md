@@ -295,7 +295,8 @@ is spread evenly over the scheduled doses of the period; the preview names how m
 what each gets on top and when the boost ends. If the period holds only one dose, it gets it all,
 and the card warns. A boost ends by itself and can be ended earlier. It needs a schedule and mode
 "automatic". With a daily limit the scheduled doses go first: the boost only gets what the limit
-leaves beside them, and the card says beforehand about how much of it fits.
+leaves beside them, and the card says beforehand about how much of it fits. If a fault cuts a dose
+short, the boost makes up its part with the doses that follow; after **Stop** it does not.
 
 <p align="center"><img src="images/en/boost.png" width="576" alt="Boost: 20 ml extra over 5 days, the preview names the doses and the extra amount per dose"></p>
 

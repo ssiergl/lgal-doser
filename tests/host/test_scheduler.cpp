@@ -1442,6 +1442,90 @@ static void test_boost_beside_limit() {
     CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
 }
 
+// A dose with a share of the boost that fails gives back what of the share was not pumped; one that is
+// stopped by hand does not
+static void test_boost_after_fault() {
+    const int p = 3;
+    auto& m = sim::motor[p];
+    CHECK(scheduler::set_schedule(p, spread(480, 1200, 4, 4000)) == nullptr);  // 08, 12, 16, 20 h, 1 ml each
+    // Until ul of the dose at h o'clock has come out
+    const auto run_dose = [&](int h, uint32_t ul) {
+        sim::run_until(at(h, 0) - 1);
+        while (dosing::status(p).done_ul < ul && sim::utc() < at(h, 0, 10)) sim::run_for(0.02);
+        CHECK(dosing::status(p).done_ul >= ul);
+    };
+    // The motor stops, with a fault or without 24 V; returns what came out
+    const auto fail = [&](const char* fault) {
+        m.fault = fault;
+        m.running = false;
+        sim::run_for(5);
+        CHECK(!dosing::busy());
+        return dosing::status(p).last_done_ul;
+    };
+    const auto left = [] { return scheduler::status(p).boost.remaining_ul; };
+    next_day();
+    sim::run_until(at(7, 0));
+    CHECK(scheduler::boost_start(p, 4000, 2) == nullptr);  // 8 doses, 0.5 ml each
+    // most of the plan's part came out, nothing of the share
+    run_dose(8, 800);
+    uint32_t done = fail("short_circuit");
+    CHECK_STR(dosing::status(p).last_result, "fault");
+    CHECK(done >= 800 && done < 1000 && left() == 4000);
+    CHECK(scheduler::status(p).boost.slots_left == 7 && scheduler::status(p).next_boost_ul == 571);
+    CHECK(store::run[p].boost.remaining_ul == 4000);  // saved
+    // the plan's part and some of the share
+    run_dose(12, 1300);
+    done = fail("overtemperature");
+    CHECK(done >= 1300 && done < 1571 && left() == 4000 - (done - 1000));
+    // without 24 V
+    uint32_t before = left();
+    run_dose(16, 300);
+    dosing::set_start_guard([]() -> const char* { return "supply_missing"; });
+    sim::locked = true;
+    CHECK(fail(nullptr) < 1000 && left() == before);
+    CHECK_STR(dosing::status(p).last_result, "supply_missing");
+    dosing::set_start_guard(nullptr);
+    sim::locked = false;
+    // stopped by hand: the share is gone
+    const uint32_t share = scheduler::status(p).next_boost_ul;
+    run_dose(20, 500);
+    dosing::stop(p);
+    sim::run_for(5);
+    CHECK_STR(dosing::status(p).last_result, "aborted");
+    CHECK(share == before / 5 && dosing::status(p).last_done_ul < 1000 && left() == before - share);
+    // the rest goes to the doses of the next day
+    before = left();
+    const uint64_t b = total(p);
+    next_day();
+    sim::run_until(at(20, 0, 30));
+    CHECK(total(p) == b + 4000 + before && !scheduler::status(p).boost.total_ul);
+
+    // another boost was started while the dose ran: it gets nothing of the old one
+    next_day();
+    sim::run_until(at(7, 0));
+    CHECK(scheduler::boost_start(p, 4000, 0, 2) == nullptr);
+    run_dose(8, 500);
+    CHECK(scheduler::boost_start(p, 900, 0, 3) == nullptr);
+    fail("short_circuit");
+    CHECK_STR(dosing::status(p).last_result, "fault");
+    CHECK(left() == 900 && scheduler::status(p).boost.total_ul == 900);
+    // the last dose of a boost: nothing is left that could make it up
+    CHECK(scheduler::boost_start(p, 600, 0, 1) == nullptr);
+    run_dose(12, 100);
+    fail("short_circuit");
+    CHECK(!scheduler::status(p).boost.total_ul);
+    // nor does a dose without a share give anything back
+    CHECK(scheduler::boost_start(p, 800, 0, 4) == nullptr);
+    sim::run_until(at(16, 0, 30));
+    CHECK(left() == 600);
+    CHECK_STR(by_hand(p, 5000), "started");
+    sim::run_for(1);
+    CHECK(fail("short_circuit") < 5000 && left() == 600);
+    scheduler::boost_stop(p);
+    sim::run_for(1);
+    CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
+}
+
 // Slots that come due while one waits are skipped at its end, in one entry with what it waited for.
 // "missed" stays for a device that was off.
 static void test_skipped_behind() {
@@ -1844,6 +1928,8 @@ int main(int argc, char**) {
     test_plan_change_while_waiting();
     std::printf("Scheduler: boost beside the daily limit\n");
     test_boost_beside_limit();
+    std::printf("Scheduler: boost after a dose that failed\n");
+    test_boost_after_fault();
     std::printf("Scheduler: slot due during a long dose of the pump\n");
     test_long_dose();
     std::printf("Scheduler: queued dose without a valid clock\n");

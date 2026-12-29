@@ -593,6 +593,10 @@ static void test_boost() {
     CHECK(boost_share(b) == 8500 && b.slots_left == 1);
     boost_give(b, 9000);  // never more than there is
     CHECK(b.remaining_ul == 0 && b.total_ul == 9000);
+    boost_give_back(b, 200);  // a fault: part of it did not come out
+    CHECK(b.remaining_ul == 200 && boost_share(b) == 200);
+    boost_give_back(b, 9000);
+    CHECK(b.remaining_ul == 9000);  // nor more than was started
     boost_pass(b, t0 + 300, 1);
     CHECK(b.remaining_ul == 0 && b.total_ul == 0);
     // after the window: the rest is dropped

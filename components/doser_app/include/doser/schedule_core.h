@@ -271,6 +271,9 @@ uint32_t boost_share(const Boost& b);
 inline uint32_t boost_share(const Boost& b, int64_t slot_utc) { return slot_utc > boost_end(b) ? 0 : boost_share(b); }
 // A dose with ul of the boost has started
 void boost_give(Boost& b, uint32_t ul);
+// ul of it did not come out (a fault): the slots still to come in the window make it up. Never more
+// than was given.
+void boost_give_back(Boost& b, uint32_t ul);
 // n slots up to slot_utc were processed (run or skipped). The boost ends
 // with the last slot of its window.
 void boost_pass(Boost& b, int64_t slot_utc, int n);

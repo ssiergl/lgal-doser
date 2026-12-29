@@ -179,6 +179,9 @@ void count_missed(int pump, uint32_t ul);
 // a yellow one gives way to a newer one.
 void set_dose_alarm(int pump, const char* reason);
 void clear_dose_alarm(int pump);  // no plan runs any more that would dose again
+// What a fault (driver, 24 V) kept from being dosed of a dose with a share of the boost, since the last
+// call; a dose that was stopped by hand does not count
+uint32_t take_undosed(int pump);
 // The driver of a fitted pump has not answered for alarms::kDriverSilentS, although there are 24 V
 bool driver_silent(int pump);
 // Tube counter: reset (0 = new tube, the pump has to be filled and calibrated

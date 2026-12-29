@@ -573,6 +573,8 @@ uint32_t boost_share(const Boost& b) {
 
 void boost_give(Boost& b, uint32_t ul) { b.remaining_ul -= std::min(ul, b.remaining_ul); }
 
+void boost_give_back(Boost& b, uint32_t ul) { b.remaining_ul += std::min(ul, b.total_ul - b.remaining_ul); }
+
 void boost_pass(Boost& b, int64_t slot_utc, int n) {
     if (!b.total_ul || n <= 0) return;
     if (slot_utc > boost_end(b) || n >= b.slots_left) {

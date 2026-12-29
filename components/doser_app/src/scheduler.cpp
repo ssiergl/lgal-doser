@@ -51,6 +51,7 @@ struct PumpRt {
     // what held up the last waiting slot, and until when: slots that came due meanwhile go by it
     const char* held_by = nullptr;
     int64_t held_until = 0;
+    uint32_t share_ul = 0;  // boost share of the last dose that got one: settle_boost()
     // queued manual dose (lock policy "queue")
     bool queued = false;
     uint32_t q_ul = 0;
@@ -135,6 +136,19 @@ uint32_t boost_part(int p, const sched::Due& d, int64_t at, bool* cut = nullptr)
     const uint32_t room = dosing::room_beside(p, at, planned);
     if (cut) *cut = room < share;
     return std::min(room, share);
+}
+
+// A dose with a share ended with a fault: what was not pumped is missing from the share first, as the
+// plan goes before the boost, and goes back into it for the doses to come. A boost that was started
+// meanwhile has given nothing yet, so it gets nothing back.
+void settle_boost(int p) {
+    PumpRt& r = s_rt[p];
+    const uint32_t ul = std::min(dosing::take_undosed(p), r.share_ul);
+    if (!ul) return;
+    sched::boost_give_back(r.run.boost, ul);
+    save(p);
+    ESP_LOGI(TAG, "Pump %d: %" PRIu32 " ul of the boost not dosed, boost rest %" PRIu32 " ul", p + 1, ul,
+             r.run.boost.remaining_ul);
 }
 
 // Counts n skipped slots for the local day of now; a new day starts the count again.
@@ -319,6 +333,7 @@ void try_start(int p, int64_t now) {
     const auto trigger = extra ? dosing::Trigger::Boost : dosing::Trigger::Schedule;
     const char* e = dosing::dose(p, r.due.ul + extra, trigger, -1, &retry);
     if (!e) {
+        if (extra) r.share_ul = extra;
         sched::boost_give(r.run.boost, extra);
         if (cut) {
             if (!r.run.boost.limited) ESP_LOGW(TAG, "Pump %d: boost cut by the daily limit", p + 1);
@@ -437,6 +452,7 @@ void tick() {
     }
     for (int p = 0; p < kN; ++p) {
         if (!hwconfig::fitted(p)) continue;
+        settle_boost(p);
         // without a valid clock too: only a running dose of the other pump holds it then
         const bool done = run_queue(p, ts.utc);
         if (ts.valid && !done) process(p, ts.utc);

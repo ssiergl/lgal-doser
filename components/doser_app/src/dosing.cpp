@@ -73,6 +73,7 @@ struct Pump {
     int64_t last_at = 0;
     int64_t last_dose_at = 0;  // Status::last_dose_at
     uint8_t alarm = 0;         // Status::dose_alarm as history code, saved with st
+    uint32_t undosed = 0;      // take_undosed()
     bool calib_pending = false;
     uint32_t calib_steps = 0, calib_spr = 0, calib_target = 0;
 };
@@ -343,6 +344,7 @@ void finish(int i, bool fault, const char* why = nullptr) {
     if (j.act == Activity::Dosing) {
         if (std::strcmp(result, "success") == 0) p.alarm = 0;
         else raise_alarm(p, result);
+        if (fault && j.trigger == Trigger::Boost) p.undosed += j.target_ul - std::min(j.done_ul, j.target_ul);
     }
     p.running = {};
     save(i);
@@ -956,6 +958,12 @@ void clear_dose_alarm(int pump) {
     if (!valid_pump(pump)) return;
     Guard g;
     if (std::exchange(s_p[pump].alarm, uint8_t{0})) save(pump);
+}
+
+uint32_t take_undosed(int pump) {
+    if (!valid_pump(pump)) return 0;
+    Guard g;
+    return std::exchange(s_p[pump].undosed, 0);
 }
 
 bool driver_silent(int pump) {
