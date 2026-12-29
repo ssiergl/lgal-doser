@@ -41,6 +41,8 @@ struct Motor {
     std::vector<int32_t> moves;  // started moves (± steps)
     int fail_move = -1;          // the move with this index does not start (driver error)
     esp_err_t fail_err = ESP_FAIL;
+    bool no_driver = false;      // the driver does not answer: no move starts
+    uint32_t silent_ms = 0;      //   for so long, as the motion layer tells it
 };
 Motor motor[5];
 bool locked = false;
@@ -55,6 +57,7 @@ float boot_ul_per_rev[5];         // calibration in the stored settings at the s
 uint32_t boot_capacity_ul[5];     //   and the container size
 dose::PumpState stored[5];
 dose::RunningDose running[5];     // saved with it
+uint8_t alarm[5];                 //   and the dose alarm (history code)
 bool have_state[5];               // stored[] and running[] exist at the start
 std::vector<history::Event> events;  // recorded history (utc 0 = "now" on the device)
 
@@ -159,6 +162,7 @@ namespace doser::motion {
 esp_err_t run(int pump, const Move& m) {
     auto& s = sim::motor[pump];
     if (sim::locked || s.running) return ESP_ERR_INVALID_STATE;
+    if (s.no_driver) return ESP_ERR_NOT_FOUND;
     if (s.fail_move == static_cast<int>(s.moves.size())) {
         s.fail_move = -1;
         return s.fail_err;
@@ -189,7 +193,8 @@ PumpStatus status(int pump) {
     st.turned = std::min(s.position, s.open_from);
     st.target = s.target;
     st.fault = s.fault;
-    st.configured = true;
+    st.configured = !s.no_driver;
+    st.silent_ms = s.silent_ms;
     return st;
 }
 PumpConfig config(int pump) { return sim::config[pump]; }
@@ -238,16 +243,18 @@ void load_settings(int i, dose::PumpSettings* p) {
     p->capacity_ul = sim::boot_capacity_ul[i];
 }
 esp_err_t save_settings(int, const dose::PumpSettings&) { return sim::settings_err; }
-bool load_state(int pump, dose::PumpState* s, dose::RunningDose* running) {
+bool load_state(int pump, dose::PumpState* s, dose::RunningDose* running, uint8_t* alarm) {
     if (!sim::have_state[pump]) return false;
     *s = sim::stored[pump];
     *running = sim::running[pump];
+    *alarm = sim::alarm[pump];
     return true;
 }
-esp_err_t save_state(int pump, const dose::PumpState& s, const dose::RunningDose& running) {
+esp_err_t save_state(int pump, const dose::PumpState& s, const dose::RunningDose& running, uint8_t alarm) {
     ++sim::saves[pump];
     sim::stored[pump] = s;
     sim::running[pump] = running;
+    sim::alarm[pump] = alarm;
     return ESP_OK;
 }
 bool copy_state(int) { return false; }

@@ -195,7 +195,7 @@ struct Record {
     uint16_t version;
     uint16_t size;
     uint32_t seq;
-    uint32_t running;  // the running dose, see running_dose() (up to 0.1.7 always 0)
+    uint32_t beside;  // see running_dose() and dose_alarm() (up to 0.1.7 always 0)
     PumpState state;
     uint32_t crc;
     uint32_t copy;  // 1 = the copy in NVS (state_store.h), not covered by crc
@@ -205,8 +205,10 @@ constexpr uint32_t kRecordMagic = 0x4C474453;  // "LGDS"
 constexpr uint16_t kRecordVersion = 1;
 
 uint32_t crc32(const void* data, size_t len, uint32_t crc = 0);
-void seal(Record& r, uint32_t seq, const PumpState& s, const RunningDose& running = {});
+void seal(Record& r, uint32_t seq, const PumpState& s, const RunningDose& running = {}, uint8_t alarm = 0);
 RunningDose running_dose(const Record& r);
+// Why the last dose failed or was missed (history code), 0 = nothing: dosing::Status::dose_alarm
+uint8_t dose_alarm(const Record& r);
 bool valid(const Record& r);
 
 }  // namespace doser::dose

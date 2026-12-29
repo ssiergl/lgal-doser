@@ -305,6 +305,8 @@ leaves beside them, and the card says beforehand about how much of it fits.
 | Container empty | the tracked content is 0 ml (red LED); the pump keeps dosing to its schedule (the content is calculated, not measured) or pauses, as set in the pump settings → refill, press "Refilled" and make up the missing amount if needed |
 | Daily limit reached | a dose was skipped → check schedule and limit |
 | Driver fault in the last run | check motor or cable; if it happens again: set the pump to "off" |
+| Dose failed | a dose did not run or did not finish, and the message names the reason. Red for a technical one, yellow when it was missed (device off, waited too long, amount too small). The message and the LED stay until a dose of the pump runs again → remedy the cause; a dose by hand shows whether the pump works again. They also go away when you switch the automatic off or delete the schedule |
+| Pump driver did not answer | the device did not reach the driver of the pump for 30 seconds, so it cannot dose → unplug the power supply and check that the driver module sits firmly; if the message comes back, the module is faulty |
 | Motor not connected | no current flows through the motor: its plug is loose or a wire is broken. The device notices it after up to about 2 ml, with small doses after several → unplug the power supply first, then check plug and cable |
 | Dose waiting (lock time) | another pump has just dosed; the dose starts when the lock time is over → nothing to do |
 | Dose waiting | the pump is still dosing or being filled, or an update is running; the dose starts right after that → nothing to do |
@@ -392,12 +394,12 @@ The LED always shows the most important state:
 
 | LED | Meaning |
 |---|---|
-| red, fast blinking | alarm (container empty, daily limit, driver fault, clock module, no 24 V supply) |
+| red, fast blinking | alarm (container empty, daily limit, dose failed, driver fault, clock module, no 24 V supply) |
 | white, fast blinking | firmware update running |
 | magenta pulsing | calibrating, filling or emptying the tube |
 | blue pulsing | a pump is running |
 | white, slowly pulsing | setup Wi-Fi on |
-| yellow, slow blinking | warning (container almost empty, pump tube, no network, no time, memory of the clock module, 24 V supply too low) |
+| yellow, slow blinking | warning (container almost empty, dose missed, pump tube, no network, no time, memory of the clock module, 24 V supply too low) |
 | green | ready, connected via LAN or Wi-Fi |
 | white fading in | start |
 

@@ -107,6 +107,7 @@ doser::alarms::Input alarm_input(const lgal::timesync::Status& ts) {
         auto& a = in.pumps[i];
         a.active = doser::hwconfig::fitted(i) && d.settings.mode != doser::dose::Mode::Disabled;
         a.fault = d.last_result && std::strcmp(d.last_result, "fault") == 0;
+        a.dose_alarm = s.dose_alarm;
         a.limit_hit_today = today >= 0 && s.last_skip_reason && std::strcmp(s.last_skip_reason, "daily_limit") == 0 &&
                             doser::sched::day_of(doser::scheduler::to_local(s.last_skip_at)) == today;
         a.tracked = d.settings.capacity_ul > 0;
@@ -121,26 +122,28 @@ doser::alarms::Input alarm_input(const lgal::timesync::Status& ts) {
 // History entries when an alarm condition starts or ends. Conditions already
 // present at boot were logged before the restart; without a valid clock
 // record() drops.
-void log_alarm_changes(uint32_t now) {
+void log_alarm_changes(uint64_t now) {
     using doser::alarms::Cond;
     namespace history = doser::history;
     static bool first = true;
-    static uint32_t prev = 0;
+    static uint64_t prev = 0;
     if (first) {
         first = false;
         prev = now;
         return;
     }
-    const uint32_t started = now & ~prev, ended = prev & ~now;
+    const uint64_t started = now & ~prev, ended = prev & ~now;
     prev = now;
     for (const auto& [bits, kind] : {std::pair{started, history::Kind::Alarm}, std::pair{ended, history::Kind::AlarmEnd}}) {
         if (!bits) continue;
         for (const auto& d : doser::alarms::kDeviceConds)
             if (bits >> d.bit & 1) history::note(kind, -1, history::Source::None, d.code);
         for (int i = 0; i < doser::kMaxPumps; ++i)
-            for (int c = 0; c < doser::alarms::kConds; ++c)
-                if (bits & doser::alarms::cond_bit(i, static_cast<Cond>(c)))
-                    history::note(kind, i, history::Source::None, doser::alarms::cond_code(static_cast<Cond>(c)));
+            for (int c = 0; c < doser::alarms::kConds; ++c) {
+                const auto cond = static_cast<Cond>(c);
+                if (doser::alarms::logged(cond) && (bits & doser::alarms::cond_bit(i, cond)))
+                    history::note(kind, i, history::Source::None, doser::alarms::cond_code(cond));
+            }
     }
 }
 
@@ -299,7 +302,7 @@ void update_status_led() {
     if (tick++ % 4 == 0) {
         const auto in = alarm_input(ts);
         al = doser::alarms::evaluate(in);
-        const uint32_t conditions = doser::alarms::conditions(in);
+        const uint64_t conditions = doser::alarms::conditions(in);
         log_alarm_changes(conditions);
         log_boot(ts);
         doser::mqtt_ha::set_alarms(al.critical, al.warning, conditions);

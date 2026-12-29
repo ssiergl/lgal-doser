@@ -208,25 +208,28 @@ uint32_t crc32(const void* data, size_t len, uint32_t crc) {
     return ~crc;
 }
 
-// Record::running: the amount in the lower 24 bits (up to 16 l, a dose has at most 1 l), above it
-// the trigger, in the top bit "timed"
-static_assert(kMaxDoseUl < 1u << 24);
+// Record::beside: the running dose with its amount in the lower 20 bits, the trigger in the next 3
+// and "timed" in bit 23, above it the dose alarm
+static_assert(kMaxDoseUl < 1u << 20);
 
 RunningDose running_dose(const Record& r) {
     RunningDose d;
-    d.ul = r.running & 0xFFFFFF;
-    d.trigger = static_cast<uint8_t>(r.running >> 24 & 0x7F);
-    d.timed = r.running >> 31;
+    d.ul = r.beside & 0xFFFFF;
+    d.trigger = static_cast<uint8_t>(r.beside >> 20 & 7);
+    d.timed = r.beside >> 23 & 1;
     return d;
 }
 
-void seal(Record& r, uint32_t seq, const PumpState& s, const RunningDose& running) {
+uint8_t dose_alarm(const Record& r) { return static_cast<uint8_t>(r.beside >> 24); }
+
+void seal(Record& r, uint32_t seq, const PumpState& s, const RunningDose& running, uint8_t alarm) {
     std::memset(&r, 0, sizeof(r));
     r.magic = kRecordMagic;
     r.version = kRecordVersion;
     r.size = sizeof(Record);
     r.seq = seq;
-    if (running.ul) r.running = running.ul | uint32_t(running.trigger) << 24 | uint32_t(running.timed) << 31;
+    if (running.ul) r.beside = running.ul | (running.trigger & 7u) << 20 | uint32_t(running.timed) << 23;
+    r.beside |= uint32_t(alarm) << 24;
     r.state = s;
     r.crc = crc32(&r, offsetof(Record, crc));
 }

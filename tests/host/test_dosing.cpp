@@ -35,6 +35,7 @@ bool g_log_verbose = false;
         }                                                                                                   \
     } while (0)
 
+#include "doser/alarms.h"
 #include "sim.h"
 
 // ---------------------------------------------------------------------------
@@ -1161,6 +1162,113 @@ static void test_pump_config() {
     CHECK_STR(dosing::set_pump_config(5, c), "invalid_param");
 }
 
+// A dose that failed is an alarm until one succeeds, whatever happens in between
+static void test_dose_alarm() {
+    sim::reset();
+    constexpr int p = 2;
+    enable(p);
+    auto& m = sim::motor[p];
+    const auto alarm = [] { return dosing::status(p).dose_alarm; };
+    const auto start = [] { CHECK(dosing::dose(p, 1000, dosing::Trigger::Schedule) == nullptr); };
+    const auto fault = [&] {
+        sim::tick();
+        m.fault = "short_circuit";
+        m.running = false;
+        CHECK(sim::run_until_idle(p));
+        CHECK_STR(dosing::status(p).last_result, "fault");
+    };
+    start();
+    CHECK(sim::run_until_idle(p) && !alarm());
+    start();
+    fault();
+    CHECK_STR(alarm(), "fault");
+    CHECK(sim::alarm[p] == history::code_of("fault"));  // saved: a restart does not end it
+
+    // stopped by the user, or no dose at all: says nothing about the next one
+    start();
+    dosing::stop(p);
+    CHECK(sim::run_until_idle(p));
+    CHECK_STR(dosing::status(p).last_result, "aborted");
+    CHECK(dosing::calibrate_start(p) == nullptr);
+    CHECK(sim::run_until_idle(p));
+    CHECK_STR(dosing::status(p).last_result, "success");
+    dosing::calibrate_cancel(p);
+    CHECK_STR(alarm(), "fault");
+
+    // the scheduler tells of doses that did not start: a missed one does not hide the fault
+    dosing::set_dose_alarm(p, "missed");
+    CHECK_STR(alarm(), "fault");
+    dosing::set_dose_alarm(p, "driver_unavailable");
+    CHECK_STR(alarm(), "driver_unavailable");
+    start();
+    CHECK(sim::run_until_idle(p));
+    CHECK(!alarm() && sim::alarm[p] == 0);
+
+    dosing::set_dose_alarm(p, "missed");
+    CHECK_STR(alarm(), "missed");
+    dosing::set_dose_alarm(p, "delay_timeout");  // the newest of the same kind
+    CHECK_STR(alarm(), "delay_timeout");
+    const int saves = sim::saves[p];
+    dosing::set_dose_alarm(p, "delay_timeout");
+    // they have an alarm of their own, or are intended
+    for (const char* r : {"daily_limit", "container_empty", "pump_disabled", "pump_manual_only", "aborted"})
+        dosing::set_dose_alarm(p, r);
+    dosing::set_dose_alarm(p, nullptr);
+    CHECK_STR(alarm(), "delay_timeout");
+    CHECK(sim::saves[p] == saves);                    // nothing new, nothing written
+    dosing::set_dose_alarm(p, "speed_out_of_range");  // the history has no name for it
+    CHECK_STR(alarm(), "fault");
+    CHECK(sim::saves[p] == saves + 1);
+    dosing::clear_dose_alarm(p);
+    dosing::clear_dose_alarm(p);
+    CHECK(!alarm() && sim::alarm[p] == 0 && sim::saves[p] == saves + 2);
+
+    // 24 V gone during the dose: that is the reason, not a fault of the pump
+    dosing::set_start_guard([]() -> const char* { return g_guard; });
+    g_guard = nullptr;
+    start();
+    sim::tick();
+    g_guard = "supply_missing";
+    m.fault = "driver_lost";
+    m.running = false;
+    CHECK(sim::run_until_idle(p));
+    CHECK_STR(alarm(), "supply_missing");
+    g_guard = nullptr;
+    dosing::set_start_guard(nullptr);
+    dosing::clear_dose_alarm(p);
+    // a fault while priming is no dose that failed
+    CHECK(dosing::prime_start(p) == nullptr);
+    fault();
+    CHECK(!alarm());
+    for (int i : {-1, kMaxPumps}) {
+        dosing::set_dose_alarm(i, "missed");
+        dosing::clear_dose_alarm(i);
+    }
+}
+
+// A driver that does not answer: nothing is booked, and after a while it is an alarm
+static void test_driver_silent() {
+    sim::reset();
+    constexpr int p = 4;
+    enable(p);
+    CHECK(!dosing::driver_silent(p));
+    sim::motor[p].silent_ms = alarms::kDriverSilentS * 1000 - 1;
+    CHECK(!dosing::driver_silent(p));
+    sim::motor[p].silent_ms = alarms::kDriverSilentS * 1000;
+    CHECK(dosing::driver_silent(p) && !dosing::driver_silent(p - 1));
+    hwconfig::g_fitted = 0x0F;  // not fitted: it is never asked
+    CHECK(!dosing::driver_silent(p));
+    hwconfig::g_fitted = 0x1F;
+
+    sim::motor[p].no_driver = true;
+    const int saves = sim::saves[p];
+    const uint64_t before = dosing::status(p).state.total_ul;
+    CHECK_STR(dosing::dose(p, 1000, dosing::Trigger::Schedule), "driver_unavailable");
+    CHECK(sim::saves[p] == saves && dosing::status(p).state.total_ul == before);
+    CHECK(!dosing::status(p).dose_alarm);  // up to whoever started it
+    sim::reset();
+}
+
 // Before a requested restart (main.cpp prepare_restart) the start guard blocks new jobs and
 // stop_all() stops the running ones as the stop button does: a dose credits what it did not
 // pump, and the history records it as aborted (not as locked)
@@ -1311,6 +1419,9 @@ int main(int argc, char**) {
     test_clock_ahead();
     std::printf("Direction and driver configuration\n");
     test_pump_config();
+    std::printf("Alarm of a dose that failed\n");
+    test_dose_alarm();
+    test_driver_silent();
     std::printf("Stop before a requested restart\n");
     test_stop_for_restart();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);

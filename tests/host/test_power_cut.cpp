@@ -86,8 +86,10 @@ int main(int argc, char**) {
     cut(1, 90000, dosing::Trigger::Mqtt, 10);
     // pump 3: started without a valid clock, last_end is that of an older dose
     cut(2, 2000, dosing::Trigger::Manual, 50000, false);
+    sim::alarm[2] = history::code_of("fault");  // a dose before that one failed
     // pump 4: nothing ran; its last run comes from the history as ever
     cut(3, 0, dosing::Trigger::Manual, 7200);
+    sim::alarm[3] = history::code_of("driver_unavailable");
     history::Event old;
     old.pump = 4;
     old.code = history::code_of("success");
@@ -141,6 +143,11 @@ int main(int argc, char**) {
     s = dosing::status(3);
     CHECK(is(s.last_result, "success") && s.last_at == now - 7200);
 
+    // the alarm of a dose stays over the start, the dose that was cut is one as well
+    const char* const alarms[] = {"interrupted", "interrupted", "fault", "driver_unavailable", "interrupted"};
+    for (int i = 0; i < 5; ++i)
+        CHECK(is(dosing::status(i).dose_alarm, alarms[i]) && sim::alarm[i] == history::code_of(alarms[i]));
+
     // the entry comes once: the state is saved without the dose, and only where there was one
     for (int i = 0; i < 5; ++i) CHECK(sim::running[i].ul == 0 && sim::saves[i] == (i == 3 ? 0 : 1));
     CHECK(sim::stored[0].last_end == end && sim::stored[0].total_ul == 205000);
@@ -165,7 +172,7 @@ int main(int argc, char**) {
     CHECK(sim::running[0].ul == 1000 && dosing::status(0).activity == dosing::Activity::Dosing);
     CHECK(sim::run_until_idle(0));
     CHECK(sim::running[0].ul == 0 && sim::stored[0].last_end >= start + 1);
-    CHECK(is(dosing::status(0).last_result, "success"));
+    CHECK(is(dosing::status(0).last_result, "success") && !dosing::status(0).dose_alarm && sim::alarm[0] == 0);
     // one that does not start leaves nothing behind
     const uint32_t last_end = sim::stored[0].last_end;
     sim::motor[0].fail_move = static_cast<int>(sim::motor[0].moves.size());

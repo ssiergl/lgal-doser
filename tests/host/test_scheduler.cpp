@@ -208,6 +208,7 @@ static void test_delay_timeout() {
     CHECK(s0.last_skip_at == local(11, 9, 8, 30, 1));
     CHECK(!s1.delayed && s1.skipped == 1 && std::strcmp(s1.last_skip_reason, "delay_timeout") == 0);
     CHECK(total(0) == b0 && total(1) == b1);
+    CHECK(is(s0.dose_alarm, "delay_timeout") && is(s1.dose_alarm, "delay_timeout"));
     auto* e = sim::last_event(history::Kind::Skip, 1);
     CHECK(e && e->source == history::Source::Schedule && e->value == 1 && e->target_ul > 0);
     CHECK(e && e->utc == uint32_t(local(11, 9, 8, 30, 1)) && std::strcmp(history::code_str(e->code), "delay_timeout") == 0);
@@ -222,6 +223,7 @@ static void test_power_loss() {
     auto s0 = scheduler::status(0);
     // the counter covers today only: Monday's delay timeout no longer counts
     CHECK(s0.skipped == 1 && std::strcmp(s0.last_skip_reason, "missed") == 0 && total(0) == b0);
+    CHECK_STR(s0.dose_alarm, "missed");
     auto* e = sim::last_event(history::Kind::Skip, 1);
     CHECK(e && std::strcmp(history::code_str(e->code), "missed") == 0);
     CHECK(scheduler::status(1).skipped == 1);
@@ -1536,6 +1538,133 @@ static void test_queue_without_clock() {
     CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
 }
 
+// A driver that does not answer, and doses that did not run: the alarm of a pump and what ends it
+static void test_dose_alarm() {
+    constexpr int p = 3;
+    auto& m = sim::motor[p];
+    const auto alarm = [] { return scheduler::status(p).dose_alarm; };
+    // 1 ml every hour
+    const auto hourly = [] {
+        CHECK(scheduler::set_schedule(p, spread(0, 23 * 60, 24, 24000)) == nullptr);
+        return scheduler::status(p).next_utc;
+    };
+    sim::run_for(31 * 60);
+    scheduler::clear_skipped();
+    int64_t due = hourly();
+    CHECK(!alarm());
+
+    // the driver is gone for a moment: the dose waits for it
+    sim::run_until(due - 5);
+    m.no_driver = true;
+    uint64_t b = total(p);
+    const int saves = sim::saves[p];
+    sim::run_until(due + 20);
+    auto st = scheduler::status(p);
+    CHECK(st.delayed && !st.dose_alarm && st.next_utc == due && total(p) == b);
+    CHECK_STR(st.delay_reason, "driver_unavailable");
+    CHECK(sim::saves[p] == saves);
+    m.no_driver = false;
+    sim::run_until(due + 60);
+    st = scheduler::status(p);
+    CHECK(!st.delayed && total(p) == b + 1000 && st.skipped == 0 && !st.dose_alarm);
+
+    // the same after an update: it has as long from then on
+    due = st.next_utc;
+    sim::run_until(due - 5);
+    sim::locked = true;
+    sim::run_until(due + 120);
+    CHECK_STR(scheduler::status(p).delay_reason, "locked");
+    sim::locked = false;
+    m.no_driver = true;
+    sim::run_for(20);
+    CHECK_STR(scheduler::status(p).delay_reason, "driver_unavailable");
+    m.no_driver = false;
+    sim::run_for(20);
+    st = scheduler::status(p);
+    CHECK(!st.delayed && total(p) == b + 2000 && st.skipped == 0);
+
+    // gone for longer: it is given up after 30 s, and the alarm stays until a dose runs
+    due = st.next_utc;
+    sim::run_until(due - 5);
+    m.no_driver = true;
+    sim::run_until(due + 30);
+    CHECK(scheduler::status(p).delayed && !alarm());
+    sim::run_until(due + 32);
+    st = scheduler::status(p);
+    CHECK(!st.delayed && st.skipped == 1 && st.last_skip_at == due + 31);
+    CHECK_STR(st.last_skip_reason, "driver_unavailable");
+    CHECK_STR(st.dose_alarm, "driver_unavailable");
+    CHECK(is_code(sim::last_event(history::Kind::Skip, p + 1), "driver_unavailable"));
+    m.no_driver = false;
+    b = total(p);
+    sim::run_until(st.next_utc - 5);
+    CHECK_STR(alarm(), "driver_unavailable");
+    sim::run_until(st.next_utc + 60);
+    CHECK(!alarm() && total(p) == b + 1000);
+
+    // it does not answer between two doses: the alarm does not wait for the next one
+    m.silent_ms = 29000;
+    sim::run_for(2);
+    CHECK(!alarm());
+    m.silent_ms = 30000;
+    sim::run_for(2);
+    CHECK_STR(alarm(), "driver_unavailable");
+    m.silent_ms = 0;
+    sim::run_for(2);
+    CHECK_STR(alarm(), "driver_unavailable");  // a dose has to prove that it works
+    // the automatic is switched off: no dose is due any more that could
+    auto set = dosing::settings(p);
+    set.mode = dose::Mode::ManualOnly;
+    CHECK(dosing::set_settings(p, set) == nullptr);
+    sim::run_for(2);
+    CHECK(!alarm() && sim::alarm[p] == 0);
+    // for a pump without a running plan it is one while its driver does not answer
+    m.silent_ms = 30000;
+    CHECK_STR(alarm(), "driver_unavailable");
+    sim::run_for(2);
+    CHECK_STR(alarm(), "driver_unavailable");
+    CHECK(sim::alarm[p] == 0);
+    m.silent_ms = 0;
+    CHECK(!alarm());
+    m.silent_ms = 30000;
+    set.mode = dose::Mode::Disabled;
+    CHECK(dosing::set_settings(p, set) == nullptr);
+    CHECK(!alarm());
+    m.silent_ms = 0;
+    set.mode = dose::Mode::Auto;
+    CHECK(dosing::set_settings(p, set) == nullptr);
+
+    // a dose of the plan fails, the plan is deleted
+    due = scheduler::status(p).next_utc;
+    sim::run_until(due);
+    CHECK(m.running);
+    m.fault = "short_circuit";
+    m.running = false;
+    sim::run_for(5);
+    CHECK_STR(alarm(), "fault");
+    CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
+    sim::run_for(2);
+    CHECK(!alarm());
+
+    // a dose by hand that waited in vain counts like one of the plan
+    due = hourly();
+    sim::run_until(due - 1800);
+    lock_3_4(5);
+    CHECK_STR(by_hand(2, 1000), "started");
+    CHECK_STR(by_hand(p, 500), "queued");
+    sim::run_for(60);
+    dosing::set_start_guard([]() -> const char* { return "supply_low"; });
+    sim::run_for(6 * 60);
+    CHECK(!scheduler::status(p).queued);
+    CHECK_STR(alarm(), "supply_low");
+    dosing::set_start_guard(nullptr);
+    CHECK_STR(by_hand(p, 500), "started");  // and one that runs shows that it works
+    sim::run_for(30);
+    CHECK(!alarm());
+    CHECK(scheduler::set_locks(sched::Locks{}) == nullptr);
+    CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
+}
+
 // The pump pauses at an empty container: the slot is skipped and its amount
 // counts as since empty, like a dose from the empty container
 static void test_pause_when_empty() {
@@ -1560,6 +1689,7 @@ static void test_pause_when_empty() {
     const auto* ds = sim::last_event(history::Kind::Dose, p + 1);
     CHECK(ds && (ds->value & history::kDoseFromEmpty));
     CHECK(std::strcmp(scheduler::status(p).last_skip_reason, "container_empty") == 0);
+    CHECK(!scheduler::status(p).dose_alarm);  // the empty container is the alarm
     CHECK(scheduler::set_schedule(p, sched::PumpSchedule{}) == nullptr);
     set.on_empty = dose::OnEmpty::Continue;
     CHECK(dosing::set_settings(p, set) == nullptr);
@@ -1686,6 +1816,8 @@ int main(int argc, char**) {
     test_long_dose();
     std::printf("Scheduler: queued dose without a valid clock\n");
     test_queue_without_clock();
+    std::printf("Scheduler: alarm of a dose that did not run\n");
+    test_dose_alarm();
     std::printf("Scheduler: pause at an empty container\n");
     test_pause_when_empty();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);

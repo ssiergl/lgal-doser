@@ -15,11 +15,17 @@ All notable changes to the LGAL Doser firmware. The format follows
   Now the run stops and says so on the pump page, in the history and in the API (`last.fault`), the
   LED blinks red, and what was not pumped is not counted. The driver takes a few revolutions to tell,
   up to about 2 ml; smaller doses count together. A blocked tube is still not noticed.
+- Alarm for doses that did not run: until now only the counter of skipped doses told. When a dose fails
+  for a technical reason, or the driver of a pump does not answer for 30 seconds, the LED blinks red;
+  for a dose that was missed (device off, waited too long, amount too small) it blinks yellow. The pump
+  page names the reason, the API (`dose_alarm`) and MQTT have it as well. The alarm stays until a dose
+  of the pump runs again.
 
 ### Changed
 
 - Mode "off" also stops the dose, filling or calibration that runs at that moment, on the pump page, over
   the API and from Home Assistant. Before, the pump went on to its end.
+- A due dose waits up to 30 seconds for a driver that does not answer. Before, it was skipped at once.
 
 ### Fixed
 

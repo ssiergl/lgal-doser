@@ -62,6 +62,9 @@ struct Status {
     // boost, by hand, API, MQTT); priming, draining and calibration runs do not
     // count. 0 = unknown.
     int64_t last_dose_at;
+    // Why the last dose failed or was missed, whatever started it (alarms::dose_level: red or yellow).
+    // It stays, also over a restart, until a dose succeeds or clear_dose_alarm(). nullptr = nothing.
+    const char* dose_alarm;
     // calibration run finished, waiting for the measured amount
     bool calib_pending;
     uint32_t calib_steps;
@@ -168,6 +171,13 @@ const char* set_container(int pump, int64_t remaining_ul, int64_t capacity_ul);
 // A scheduled dose of ul was skipped because the container is empty and the
 // pump pauses then: it counts as since empty (the aquarium misses it)
 void count_missed(int pump, uint32_t ul);
+// The dose alarm (Status) for a dose that never came to run: skipped, or given up while it waited.
+// The engine sets it on its own for one that ran and failed. A red reason stays until a dose succeeds,
+// a yellow one gives way to a newer one.
+void set_dose_alarm(int pump, const char* reason);
+void clear_dose_alarm(int pump);  // no plan runs any more that would dose again
+// The driver of a fitted pump has not answered for alarms::kDriverSilentS, although there are 24 V
+bool driver_silent(int pump);
 // Tube counter: reset (0 = new tube, the pump has to be filled and calibrated
 // again) or set to hours
 const char* set_tube_hours(int pump, uint32_t hours);

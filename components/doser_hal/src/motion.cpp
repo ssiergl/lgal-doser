@@ -3,6 +3,7 @@
 
 #include "doser/motion.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cinttypes>
 #include <cstdlib>
@@ -38,6 +39,7 @@ struct Pump {
     bool fitted = true;       // channel population: never probed or moved if false
     bool present = false;
     bool configured = false;
+    int64_t ok_us = 0;        // PumpStatus::silent_ms counts from here
     bool tuned = false;       // StealthChop tuning AT#1 done after configuration
     bool shaft_reverse = false;
     bool reverse = false;
@@ -296,6 +298,8 @@ void task(void*) {
         if (now >= next_health) {
             next_health = now + kHealthEveryUs / kN;
             health_check(health_idx);
+            Pump& p = s_pump[health_idx];
+            if ((p.present && p.configured) || (s_locks & static_cast<uint8_t>(LockBy::Supply))) p.ok_us = now;
             health_idx = (health_idx + 1) % kN;
         }
 
@@ -317,6 +321,7 @@ esp_err_t init(const PumpConfig (&configs)[kMaxPumps], uint8_t fitted) {
     for (int i = 0; i < kN; ++i) {
         s_pump[i].cfg = configs[i];
         s_pump[i].fitted = fitted >> i & 1;
+        s_pump[i].ok_us = esp_timer_get_time();
     }
     if (xTaskCreatePinnedToCore(task, "motion", 4096, nullptr, 10, nullptr, 1) != pdPASS) return ESP_ERR_NO_MEM;
     if (xSemaphoreTake(s_ready, pdMS_TO_TICKS(5000)) != pdTRUE) return ESP_ERR_TIMEOUT;
@@ -417,6 +422,7 @@ PumpStatus status(int pump) {
     const Pump& p = s_pump[pump];
     s.present = p.present;
     s.configured = p.configured;
+    s.silent_ms = static_cast<uint32_t>(std::min<int64_t>((esp_timer_get_time() - p.ok_us) / 1000, UINT32_MAX));
     s.version = p.version;
     s.reverse = p.reverse;
     s.sg_result = p.sg;

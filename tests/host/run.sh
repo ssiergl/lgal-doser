@@ -86,6 +86,7 @@ $CXX \
     components/doser_app/src/schedule_core.cpp \
     components/lgal_core/src/posix_tz.cpp \
     components/doser_hal/src/tmc2209_proto.cpp \
+    components/doser_app/src/alarms.cpp \
     -o "$OUT/dosing"
 "$OUT/dosing" $1
 
@@ -103,6 +104,7 @@ $CXX \
     components/doser_app/src/schedule_core.cpp \
     components/lgal_core/src/posix_tz.cpp \
     components/doser_hal/src/tmc2209_proto.cpp \
+    components/doser_app/src/alarms.cpp \
     -o "$OUT/power_cut"
 "$OUT/power_cut" $1
 
@@ -142,6 +144,7 @@ $CXX \
     -I components/lgal_core/include \
     tests/host/test_scheduler.cpp \
     components/doser_app/src/scheduler.cpp \
+    components/doser_app/src/alarms.cpp \
     components/doser_app/src/history_core.cpp \
     components/doser_app/src/schedule_core.cpp \
     components/doser_app/src/schedule_json.cpp \

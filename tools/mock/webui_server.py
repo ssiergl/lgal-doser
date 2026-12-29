@@ -30,6 +30,7 @@ USED = [42.0, 18.5, 6.0, 0.0, 1.2]
 PLAN = [60.0, 30.0, 10.0, 0.0, 2.0]
 P = [{"activity": "idle", "start": 0, "beat": 0, "done": 0.0, "last": {}, "remaining": REM[i], "owner": None} for i in range(5)]
 P[1]["last"] = {"result": "fault", "activity": "dosing", "target_ml": 2.5, "done_ml": 0.8, "at": int(time.time()) - 3600}  # driver fault test
+DOSE_ALARM = {2: "fault"}  # pump -> why its last dose failed, until one succeeds
 P[2]["last"] = {"result": "success", "activity": "dosing", "target_ml": 2.0, "done_ml": 2.0, "at": int(time.time()) - 1800}
 for i, p in enumerate(P):
     p.update(mode="auto" if i != 3 else "disabled", tier=1, rset="global" if i == 0 else "off", rrev=0.25, limit=[80.0, 0, 20.0, 0, 5.0][i],
@@ -61,6 +62,7 @@ if os.environ.get("MOCK_DEMO") == "1":
         p.update(remaining=REM[i], last={"result": "success", "activity": "dosing", "target_ml": 2.0, "done_ml": 2.0, "at": int(time.time()) - 1800},
                  calat=int(time.time()) - 86400 * 20, mlrev=0.37, mode="auto")
     P[3]["limit"] = 10.0
+    DOSE_ALARM.clear()
 BOOST = [None] * 5  # {"total_ml", "remaining_ml", "days", "doses", "start_utc"}
 LOCKS = {"manual": "reject", "rules": [{"pumps": [1, 2], "gap_min": 5}]}
 if DEMO_NAMES: LOCKS["rules"][0]["gap_min"] = 30  # alkalinity and calcium half an hour apart
@@ -204,6 +206,11 @@ def plan_json(i):
              or d["mode"] == "interval" and d.get("every") == 1)
     return {"every_day": every, "day_ml": round(sum(u for _, u in sl) / 1000, 3), "day_doses": len(sl)}
 
+def dose_alarm_json(i):
+    """Like scheduler::Status::dose_alarm: only a plan that runs keeps it"""
+    if P[i]["mode"] != "auto" or SCHED[i]["kind"] == "none": DOSE_ALARM.pop(i + 1, None)
+    return {"level": "critical", "reason": DOSE_ALARM[i + 1]} if i + 1 in DOSE_ALARM else None
+
 def boost_share(i, at=None):
     """Like sched::boost_share: remaining / doses left in the window (the same for every dose)"""
     b = BOOST[i]; now = int(time.time())
@@ -332,6 +339,7 @@ def tick():
             if p["activity"] in ("dosing", "calibrating"):
                 if i + 1 in NO_MOTOR:
                     if now - p["start"] > 1:
+                        if p["activity"] == "dosing": DOSE_ALARM[i + 1] = "fault"
                         p["last"] = {"result": "fault", "fault": "motor_open", "activity": p["activity"], "target_ml": p["target"], "done_ml": 0.0, "at": int(now)}
                         p["activity"] = "idle"
                     continue
@@ -339,7 +347,7 @@ def tick():
                 p["done"] = min(p["target"], (now - p["start"]) * rate)
                 if p["done"] >= p["target"]:
                     act = p["activity"]; p["activity"] = "idle"
-                    if act == "dosing": LAST_END[i] = now
+                    if act == "dosing": LAST_END[i] = now; DOSE_ALARM.pop(i + 1, None)
                     if act == "dosing":
                         USED[i] += p["target"]; p["total"] += p["target"]
                         if CAP[i]: take_dose(p, p["target"])
@@ -708,7 +716,7 @@ class H(BaseHTTPRequestHandler):
                 bx = boost_share(i, nx[0]) if nx else 0
                 pumps.append({"pump": i + 1, "next": {"at": nx[0], "local": time.strftime("%Y-%m-%d %H:%M", time.localtime(nx[0])),
                                                       "ml": round((nx[1] + bx) / 1000, 3), **({"boost_ml": round(bx / 1000, 3)} if bx else {})} if nx else None,
-                              "delayed": None, "queued": queued_json(i), "skipped": 0, "last_skip": None, "last_run": None,
+                              "delayed": None, "queued": queued_json(i), "skipped": 0, "last_skip": None, "dose_alarm": dose_alarm_json(i), "last_run": None,
                               "plan": plan_json(i), "planned_today_ml": PLAN[i], "remaining_days": rd, "boost": boost_json(i)})
             return self.send(200, {"clock_valid": True, "now": now, "now_local": time.strftime("%Y-%m-%d %H:%M"), "pumps": pumps})
         if p == "/api/v1/system/info":
@@ -767,8 +775,8 @@ class H(BaseHTTPRequestHandler):
             n = params.whole(params.query(p), "open", 0, 5, params.REQUIRED)
             with LOCK:
                 NO_MOTOR.clear(); NO_MOTOR.update({n} - {0})
-                for q in P:
-                    if not n and q["last"].get("fault") == "motor_open": q["last"] = {}
+                for i, q in enumerate(P):
+                    if not n and q["last"].get("fault") == "motor_open": q["last"] = {}; DOSE_ALARM.pop(i + 1, None)
             return self.send(200, {"status": "ok"})
         if p.startswith("/mock/locks"):  # tests: no dose ended yet, nothing queued
             with LOCK: LAST_END[:] = [0.0] * 5; QUEUED[:] = [None] * 5

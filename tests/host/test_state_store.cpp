@@ -297,13 +297,14 @@ static void test_device_stores() {
     fresh();
     dose::PumpState st{};
     dose::RunningDose running;
+    uint8_t alarm = 0;
     sched::RunState run;
     bool older = false;
     for (int p = 0; p < kMaxPumps; ++p) {
-        CHECK(!dosing_store::load_state(p, &st, &running) && !schedule_store::load_run(p, &run, &older));
+        CHECK(!dosing_store::load_state(p, &st, &running, &alarm) && !schedule_store::load_run(p, &run, &older));
         st.remaining_ul = 1000 * (p + 1);
         run.skipped = 10u * (p + 1);
-        CHECK(dosing_store::save_state(p, st, dose::RunningDose{50u + p, 1, true}) == ESP_OK);
+        CHECK(dosing_store::save_state(p, st, dose::RunningDose{50u + p, 1, true}, static_cast<uint8_t>(7 + p)) == ESP_OK);
         CHECK(schedule_store::save_run(p, run) == ESP_OK);
     }
     for (int p = 0; p < kMaxPumps; ++p) {
@@ -322,8 +323,8 @@ static void test_device_stores() {
     // a start with those copies only
     chip::there = false;
     for (int p = 0; p < kMaxPumps; ++p) {
-        CHECK(dosing_store::load_state(p, &st, &running) && st.remaining_ul == 1000 * (p + 1));
-        CHECK(running.ul == 50u + p && running.trigger == 1 && running.timed);
+        CHECK(dosing_store::load_state(p, &st, &running, &alarm) && st.remaining_ul == 1000 * (p + 1));
+        CHECK(running.ul == 50u + p && running.trigger == 1 && running.timed && alarm == 7 + p);
         older = false;
         CHECK(schedule_store::load_run(p, &run, &older) && run.skipped == 10u * (p + 1) && older);
     }

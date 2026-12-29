@@ -7,7 +7,9 @@
 #include <cinttypes>
 #include <cstring>
 #include <ctime>
+#include <utility>
 
+#include "doser/alarms.h"
 #include "doser/dosing_store.h"
 #include "doser/history.h"
 #include "doser/hwconfig.h"
@@ -69,6 +71,7 @@ struct Pump {
     uint32_t last_target = 0, last_done = 0;
     int64_t last_at = 0;
     int64_t last_dose_at = 0;  // Status::last_dose_at
+    uint8_t alarm = 0;         // Status::dose_alarm as history code, saved with st
     bool calib_pending = false;
     uint32_t calib_steps = 0, calib_spr = 0, calib_target = 0;
 };
@@ -85,7 +88,18 @@ struct Guard {
 
 bool valid_pump(int i) { return i >= 0 && i < kN && s_mx; }
 
-void save(int i) { dosing_store::save_state(i, s_p[i].st, s_p[i].running); }
+void save(int i) { dosing_store::save_state(i, s_p[i].st, s_p[i].running, s_p[i].alarm); }
+
+const char* alarm_reason(const Pump& p) { return p.alarm ? history::code_str(p.alarm) : nullptr; }
+
+// See dosing::set_dose_alarm(); true = changed, to be saved
+bool raise_alarm(Pump& p, const char* reason) {
+    const auto level = alarms::dose_level(reason);
+    if (level == alarms::Level::None || level < alarms::dose_level(alarm_reason(p))) return false;
+    uint8_t code = history::code_of(reason);
+    if (!code) code = history::code_of("fault");  // the history has no name for it: the move did not start
+    return std::exchange(p.alarm, code) != code;
+}
 
 // Priming and draining run while the user holds the button (dead man)
 bool held(Activity a) { return a == Activity::Priming || a == Activity::Draining; }
@@ -318,6 +332,10 @@ void finish(int i, bool fault, const char* why = nullptr) {
     // only a dose reaches the aquarium: priming and calibration go into a glass
     // or the measuring cup and start no lock time
     if (j.act == Activity::Dosing && time_valid()) p.st.last_end = static_cast<uint32_t>(now_utc());
+    if (j.act == Activity::Dosing) {
+        if (std::strcmp(result, "success") == 0) p.alarm = 0;
+        else raise_alarm(p, result);
+    }
     p.running = {};
     save(i);
     if (std::strcmp(result, "fault") != 0) why = nullptr;
@@ -516,7 +534,7 @@ esp_err_t init() {
             ESP_LOGW(TAG, "Pump %d: implausible calibration (%.1f ul/rev) dropped", i + 1, set.ul_per_rev);
             set.ul_per_rev = 0.0f;
         }
-        if (!dosing_store::load_state(i, &s_p[i].st, &s_p[i].running)) s_p[i].st = dose::PumpState{};
+        if (!dosing_store::load_state(i, &s_p[i].st, &s_p[i].running, &s_p[i].alarm)) s_p[i].st = dose::PumpState{};
     }
     // the history is mounted before (main.cpp); nothing runs yet, so no lock
     const int64_t t0 = esp_timer_get_time();
@@ -552,6 +570,7 @@ void settle_interrupted() {
             log_event(history::Kind::Dose, i, trigger, "interrupted", d.ul, d.ul, empty, static_cast<uint32_t>(end));
             ESP_LOGW(TAG, "Pump %d: the device went off during a dose of %" PRIu32 " ul, counted in full", i + 1,
                      d.ul);
+            raise_alarm(p, "interrupted");
             p.last_result = "interrupted";
             p.last_fault = nullptr;
             p.last_act = Activity::Dosing;
@@ -620,6 +639,8 @@ const char* dose(int pump, uint32_t ul, Trigger trigger, int tier, int64_t* retr
     const uint32_t spr = motion::config(pump).steps_per_rev();
     const uint32_t steps = dose::ul_to_steps(ul, dose::ul_per_rev(p.set), spr);
     if (!steps) return "dose_too_small";
+    // the scheduler tries again every second: nothing to book and save then
+    if (!motion::status(pump).configured) return "driver_unavailable";
 
     // Book in full and save before the motor turns
     const dose::PumpState before = p.st;
@@ -911,6 +932,22 @@ void count_missed(int pump, uint32_t ul) {
     save(pump);
 }
 
+void set_dose_alarm(int pump, const char* reason) {
+    if (!valid_pump(pump)) return;
+    Guard g;
+    if (raise_alarm(s_p[pump], reason)) save(pump);
+}
+
+void clear_dose_alarm(int pump) {
+    if (!valid_pump(pump)) return;
+    Guard g;
+    if (std::exchange(s_p[pump].alarm, uint8_t{0})) save(pump);
+}
+
+bool driver_silent(int pump) {
+    return hwconfig::fitted(pump) && motion::status(pump).silent_ms >= alarms::kDriverSilentS * 1000;
+}
+
 void clear_today() {
     if (!s_mx) return;
     Guard g;
@@ -969,6 +1006,7 @@ Status status(int pump) {
     s.last_done_ul = p.last_done;
     s.last_at = p.last_at;
     s.last_dose_at = p.last_dose_at;
+    s.dose_alarm = alarm_reason(p);
     s.calib_pending = p.calib_pending;
     s.calib_steps = p.calib_steps;
     s.calib_target_ul = p.calib_target;

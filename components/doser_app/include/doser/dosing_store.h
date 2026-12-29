@@ -24,9 +24,9 @@ esp_err_t save_engineering(const dose::Engineering& e);
 void load_settings(int pump, dose::PumpSettings* p);
 esp_err_t save_settings(int pump, const dose::PumpSettings& p);
 
-// false = no valid record found (s and running stay unchanged)
-bool load_state(int pump, dose::PumpState* s, dose::RunningDose* running);
-esp_err_t save_state(int pump, const dose::PumpState& s, const dose::RunningDose& running);
+// false = no valid record found (nothing is changed). alarm: see dose::dose_alarm()
+bool load_state(int pump, dose::PumpState* s, dose::RunningDose* running, uint8_t* alarm);
+esp_err_t save_state(int pump, const dose::PumpState& s, const dose::RunningDose& running, uint8_t alarm);
 bool copy_state(int pump);  // copy in NVS; true = it was behind
 
 }  // namespace doser::dosing_store

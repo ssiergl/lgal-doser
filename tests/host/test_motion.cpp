@@ -7,6 +7,7 @@
 //    runs and EN is off.
 //  - A pump never turns the wrong way because a datagram to its driver got lost.
 //  - A motor that is not connected stops the move, one that turns never does.
+//  - How long a driver has been silent, for the alarm.
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -57,6 +58,7 @@ struct FakeDriver {
     std::atomic<uint32_t> reg[128]{};
     std::atomic<int> lose_gconf{0};  // so many writes of GCONF get lost: the driver keeps the old value
     std::atomic<int> samples{0};     // how often the motion task looked at the running pump
+    std::atomic<bool> mute{false};   // does not answer
 };
 FakeDriver g_driver[kMaxPumps];
 
@@ -86,12 +88,13 @@ bool drivers_enabled() { return g_en; }
 
 esp_err_t TmcBus::init(uart_port_t, gpio_num_t, gpio_num_t, uint32_t) { return ESP_OK; }
 esp_err_t Tmc2209::probe(uint8_t* version) {
+    if (driver_at(bus_, addr_).mute) return ESP_ERR_TIMEOUT;
     if (version) *version = 0x21;
     return ESP_OK;
 }
 esp_err_t Tmc2209::apply(const tmc::DriverRegs& r) {
     FakeDriver& d = driver_at(bus_, addr_);
-    if (d.lose_gconf > 0) return ESP_FAIL;  // reads GCONF back as well
+    if (d.mute || d.lose_gconf > 0) return ESP_FAIL;  // reads GCONF back as well
     d.reg[tmc::reg::GCONF] = r.gconf;
     return ESP_OK;
 }
@@ -110,6 +113,7 @@ esp_err_t Tmc2209::write(uint8_t reg, uint32_t value) {
 }
 esp_err_t Tmc2209::read(uint8_t reg, uint32_t* value) {
     FakeDriver& d = driver_at(bus_, addr_);
+    if (d.mute) return ESP_ERR_TIMEOUT;
     if (reg == tmc::reg::SG_RESULT) ++d.samples;  // read while the pump runs only
     *value = d.reg[reg];
     return ESP_OK;
@@ -371,6 +375,39 @@ static void test_motor_open() {
     pump(4).stop(true);
 }
 
+// A driver that does not answer, or answers and does not take its configuration: how long it has been
+// like that. Without 24 V no driver answers, which is not its fault.
+static void test_silent_driver() {
+    std::printf("Motion: driver does not answer\n");
+    constexpr int kP = 3;
+    constexpr uint32_t kLong = 1500;  // a driver that works is looked at once per second
+    FakeDriver& d = g_driver[kP];
+    const auto silent = [](int i) { return motion::status(i).silent_ms; };
+    const auto answers = [&](int i) { return wait_for([&] { return silent(i) < 500; }, 5000); };
+    CHECK(answers(kP));
+    d.mute = true;
+    CHECK(wait_for([&] { return silent(kP) >= kLong; }, 5000));
+    CHECK(!motion::status(kP).present && motion::run(kP, kMove) == ESP_ERR_NOT_FOUND);
+    CHECK(answers(kP - 1) && silent(kP) >= kLong);  // the others answer
+    d.lose_gconf = 1000;
+    d.mute = false;
+    CHECK(wait_for([] { return motion::status(kP).present; }, 5000));
+    CHECK(!motion::status(kP).configured && silent(kP) >= kLong);
+    d.lose_gconf = 0;
+    CHECK(answers(kP) && motion::status(kP).configured);
+
+    motion::lock(true, LockBy::Supply);
+    d.mute = true;
+    CHECK(wait_for([] { return !motion::status(kP).present; }, 5000));
+    CHECK(answers(kP));
+    motion::lock(false, LockBy::Supply);
+    motion::lock(true, LockBy::Ota);  // an update does not silence it
+    CHECK(wait_for([&] { return silent(kP) >= kLong; }, 5000));
+    motion::lock(false, LockBy::Ota);
+    d.mute = false;
+    CHECK(answers(kP));
+}
+
 int main(int argc, char**) {
     g_log_verbose = argc > 1;
     test_lock_without_init();
@@ -384,6 +421,7 @@ int main(int argc, char**) {
     test_tuning_after_lock();
     test_direction_lost();
     test_motor_open();
+    test_silent_driver();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);
     std::fflush(stdout);
     std::_Exit(g_fail ? 1 : 0);  // the motion task keeps running: no static destructors under it

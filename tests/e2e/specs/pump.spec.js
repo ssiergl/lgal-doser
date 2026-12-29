@@ -97,6 +97,48 @@ test('last run: a dose that a power cut ended', async ({ page }) => {
   await expect(page.locator('section.usage').getByText('Dose · 5 ml · interrupted (device off), counted in full')).toBeVisible();
 });
 
+// The alarm stays until a dose succeeds, so it says why, and that it does not end by itself
+test('a dose that failed or was missed is an alarm of the pump', async ({ page }) => {
+  await page.routeWebSocket(/./, () => {});  // no status push: it would bring the last run of the mock
+  let alarm = { level: 'critical', reason: 'supply_low' }, skipped = 1, skip = 'supply_low', last = 'success', mode = 'auto';
+  await page.route('**/api/v1/pumps', async route => {
+    const j = await (await route.fetch()).json();
+    j.pumps[0].last = { result: last, activity: 'dosing', target_ml: 5, done_ml: 5, at: 1794000000 };
+    j.pumps[0].mode = mode;
+    j.pumps[0].calibration.tube_changed = false;  // other tests replace its tube
+    await route.fulfill({ json: j });
+  });
+  await page.route('**/api/v1/schedule/status', async route => {
+    const j = await (await route.fetch()).json();
+    Object.assign(j.pumps[0], { dose_alarm: alarm, skipped, last_skip: { reason: skip, at: 1794000000, local: '2026-11-07 07:20' } });
+    await route.fulfill({ json: j });
+  });
+  const red = page.locator('section.notice.err li'), yellow = page.locator('section.notice.warn li');
+  await open(page, '#/pump/1');
+  await expect(red).toHaveText(['Dose failed: 24 V supply too low – alarm until a dose runs again']);
+  await expect(yellow).toHaveCount(0);  // the one skipped dose is that one
+  await open(page);
+  await expect(page.locator('main a.pump-card').first().getByLabel('1 error')).toBeVisible();
+
+  const show = async set => { set(); await page.goto('/#/pump/1'); await page.reload(); };
+  await show(() => { alarm = { level: 'warning', reason: 'missed' }; skipped = 3; skip = 'missed'; });
+  await expect(yellow).toHaveText(['Dose failed: missed (device off) – alarm until a dose runs again', '3 doses skipped today']);
+  await expect(red).toHaveCount(0);
+  await show(() => { alarm = { level: 'critical', reason: 'driver_unavailable' }; skipped = 1; });
+  await expect(red).toHaveText(['Pump driver did not answer – alarm until a dose runs again']);
+  await expect(yellow).toHaveText(['1 doses skipped today']);  // for another reason
+  await show(() => { mode = 'manual_only'; skipped = 0; });
+  await expect(red).toHaveText(['Pump driver does not answer']);
+  // the last run says it in more detail
+  await show(() => { alarm = { level: 'critical', reason: 'fault' }; last = 'fault'; mode = 'auto'; });
+  await expect(red).toHaveText(['Last run stopped: driver fault']);
+  await show(() => { last = 'aborted'; });
+  await expect(red).toHaveText(['Dose failed: driver fault – alarm until a dose runs again']);
+  await show(() => { alarm = null; });
+  await expect(page.locator('main .pump-tabs')).toBeVisible();
+  await expect(page.locator('section.notice')).toHaveCount(0);
+});
+
 // The driver notices it some revolutions after the start (the mock after a second)
 test('a motor that is not connected stops the dose, and the page says so', async ({ page, cleanup }) => {
   const connect = cleanup(() => page.request.post('/mock/motor?open=0'));

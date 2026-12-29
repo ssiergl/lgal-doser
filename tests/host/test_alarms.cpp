@@ -34,18 +34,18 @@ static void test_device() {
     in.supply_missing = true;
     auto o = alarms::evaluate(in);
     CHECK(o.critical && !o.warning);
-    CHECK(alarms::conditions(in) == (uint32_t(1u) << alarms::kSupplyMissingBit));
+    CHECK(alarms::conditions(in) == (uint64_t(1) << alarms::kSupplyMissingBit));
     in = {};
     in.supply_low = true;
     o = alarms::evaluate(in);
     CHECK(!o.critical && o.warning);
-    CHECK(alarms::conditions(in) == (uint32_t(1u) << alarms::kSupplyLowBit));
+    CHECK(alarms::conditions(in) == (uint64_t(1) << alarms::kSupplyLowBit));
     // the EEPROM: a warning, the run state is kept in NVS meanwhile
     in = {};
     in.eeprom_ok = false;
     o = alarms::evaluate(in);
     CHECK(!o.critical && o.warning);
-    CHECK(alarms::conditions(in) == (uint32_t(1u) << alarms::kEepromBit));
+    CHECK(alarms::conditions(in) == (uint64_t(1) << alarms::kEepromBit));
     // device bits stay clear of the pump bits
     in = {};
     for (auto& p : in.pumps) {
@@ -53,10 +53,62 @@ static void test_device() {
         p.remaining_days = 0.0f;
         p.empty = true;
         p.tube_percent = 100.0f;
+        p.dose_alarm = "missed";
     }
-    const uint32_t pumps = alarms::conditions(in);
+    const uint64_t pumps = alarms::conditions(in);
     for (const auto& d : alarms::kDeviceConds) CHECK(!(pumps >> d.bit & 1));
-    CHECK(pumps & alarms::cond_bit(4, alarms::Cond::ContainerEmpty));  // highest pump bit is set
+    CHECK(pumps & alarms::cond_bit(4, alarms::Cond::DoseMissed));  // highest pump bit is set
+}
+
+// A dose that did not run: red for a technical reason, yellow for one that was missed, nothing for
+// what has an alarm of its own or was intended
+static void test_dose() {
+    std::printf("Alarms: doses that did not run\n");
+    using alarms::Cond;
+    using alarms::Level;
+    struct Case {
+        const char* reason;
+        Level level;
+        Cond cond;
+    };
+    for (const Case& c : {
+             Case{nullptr, Level::None, {}},
+             Case{"success", Level::None, {}},
+             Case{"aborted", Level::None, {}},
+             Case{"daily_limit", Level::None, {}},
+             Case{"container_empty", Level::None, {}},
+             Case{"pump_disabled", Level::None, {}},
+             Case{"pump_manual_only", Level::None, {}},
+             Case{"missed", Level::Warning, Cond::DoseMissed},
+             Case{"interrupted", Level::Warning, Cond::DoseMissed},
+             Case{"collision_lock", Level::Warning, Cond::DoseMissed},
+             Case{"delay_timeout", Level::Warning, Cond::DoseMissed},
+             Case{"locked", Level::Warning, Cond::DoseMissed},
+             Case{"pump_busy", Level::Warning, Cond::DoseMissed},
+             Case{"dose_too_small", Level::Warning, Cond::DoseMissed},
+             Case{"dose_too_large", Level::Warning, Cond::DoseMissed},
+             Case{"driver_unavailable", Level::Critical, Cond::Driver},
+             Case{"fault", Level::Critical, Cond::DoseFailed},
+             Case{"supply_missing", Level::Critical, Cond::DoseFailed},
+             Case{"supply_low", Level::Critical, Cond::DoseFailed},
+             Case{"time_invalid", Level::Critical, Cond::DoseFailed},
+             Case{"other", Level::Critical, Cond::DoseFailed},  // a code of a newer firmware
+         }) {
+        CHECK(alarms::dose_level(c.reason) == c.level);
+        alarms::Input in;
+        in.pumps[3].dose_alarm = c.reason;
+        const auto o = alarms::evaluate(in);
+        CHECK(o.critical == (c.level == Level::Critical) && o.warning == (c.level == Level::Warning));
+        CHECK(alarms::conditions(in) == (c.level == Level::None ? 0 : alarms::cond_bit(3, c.cond)));
+        in.pumps[3].active = false;
+        CHECK(!alarms::evaluate(in).critical && !alarms::evaluate(in).warning && !alarms::conditions(in));
+    }
+    // the dose is in the history already, a driver that does not answer is not
+    for (const Cond c : {Cond::ContainerLow, Cond::TubeWorn, Cond::ContainerEmpty, Cond::Driver}) CHECK(alarms::logged(c));
+    CHECK(!alarms::logged(Cond::DoseFailed) && !alarms::logged(Cond::DoseMissed));
+    CHECK(std::string(alarms::cond_code(Cond::Driver)) == "driver_unavailable");
+    CHECK(std::string(alarms::cond_code(Cond::DoseFailed)) == "dose_failed");
+    CHECK(std::string(alarms::cond_code(Cond::DoseMissed)) == "dose_missed");
 }
 
 static void test_alarms() {
@@ -189,8 +241,8 @@ static void test_conditions() {
     in.pumps[2].remaining_days = 2.0f;
     in.pumps[4].tube_percent = 120.0f;
     in.pumps[3].fault = true;  // logged as dose result, no condition
-    const uint32_t m = alarms::conditions(in);
-    CHECK(m == ((uint32_t(1u) << alarms::kRtcBit) | alarms::cond_bit(0, alarms::Cond::ContainerLow) |
+    const uint64_t m = alarms::conditions(in);
+    CHECK(m == ((uint64_t(1) << alarms::kRtcBit) | alarms::cond_bit(0, alarms::Cond::ContainerLow) |
                 alarms::cond_bit(2, alarms::Cond::ContainerLow) | alarms::cond_bit(4, alarms::Cond::TubeWorn)));
     in.pumps[0].active = false;
     CHECK(!(alarms::conditions(in) & alarms::cond_bit(0, alarms::Cond::ContainerLow)));
@@ -212,6 +264,7 @@ static void test_conditions() {
 int main() {
     test_alarms();
     test_device();
+    test_dose();
     test_conditions();
     test_night();
     std::printf("%d checks, %d failures\n", g_checks, g_fail);

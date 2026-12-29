@@ -233,7 +233,7 @@ static void test_states() {
 
     DeviceState ds;
     ds.critical = true;
-    ds.conditions = (uint32_t(1u) << alarms::kRtcBit) | alarms::cond_bit(0, alarms::Cond::ContainerLow) |
+    ds.conditions = (uint64_t(1) << alarms::kRtcBit) | alarms::cond_bit(0, alarms::Cond::ContainerLow) |
                     alarms::cond_bit(4, alarms::Cond::TubeWorn) | alarms::cond_bit(4, alarms::Cond::ContainerLow) |
                     alarms::cond_bit(4, alarms::Cond::ContainerEmpty);
     lgal::Json j3;
@@ -242,11 +242,18 @@ static void test_states() {
           R"({"critical":true,"warning":false,"conditions":["rtc_fault","pump1_container_low","pump5_container_low",)"
           R"("pump5_tube_worn","pump5_container_empty"]})");
     ds.conditions = 0;
-    for (const auto& d : alarms::kDeviceConds) ds.conditions |= uint32_t(1u) << d.bit;
+    for (const auto& d : alarms::kDeviceConds) ds.conditions |= uint64_t(1) << d.bit;
     lgal::Json j3b;
     write_device_state(j3b, ds);
     CHECK(std::string(j3b.c_str()) ==
           R"({"critical":true,"warning":false,"conditions":["rtc_fault","supply_missing","supply_low","eeprom_fault"]})");
+    ds.conditions = alarms::cond_bit(1, alarms::Cond::Driver) | alarms::cond_bit(3, alarms::Cond::DoseMissed) |
+                    alarms::cond_bit(4, alarms::Cond::DoseFailed);
+    lgal::Json j3d;
+    write_device_state(j3d, ds);
+    CHECK(std::string(j3d.c_str()) ==
+          R"({"critical":true,"warning":false,"conditions":["pump2_driver_unavailable","pump4_dose_missed",)"
+          R"("pump5_dose_failed"]})");
     ds.critical = false;
     ds.conditions = 0;
     ds.supply_v = 23.94f;

@@ -44,6 +44,8 @@ struct Move {
 struct PumpStatus {
     bool present;          // driver answers via UART
     bool configured;       // registers written successfully
+    uint32_t silent_ms;    // since both held for the last time: about a second at most while the driver
+                           // works, as it is checked once per second. Does not count without 24 V
     uint8_t version;
     bool running;
     bool reverse;

@@ -55,18 +55,19 @@ esp_err_t save_settings(int pump, const dose::PumpSettings& p) {
     return nvs_save(k, p);
 }
 
-bool load_state(int pump, dose::PumpState* s, dose::RunningDose* running) {
+bool load_state(int pump, dose::PumpState* s, dose::RunningDose* running, uint8_t* alarm) {
     dose::Record r;
     bool older = false;  // the log tells it, the engine goes on with it all the same
     if (!s_state.load(pump, &r, &older)) return false;
     *s = r.state;
     *running = dose::running_dose(r);
+    *alarm = dose::dose_alarm(r);
     return true;
 }
 
-esp_err_t save_state(int pump, const dose::PumpState& s, const dose::RunningDose& running) {
+esp_err_t save_state(int pump, const dose::PumpState& s, const dose::RunningDose& running, uint8_t alarm) {
     dose::Record r;
-    dose::seal(r, s_state.next_seq(pump), s, running);
+    dose::seal(r, s_state.next_seq(pump), s, running, alarm);
     return s_state.save(pump, r);
 }
 

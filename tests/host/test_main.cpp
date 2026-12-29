@@ -442,17 +442,18 @@ static void test_records() {
     CHECK(valid(a) && valid(b) && a.seq == 7 && b.seq == 8);
     b.state.remaining_ul ^= 1;  // bit error / half written
     CHECK(!valid(b));
-    // the running dose is part of the record; firmware up to 0.1.7 wrote 0 there
-    CHECK(running_dose(a).ul == 0 && a.running == 0);
-    for (const RunningDose d : {RunningDose{20, 0, false}, RunningDose{kMaxDoseUl, 4, true}}) {
-        Record r;
-        seal(r, 9, s, d);
-        const RunningDose back = running_dose(r);
-        CHECK(valid(r) && back.ul == d.ul && back.trigger == d.trigger && back.timed == d.timed);
-        CHECK(std::memcmp(&r.state, &s, sizeof(s)) == 0);
-        r.running ^= 1;
-        CHECK(!valid(r));  // covered by the checksum
-    }
+    // the running dose and the dose alarm are part of the record; firmware up to 0.1.7 wrote 0 there
+    CHECK(running_dose(a).ul == 0 && dose_alarm(a) == 0 && a.beside == 0);
+    for (const RunningDose d : {RunningDose{}, RunningDose{20, 0, false}, RunningDose{kMaxDoseUl, 4, true}})
+        for (const uint8_t alarm : {0, 1, 255}) {
+            Record r;
+            seal(r, 9, s, d, alarm);
+            const RunningDose back = running_dose(r);
+            CHECK(valid(r) && back.ul == d.ul && back.trigger == d.trigger && back.timed == d.timed);
+            CHECK(dose_alarm(r) == alarm && std::memcmp(&r.state, &s, sizeof(s)) == 0);
+            r.beside ^= 1;
+            CHECK(!valid(r));  // covered by the checksum
+        }
     CHECK(a.copy == 0);
     a.copy = 1;  // the mark of the copy in NVS is not part of the checksum
     CHECK(valid(a) && !valid(Record{}));

@@ -7,6 +7,7 @@
 #include <cinttypes>
 #include <cstring>
 
+#include "doser/alarms.h"
 #include "doser/history.h"
 #include "doser/hwconfig.h"
 #include "doser/schedule_store.h"
@@ -180,6 +181,7 @@ void skip(int p, const char* reason, const sched::Due& d, int64_t now) {
     r.last_skip_reason = reason;
     r.last_skip_at = now;
     save(p);
+    dosing::set_dose_alarm(p, reason);
     log_skip(p, reason, d.ul, 1, now);
     ESP_LOGW(TAG, "Pump %d: slot %02u:%02u (%" PRIu32 " ul) skipped: %s", p + 1, d.minute / 60, d.minute % 60, d.ul,
              reason);
@@ -296,14 +298,16 @@ void init_cursors(int64_t now) {
 // A dose could not start (e): does it go on waiting? A lock time and a dose of the pump itself end by
 // themselves, so it waits for them however long they take, and max_delay_min only counts from their
 // end. The 24 V supply matters once the lock time is over: a dip before that does not cost the dose.
+// A driver that answers again is set up again within a second or two, so that takes only a moment.
 bool wait_on(int p, Wait& w, const char* e, int64_t retry, int64_t now) {
     if (w.retry_at > now && w.retry_at != INT64_MAX && (is(e, "supply_low") || is(e, "supply_missing"))) return true;
-    if (!is_wait(e)) return false;
+    const bool driver = is(e, alarms::kDriverUnavailable);
+    if (!driver && !is_wait(e)) return false;
     const bool lock = is(e, "collision_lock");
-    if (lock || dosing::status(p).activity == dosing::Activity::Dosing) w.from = now;
+    if (lock || dosing::status(p).activity == dosing::Activity::Dosing || (driver && !is(w.reason, e))) w.from = now;
     w.reason = e;
     w.retry_at = lock ? retry : 0;
-    return now - w.from <= int64_t(s_cfg.max_delay_min) * 60;
+    return now - w.from <= (driver ? alarms::kDriverSilentS : int64_t(s_cfg.max_delay_min) * 60);
 }
 
 void try_start(int p, int64_t now) {
@@ -368,6 +372,7 @@ bool run_queue(int p, int64_t now) {
     // whoever wanted it was told "queued": the history has to say that it did not run
     const char* why = is_wait(e) ? "delay_timeout" : e;
     log_skip(p, why, r.q_ul, 1, now, dosing::source_of(r.q_trigger));
+    dosing::set_dose_alarm(p, why);
     ESP_LOGW(TAG, "Pump %d: queued dose of %" PRIu32 " ul dropped: %s", p + 1, r.q_ul, why);
     return true;
 }
@@ -395,6 +400,7 @@ void process(int p, int64_t now) {
             r.last_skip_reason = late_reason(r, c.utc);
             r.last_skip_at = now;
             save(p);
+            dosing::set_dose_alarm(p, r.last_skip_reason);
             log_skip(p, r.last_skip_reason, 0, n, now);
             ESP_LOGW(TAG, "Pump %d: %d late slots skipped: %s", p + 1, n, r.last_skip_reason);
         }
@@ -412,6 +418,15 @@ void process(int p, int64_t now) {
     try_start(p, now);
 }
 
+// The dose alarm belongs to a plan that runs: without one no dose is due that could end it. A driver
+// that does not answer raises it before a dose has to fail.
+void watch_alarm(int p) {
+    if (s_rt[p].sch.kind == sched::Kind::None || dosing::settings(p).mode != dose::Mode::Auto)
+        dosing::clear_dose_alarm(p);
+    else if (dosing::driver_silent(p))
+        dosing::set_dose_alarm(p, alarms::kDriverUnavailable);
+}
+
 void tick() {
     const auto ts = lgal::timesync::status();
     Guard g;
@@ -424,6 +439,7 @@ void tick() {
         // without a valid clock too: only a running dose of the other pump holds it then
         const bool done = run_queue(p, ts.utc);
         if (ts.valid && !done) process(p, ts.utc);
+        watch_alarm(p);
     }
 }
 
@@ -815,6 +831,9 @@ Status status(int pump) {
     s.last_skip_reason = r.last_skip_reason;
     s.last_skip_at = r.last_skip_at;
     s.last_dose_at = ds.last_dose_at;
+    s.dose_alarm = ds.dose_alarm;
+    if (!s.dose_alarm && set.mode != dose::Mode::Disabled && dosing::driver_silent(pump))
+        s.dose_alarm = alarms::kDriverUnavailable;
     s.boost = r.run.boost;
     s.has_plan = r.sch.kind != sched::Kind::None;
     s.every_day = s.has_plan && sched::every_day(r.sch.days);

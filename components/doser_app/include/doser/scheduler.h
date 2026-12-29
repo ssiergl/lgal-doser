@@ -11,6 +11,7 @@
 //   * started             -> dosing::dose(), trigger "schedule" or "boost"
 //   * lock time           -> waits until it is over, and so behind a dose of the pump itself
 //   * busy otherwise      -> waits (update, filling ...), dropped after max_delay_min
+//   * driver silent       -> waits alarms::kDriverSilentS, then skipped
 //   * missed (power loss) -> skipped or caught up (policy per pump); the same
 //                            while another slot waited, with what it waited for
 //   * rejected            -> skipped with reason (daily limit, empty, mode ...)
@@ -90,7 +91,7 @@ struct Status {
     bool delayed;
     int64_t delayed_since;
     int64_t retry_at;           // INT64_MAX = other pump still running
-    const char* delay_reason;   // "collision_lock", "pump_busy", "locked"
+    const char* delay_reason;   // "collision_lock", "pump_busy", "locked", "driver_unavailable"
     // queued manual dose
     bool queued;
     uint32_t queued_ul;
@@ -99,6 +100,10 @@ struct Status {
     uint32_t skipped;  // slots skipped today
     const char* last_skip_reason;  // "missed", "collision_lock", "daily_limit", "delay_timeout", ...
     int64_t last_skip_at;
+    // Why the pump does not dose as it should (alarms::dose_level: red or yellow), nullptr = it does.
+    // With a plan that runs: dosing::Status::dose_alarm, until a dose succeeds; without one: as long
+    // as its driver does not answer.
+    const char* dose_alarm;
     // end of the last dose of the pump that delivered something, whatever
     // started it (dosing::Status::last_dose_at), 0 = unknown
     int64_t last_dose_at;

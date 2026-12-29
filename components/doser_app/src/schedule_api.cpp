@@ -9,6 +9,7 @@
 #include <new>
 #include <string>
 
+#include "doser/alarms.h"
 #include "doser/event_source.h"
 #include "doser/schedule_json.h"
 #include "doser/scheduler.h"
@@ -283,6 +284,14 @@ void write_status(Json& j, int p) {
         j.end();
     } else {
         j.null("last_skip");
+    }
+    if (const auto level = alarms::dose_level(s.dose_alarm); level != alarms::Level::None) {
+        j.obj("dose_alarm")
+            .kv("level", level == alarms::Level::Critical ? "critical" : "warning")
+            .kv("reason", s.dose_alarm)
+            .end();
+    } else {
+        j.null("dose_alarm");
     }
     // the last dose of the pump, whatever started it: Home Assistant reads it
     // under this name as "Last dose"
