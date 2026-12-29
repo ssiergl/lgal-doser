@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Host tests for the motion lock (doser/motion.h): motion.cpp unchanged with real threads
-// (tests/host/stubs_threads); drivers, EN and step clocks are fakes. A lock that comes while
-// run() sets up a driver must hold: once lock() has returned, no pump runs and EN is off.
+// Host tests for the motion layer (doser/motion.h): motion.cpp unchanged with real threads
+// (tests/host/stubs_threads); drivers, EN and step clocks are fakes.
+//  - A lock that comes while run() sets up a driver must hold: once lock() has returned, no pump
+//    runs and EN is off.
+//  - A pump never turns the wrong way because a datagram to its driver got lost.
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -12,6 +14,7 @@
 #include <thread>
 
 #include "doser/motion.h"
+#include "doser/pins.h"
 #include "doser/safe_init.h"
 #include "doser/stepgen.h"
 #include "doser/tmc2209.h"
@@ -46,6 +49,21 @@ std::function<void()> g_hook;
 bool g_hook_after_on = false;
 
 bool tuning_value(uint32_t ihold_irun) { return (ihold_irun & 0x1F) == (ihold_irun >> 8 & 0x1F); }
+
+// What the TMC2209 of a pump holds in its registers
+struct FakeDriver {
+    std::atomic<uint32_t> reg[128]{};
+    std::atomic<int> lose_gconf{0};  // so many writes of GCONF get lost: the driver keeps the old value
+};
+FakeDriver g_driver[kMaxPumps];
+
+FakeDriver& driver_at(const TmcBus* bus, uint8_t addr) {
+    static const TmcBus* first = bus;  // the first one asked for is pump 1, on bus A
+    const int b = bus == first ? 0 : 1;
+    for (int i = 0; i < pins::kPumpCount; ++i)
+        if (pins::kTmc[i].bus == b && pins::kTmc[i].addr == addr) return g_driver[i];
+    std::abort();
+}
 }  // namespace
 
 namespace doser {
@@ -68,16 +86,27 @@ esp_err_t Tmc2209::probe(uint8_t* version) {
     if (version) *version = 0x21;
     return ESP_OK;
 }
-esp_err_t Tmc2209::apply(const tmc::DriverRegs&) { return ESP_OK; }
+esp_err_t Tmc2209::apply(const tmc::DriverRegs& r) {
+    FakeDriver& d = driver_at(bus_, addr_);
+    if (d.lose_gconf > 0) return ESP_FAIL;  // reads GCONF back as well
+    d.reg[tmc::reg::GCONF] = r.gconf;
+    return ESP_OK;
+}
 esp_err_t Tmc2209::write(uint8_t reg, uint32_t value) {
     if (reg == tmc::reg::IHOLD_IRUN) {
         if (tuning_value(value)) ++g_tunings;
         g_ihold_irun = value;
     }
+    FakeDriver& d = driver_at(bus_, addr_);
+    if (reg == tmc::reg::GCONF && d.lose_gconf > 0) {
+        --d.lose_gconf;
+        return ESP_OK;  // nobody notices: a write has no reply
+    }
+    d.reg[reg] = value;
     return ESP_OK;
 }
-esp_err_t Tmc2209::read(uint8_t, uint32_t* value) {
-    *value = 0;
+esp_err_t Tmc2209::read(uint8_t reg, uint32_t* value) {
+    *value = driver_at(bus_, addr_).reg[reg];
     return ESP_OK;
 }
 
@@ -107,6 +136,7 @@ Channel* channel(int i) { return i >= 0 && i < kMaxPumps ? &g_channel[i] : nullp
 
 namespace {
 const motion::Move kMove{3200, 1000, 0, 0, false};
+const motion::Move kBack{-800, 1000, 0, 0, false};
 std::thread g_locker;
 
 step::FakeChannel& pump(int i) { return step::g_channel[i]; }
@@ -127,6 +157,15 @@ bool lock_from_other_thread(LockBy by) {
     while (g_en_offs == offs) {
         if (std::chrono::steady_clock::now() > until) return false;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return true;
+}
+
+bool wait_for(const std::function<bool()>& ok, int ms) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while (!ok()) {
+        if (std::chrono::steady_clock::now() > until) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     return true;
 }
@@ -217,6 +256,32 @@ static void test_tuning_after_lock() {
     motion::lock(false, LockBy::Ota);
 }
 
+// The direction is a register of the driver. If the write gets lost, the pump would turn the wrong
+// way from then on: draw a dose back out of the aquarium and count it as pumped.
+static void test_direction_lost() {
+    std::printf("Motion: direction lost on the way to the driver\n");
+    constexpr int kP = 2;
+    FakeDriver& d = g_driver[kP];
+    const auto forward = tmc::gconf_for(motion::config(kP).driver, false);
+    const auto back = tmc::gconf_for(motion::config(kP).driver, true);
+    CHECK(forward != back);
+    d.lose_gconf = 2;  // noticed and written again
+    CHECK(motion::run(kP, kBack) == ESP_OK);
+    CHECK(d.reg[tmc::reg::GCONF] == back && motion::status(kP).reverse);
+    pump(kP).stop(true);
+
+    d.lose_gconf = 1000;  // the driver never takes it: the pump does not turn at all
+    const int starts = pump(kP).starts;
+    CHECK(motion::run(kP, kMove) == ESP_ERR_NOT_FOUND);
+    CHECK(pump(kP).starts == starts && !motion::status(kP).configured);
+    CHECK(motion::run(kP, kBack) == ESP_ERR_NOT_FOUND);  // nor in the direction it had before
+    d.lose_gconf = 0;
+    CHECK(wait_for([] { return motion::status(kP).configured; }, 3000));  // the health check sets it up again
+    CHECK(motion::run(kP, kMove) == ESP_OK);
+    CHECK(d.reg[tmc::reg::GCONF] == forward && !motion::status(kP).reverse);
+    pump(kP).stop(true);
+}
+
 int main(int argc, char**) {
     g_log_verbose = argc > 1;
     test_lock_without_init();
@@ -228,6 +293,7 @@ int main(int argc, char**) {
     test_lock_while_tuning(true);
     test_lock_before_start();
     test_tuning_after_lock();
+    test_direction_lost();
     std::printf("\n%d checks, %d failures\n", g_checks, g_fail);
     std::fflush(stdout);
     std::_Exit(g_fail ? 1 : 0);  // the motion task keeps running: no static destructors under it

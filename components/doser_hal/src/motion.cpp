@@ -28,6 +28,7 @@ constexpr int64_t kSgEveryUs = 100 * 1000;
 constexpr int64_t kHealthEveryUs = 1000 * 1000;
 constexpr int64_t kEnOffDelayUs = 500 * 1000;
 constexpr int64_t kSgSettleUs = 300 * 1000;  // do not count the acceleration ramp in sg_min
+constexpr int kDirectionTries = 3;
 
 struct Pump {
     Tmc2209 drv;
@@ -130,6 +131,25 @@ void fault_stop(int i, const char* why) {
     if (ch) ch->stop(true);
     s_pump[i].fault = why;
     ESP_LOGE(TAG, "Pump %d: %s - move aborted", i + 1, why);
+}
+
+// Direction of rotation (GCONF.shaft), read back: a write has no reply, and if it were lost on the
+// line, all moves from then on would turn the wrong way and still count as pumped. Call with mutex
+// held.
+esp_err_t set_direction(int i, bool reverse) {
+    Pump& p = s_pump[i];
+    const uint32_t want = tmc::gconf_for(p.cfg.driver, reverse);
+    for (int n = 0; n < kDirectionTries; ++n) {
+        uint32_t is = 0;
+        if (p.drv.write(tmc::reg::GCONF, want) == ESP_OK && p.drv.read(tmc::reg::GCONF, &is) == ESP_OK &&
+            (is & tmc::kGconfMask) == want) {
+            p.shaft_reverse = reverse;
+            return ESP_OK;
+        }
+    }
+    ESP_LOGE(TAG, "Pump %d: the driver did not take the direction", i + 1);
+    p.configured = false;  // which way it turns now is not known: the health check sets it up again
+    return ESP_ERR_NOT_FOUND;
 }
 
 void health_check(int i) {
@@ -294,10 +314,7 @@ esp_err_t run(int pump, const Move& move) {
 
     const bool rev = move.steps < 0;
     if (p.configured) {
-        if (rev != p.shaft_reverse) {
-            ESP_RETURN_ON_ERROR(p.drv.write(tmc::reg::GCONF, tmc::gconf_for(p.cfg.driver, rev)), TAG, "gconf");
-            p.shaft_reverse = rev;
-        }
+        if (rev != p.shaft_reverse) ESP_RETURN_ON_ERROR(set_direction(pump, rev), TAG, "direction");
         if (!p.tuned) {
             // StealthChop tuning AT#1: >= 130 ms standstill with run current
             const auto& c = p.regs.current;

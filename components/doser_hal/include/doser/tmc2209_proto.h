@@ -43,6 +43,7 @@ constexpr uint32_t GCONF_SHAFT = 1u << 3;
 constexpr uint32_t GCONF_PDN_DISABLE = 1u << 6;
 constexpr uint32_t GCONF_MSTEP_REG_SELECT = 1u << 7;
 constexpr uint32_t GCONF_MULTISTEP_FILT = 1u << 8;
+constexpr uint32_t kGconfMask = 0x3FF;  // the bits the chip has
 
 // GSTAT
 constexpr uint32_t GSTAT_RESET = 1u << 0;

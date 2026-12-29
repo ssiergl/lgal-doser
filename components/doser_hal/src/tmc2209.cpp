@@ -175,7 +175,7 @@ esp_err_t Tmc2209::apply(const tmc::DriverRegs& r) {
     // spot check: read back GCONF
     uint32_t gconf = 0;
     ESP_RETURN_ON_ERROR(read(tmc::reg::GCONF, &gconf), TAG, "gconf");
-    if ((gconf & 0x3FF) != (r.gconf & 0x3FF)) return ESP_ERR_INVALID_RESPONSE;
+    if ((gconf & tmc::kGconfMask) != (r.gconf & tmc::kGconfMask)) return ESP_ERR_INVALID_RESPONSE;
     return ESP_OK;
 }
 

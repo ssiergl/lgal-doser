@@ -816,7 +816,7 @@ idf.py coredump-info -c coredump.elf
 
 | Assembly | Implementation |
 |---|---|
-| TMC2209 | UART on GPIO38/GPIO4 (TX/RX, pumps 1–4) and GPIO39/GPIO5 (pump 5), 115200 Bd; TX through 1 kΩ, RX directly on the bus. The echo of every request is checked and discarded; reply delay SENDDELAY = 24 bits (several drivers on one bus). Configuration: StealthChop, interpolation, current by register (Rsense 0.11 Ω), freewheeling at holding current 0. Checked via IFCNT, reconfiguration after a driver reset (GSTAT). |
+| TMC2209 | UART on GPIO38/GPIO4 (TX/RX, pumps 1–4) and GPIO39/GPIO5 (pump 5), 115200 Bd; TX through 1 kΩ, RX directly on the bus. The echo of every request is checked and discarded; reply delay SENDDELAY = 24 bits (several drivers on one bus). Configuration: StealthChop, interpolation, current by register (Rsense 0.11 Ω), freewheeling at holding current 0. Checked via IFCNT, reconfiguration after a driver reset (GSTAT). A change of direction (`GCONF.shaft`) is read back before the pump starts; if the driver does not take it, the pump does not start and the driver is configured again. |
 | Step clocks | Pumps 1–4: RMT (exact step count by encoder). Pump 5: MCPWM + PCNT (counter stops at the target value). Trapezoidal ramp in integer arithmetic, all 5 in parallel, IRAM-safe. |
 | EN | shared: on as soon as a pump runs; off 0.5 s after the last run (unless holding current > 0). A crash switches it off first of all, before the crash report is written: the step clocks run in hardware and would go on until the restart. |
 | Monitoring | every 100 ms while running: SG_RESULT, DRV_STATUS (short circuit/over-temperature → stop). In turn every second: driver present, GSTAT. |

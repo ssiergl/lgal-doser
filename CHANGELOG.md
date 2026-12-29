@@ -13,6 +13,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 - Crash while a pump runs: the pumps stop at once now. The device writes its crash report before it
   restarts, and until then the pump went on turning.
+- Direction of rotation: the device now checks that the driver of a pump took a change of direction
+  before the pump starts. If that message got lost, e.g. through interference, the pump would have
+  turned the wrong way and drawn water back out of the aquarium, counted as dosed.
 
 ## 0.1.7 – 2026-12-28
 
