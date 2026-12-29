@@ -38,6 +38,9 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Engineering area: the raw stepper test turns a pump at most 300 times per start (a minute at 300 rpm,
   about 80 ml). Before, one wrong number could pump more than 1.5 litres, past the container and the
   daily limit.
+- `tools/ota_upload.py` and `tools/ap_password.py` ask for the admin password, the API key or the device
+  secret without showing it. On the command line, as the documentation suggested until now, such a value
+  stays in the history of the shell; that still works.
 
 ### Fixed
 

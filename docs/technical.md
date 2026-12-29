@@ -295,11 +295,12 @@ engineering key. The firmware image itself contains no secret, so releases can b
 Factory reset and OTA updates leave `fctry` untouched.
 
 1. **Create the manufacturer master** (once, for all devices): a file `factory.secret` in the
-   project folder with a long random line (at least 16 characters), e.g.
-   `python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret`. It is not in
-   git and never gets into the firmware. **Keep it safe and back it up:** without it the
-   rating plate password and engineering key can no longer be computed from the MAC; whoever
-   has it can do so for every device.
+   project folder with a long random line (at least 16 characters) that nobody else on the
+   computer can read, e.g.
+   `(umask 077; python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret)`; for
+   a file from before `chmod 600 factory.secret`. It is not in git and never gets into the
+   firmware. **Keep it safe and back it up:** without it the rating plate password and engineering
+   key can no longer be computed from the MAC; whoever has it can do so for every device.
 
 2. **Flash over USB** (board not yet plugged in), variant matching the module (see
    [Module variants](#module-variants)):
@@ -555,13 +556,15 @@ In the web UI under maintenance, via the emergency page (`/recovery`) by file up
 script:
 
 ```bash
-python3 tools/ota_upload.py lgal-doser-xxxx.local --key lgal_...
+python3 tools/ota_upload.py lgal-doser-xxxx.local          # asks for the admin password
+python3 tools/ota_upload.py lgal-doser-xxxx.local --key    # asks for an API key
 ```
 
-Sign-in: `--key` (or `LGAL_API_KEY`) or `--password` (or `LGAL_PASSWORD`, admin password). A new
-device needs its admin password from the setup first (steps 1 and 2); updates work from then on,
-also before the rest of the setup is done. With a password the script signs in again by itself
-after the restart.
+Sign-in: what is typed in does not show. For scripts the tool takes `LGAL_API_KEY` or
+`LGAL_PASSWORD` from the environment; a value right after `--key` or `--password` works too, but
+stays in the history of the shell. A new device needs its admin password from the setup first
+(steps 1 and 2); updates work from then on, also before the rest of the setup is done. With a
+password the script signs in again by itself after the restart.
 
 Procedure and protection:
 - The image is checked before writing (ESP32-S3, project name `lgal_doser`, flash size, board) and
@@ -636,10 +639,10 @@ curl -H "Authorization: Bearer lgal_..." -H "X-Engineering-Key: ..." -d '{"url":
 hardware test. It only reads unless asked to dose or update:
 
 ```bash
-LGAL_API_KEY=lgal_... python3 tools/acceptance.py lgal-doser-xxxx.local --snapshot before.json
-LGAL_API_KEY=lgal_... python3 tools/acceptance.py lgal-doser-xxxx.local \
+python3 tools/acceptance.py lgal-doser-xxxx.local --snapshot before.json    # asks for the admin password
+python3 tools/acceptance.py lgal-doser-xxxx.local \
     --ota build-d5v1-N16R8/lgal_doser.bin --expect-version 0.1.0-rc.9
-python3 tools/acceptance.py lgal-doser-xxxx.local --dose 1:2      # asks for the password, then before dosing
+python3 tools/acceptance.py lgal-doser-xxxx.local --dose 1:2                # asks again before dosing
 ```
 
 - **Access:** every GET route of the firmware sources answers 401 without a sign-in (only
@@ -662,10 +665,16 @@ python3 tools/acceptance.py lgal-doser-xxxx.local --dose 1:2      # asks for the
   (`--yes` without asking); the result and the dosed amount are checked, the amount in the cup is
   for you to read.
 
-Sign-in from the environment only (`LGAL_API_KEY` or `LGAL_PASSWORD`, else it asks for the
-password), so no secret lands in the shell history. Exit code 0: passed (warnings allowed), 1: a
-check failed, 2: not reachable or sign-in refused. A session's engineering access is locked again
-at the end.
+The script asks for the admin password, or takes `LGAL_API_KEY` or `LGAL_PASSWORD` from the
+environment, and the engineering key only from there (`LGAL_ENG_KEY`). So that a secret does not
+stay in the shell history, read it into the environment instead of typing it into the command:
+
+```bash
+read -rs LGAL_ENG_KEY && export LGAL_ENG_KEY    # type the key (it does not show), then Enter
+```
+
+Exit code 0: passed (warnings allowed), 1: a check failed, 2: not reachable or sign-in refused. A
+session's engineering access is locked again at the end.
 
 ## Long-term test on the device
 
@@ -678,7 +687,7 @@ network, supply, WebSocket frames, chip temperature). Ctrl-C ends the run early 
 was recorded. Keep the computer awake for the whole run, e.g. on a Mac:
 
 ```bash
-LGAL_API_KEY=lgal_... LGAL_ENG_KEY=... caffeinate -i python3 tools/endurance.py lgal-doser-xxxx.local --log run.csv
+caffeinate -i python3 tools/endurance.py lgal-doser-xxxx.local --log run.csv
 ```
 
 At the end it checks:

@@ -150,8 +150,10 @@ key. There are two ways:
    it safe:
 
    ```bash
-   python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret
+   (umask 077; python3 -c "import secrets; print(secrets.token_hex(32))" > factory.secret)
    ```
+
+   `umask 077` keeps it readable for yourself only.
 
 2. Flash the firmware – from a release the complete file matching the board and module
    (`d5v1` = LGAL Doser 5, circuit boards v1.0 and v1.1):
