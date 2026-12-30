@@ -17,6 +17,8 @@
 // end together when it is refilled. Disabled pumps are ignored.
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "doser/limits.h"
 
@@ -82,5 +84,7 @@ constexpr DeviceCond kDeviceConds[] = {{kRtcBit, "rtc_fault"},
 inline uint64_t cond_bit(int pump, Cond c) { return uint64_t(1) << (pump * kConds + static_cast<int>(c)); }
 uint64_t conditions(const Input& in);
 const char* cond_code(Cond c);  // name in MQTT, for a logged one also the history code
+// Names of all that hold, for MQTT: {"supply_low", "pump1_container_low"}
+std::vector<std::string> condition_codes(uint64_t conditions);
 
 }  // namespace doser::alarms

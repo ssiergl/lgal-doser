@@ -15,7 +15,7 @@ Framework: **ESP-IDF v6.1.1**, C++ (gnu++2b), FreeRTOS.
 ## Structure
 
 ```
-components/lgal_core/   LG Aquatic Life core as Git submodule (lgal-core, shared by all devices): start with emergency mode, network, HTTP, OTA, clock, LED, button, supply voltage, settings, log, frame of the web UI
+components/lgal_core/   LG Aquatic Life core as Git submodule (lgal-core, shared by all devices): start with emergency mode, network, HTTP, OTA, clock, LED, button, supply voltage, settings, log, MQTT with Home Assistant, frame of the web UI
 components/doser_hal/   pin assignment, safe start, TMC2209 UART, step clocks, pumps, EEPROM
 components/doser_app/   device logic: hardware diagnostics, dosing engine, scheduler, engineering and their REST APIs
 components/webui/       web UI (M5): www/ with the doser's pages (Preact + htm, no build), packed and served by the core together with its own

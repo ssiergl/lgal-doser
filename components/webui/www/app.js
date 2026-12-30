@@ -26,8 +26,8 @@ startApp({
   },
   settings: ({ pro }) => pro && html`<${LocksCard}/>`,
   topics: {
-    state: ['state', 'pump/1…5/state', 'event', 'update'],
-    control: ['pump/1…5/dose/set', 'pump/1…5/amount/set', 'pump/1…5/schedule/set', 'pump/1…5/stop/set', 'update/set'],
+    state: ['pump/1…5/state', 'event'],
+    control: ['pump/1…5/dose/set', 'pump/1…5/amount/set', 'pump/1…5/schedule/set', 'pump/1…5/stop/set'],
   },
   busy: s => !!(s.pumps && s.pumps.some(p => p.activity !== 'idle')),
   engineering: ServiceView,

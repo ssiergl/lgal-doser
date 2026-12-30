@@ -8,7 +8,9 @@
 
 #include <atomic>
 #include <cstring>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "doser/alarms.h"
 #include "doser/backup_api.h"
@@ -38,7 +40,6 @@
 #include "lgal/device.h"
 #include "lgal/events.h"
 #include "lgal/led.h"
-#include "lgal/mqtt.h"
 #include "lgal/ota.h"
 #include "lgal/ota_manifest.h"
 #include "lgal/settings.h"
@@ -248,19 +249,19 @@ void update_status_led() {
     const auto ts = lgal::timesync::status();
     // alarms every 2 s (the schedule status computes the remaining days)
     static doser::alarms::Output al;
+    static std::vector<std::string> codes;  // why, for Home Assistant
     static int tick = 0;
     if (tick++ % 4 == 0) {
         const auto in = alarm_input(ts);
         al = doser::alarms::evaluate(in);
         const uint64_t conditions = doser::alarms::conditions(in);
+        codes = doser::alarms::condition_codes(conditions);
         log_alarm_changes(conditions);
         log_boot(ts);
-        doser::mqtt_ha::set_alarms(al.critical, al.warning, conditions);
-        if (lgal::supply::present()) doser::mqtt_ha::set_supply(lgal::supply::millivolts() / 1000.0f);
     }
     lgal::led::set(State::Active, doser::motion::any_running());
     lgal::led::set(State::Service, doser::dosing::service());
-    lgal::start::status_light(al.critical, al.warning);
+    lgal::start::status_light(al.critical, al.warning, codes);
 }
 
 // powered = false: no 24 V, RTC, EEPROM and drivers are not touched (the
@@ -313,10 +314,7 @@ void init_updates() {
 
 // What needs the network: MQTT and the web server with its pages
 void start_services() {
-    lgal::ota::set_change_hook(doser::mqtt_ha::update_changed);
-
-    doser::mqtt_ha::init();
-    if (lgal::mqtt::init() != ESP_OK) ESP_LOGE(TAG, "MQTT not available");
+    lgal::start::mqtt(doser::mqtt_ha::device());
 
     const httpd_handle_t server = lgal::start::web_server();
     if (!server) return;

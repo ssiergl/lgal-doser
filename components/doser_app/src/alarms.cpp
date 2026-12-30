@@ -77,4 +77,16 @@ const char* cond_code(Cond c) {
     return "other";
 }
 
+std::vector<std::string> condition_codes(uint64_t conditions) {
+    std::vector<std::string> codes;
+    for (const auto& d : kDeviceConds)
+        if (conditions >> d.bit & 1) codes.push_back(d.code);
+    for (int p = 0; p < kMaxPumps; ++p)
+        for (int c = 0; c < kConds; ++c) {
+            const auto cond = static_cast<Cond>(c);
+            if (conditions & cond_bit(p, cond)) codes.push_back("pump" + std::to_string(p + 1) + "_" + cond_code(cond));
+        }
+    return codes;
+}
+
 }  // namespace doser::alarms

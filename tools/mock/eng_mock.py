@@ -104,7 +104,7 @@ def route(h, method, path, q, eng_ok):
                      "storage": {"total": 6_029_312, "used": 155_648, "history_days": 23, "history_bytes": 98_304, "history_dropped": 0},
                      "stacks": [{"task": n, "free": f} for n, f in (
                          ("ipc0", 412), ("httpd", 1208), ("motion", 1636), ("dosing", 2124), ("tiT", 2240), ("sched", 2592),
-                         ("history", 2680), ("ws_push", 2716), ("mqtt_ha", 3420), ("wifi", 3784), ("IDLE0", 864))]})
+                         ("history", 2680), ("ws_push", 2716), ("ha", 3420), ("wifi", 3784), ("IDLE0", 864))]})
         return True
     if path == "/api/v1/engineering/reset" and method == "POST":
         w = q.get("what")

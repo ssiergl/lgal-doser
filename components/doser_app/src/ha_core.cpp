@@ -3,19 +3,13 @@
 
 #include "doser/ha_core.h"
 
-#include <cstdio>
-#include <cstring>
-
-#include "doser/alarms.h"
-#include "lgal/civil_time.h"
-
 namespace doser::ha {
 
 namespace {
 
 // Entity names (German / English)
 struct Names {
-    const char* pump;  // "Pumpe %d"
+    const char* pump;  // "Pumpe" + number
     const char* state;
     const char* total;
     const char* planned;
@@ -26,199 +20,95 @@ struct Names {
     const char* schedule;
     const char* amount;
     const char* dose;
-    const char* critical;
-    const char* warning;
     const char* stop;
-    const char* firmware;
-    const char* supply;
     const char* since_empty;
 };
-constexpr Names kDe = {"Pumpe %d",       "Status",       "Dosiert gesamt", "Geplant heute", "Vorrat",
-                       "Reicht noch",    "Nächste Dosierung", "Pumpenschlauch-Betriebsstunden",
-                       "Zeitplan",       "Dosiermenge",  "Dosieren",       "Alarm",         "Warnung",
-                       "Stoppen",        "Firmware",     "Versorgungsspannung", "Seit leer"};
-constexpr Names kEn = {"Pump %d",   "State",      "Total dosed", "Planned today",   "Container", "Days left",
-                       "Next dose", "Pump tube hours", "Schedule", "Dose amount", "Dose",
-                       "Alarm",     "Warning",    "Stop",     "Firmware", "Supply voltage", "Since empty"};
+constexpr Names kDe = {"Pumpe",       "Status",           "Dosiert gesamt",                "Geplant heute", "Vorrat",
+                       "Reicht noch", "Nächste Dosierung", "Pumpenschlauch-Betriebsstunden", "Zeitplan",
+                       "Dosiermenge", "Dosieren",         "Stoppen",                       "Seit leer"};
+constexpr Names kEn = {"Pump",      "State",           "Total dosed", "Planned today", "Container", "Days left",
+                       "Next dose", "Pump tube hours", "Schedule",    "Dose amount",   "Dose",      "Stop",
+                       "Since empty"};
 
 double ml(int64_t ul) { return static_cast<double>(ul) / 1000.0; }
 
-class Writer {
-public:
-    Writer(lgal::Json& j, const DeviceInfo& d) : j_(j), d_(d) {}
-
-    // Opens a component; returns false when it is written as a removal stub
-    bool open(const std::string& key, const char* platform, bool active) {
-        j_.obj((d_.id + "_" + key).c_str()).kv("platform", platform);
-        if (!active) {
-            j_.end();
-            return false;
-        }
-        j_.kv("unique_id", d_.id + "_" + key);
-        return true;
-    }
-    void name(const std::string& prefix, const char* what) { j_.kv("name", prefix.empty() ? what : prefix + " " + what); }
-    lgal::Json& j() { return j_; }
-
-private:
-    lgal::Json& j_;
-    const DeviceInfo& d_;
-};
-
-std::string pump_label(const DeviceInfo& d, const Names& n, int p) {
-    if (!d.pump_names[p].empty()) return d.pump_names[p];
-    char b[16];
-    std::snprintf(b, sizeof(b), n.pump, p + 1);
-    return b;
-}
-
-void write_pump(Writer& w, const DeviceInfo& d, const Names& n, int p) {
-    const std::string label = pump_label(d, n, p);
-    char k[8];
-    std::snprintf(k, sizeof(k), "p%d_", p + 1);
-    const std::string key = k;
-    char sfx[24];
-    std::snprintf(sfx, sizeof(sfx), "/pump/%d/", p + 1);
-    const std::string t = d.base + sfx;
+void add_pump(lgal::ha::Entities& e, const Names& n, int p, const Pump& pump) {
+    const std::string number = std::to_string(p + 1);
+    const std::string label = pump.name.empty() ? n.pump + (" " + number) : pump.name;
+    const std::string t = e.topic("pump/") + number + "/";
     const std::string state = t + "state";
-    lgal::Json& j = w.j();
-    const bool on = !d.unfitted[p];  // a pump that is not fitted has no entities
+    const bool on = pump.fitted;  // a pump that is not fitted has no entities
+    const bool control = on && e.info().control;
+    // Opens an entity and names it after the pump; nullptr = Home Assistant removes it
+    const auto open = [&](const char* key, const char* platform, bool exists, const char* what) {
+        lgal::Json* j = e.add("p" + number + "_" + key, platform, exists);
+        if (j) j->kv("name", label + " " + what);
+        return j;
+    };
 
-    if (w.open(key + "state", "sensor", on)) {
-        w.name(label, n.state);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.activity }}").kv("device_class", "enum");
-        j.arr("options").v("idle").v("dosing").v("priming").v("calibrating").v("draining").end();
-        j.kv("icon", "mdi:pump").end();
+    if (auto* j = open("state", "sensor", on, n.state)) {
+        j->kv("state_topic", state).kv("value_template", "{{ value_json.activity }}").kv("device_class", "enum");
+        j->arr("options").v("idle").v("dosing").v("priming").v("calibrating").v("draining").end();
+        j->kv("icon", "mdi:pump").end();
     }
-    if (w.open(key + "total", "sensor", on)) {
-        w.name(label, n.total);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.total_ml }}");
-        j.kv("unit_of_measurement", "mL").kv("device_class", "volume").kv("state_class", "total_increasing");
-        j.kv("suggested_display_precision", 1).end();
+    if (auto* j = open("total", "sensor", on, n.total)) {
+        j->kv("state_topic", state).kv("value_template", "{{ value_json.total_ml }}");
+        j->kv("unit_of_measurement", "mL").kv("device_class", "volume").kv("state_class", "total_increasing");
+        j->kv("suggested_display_precision", 1).end();
     }
     // Home Assistant allows the device class volume only for totals (total,
     // total_increasing): planned today and since empty are plain measurements
-    if (w.open(key + "planned", "sensor", on)) {
-        w.name(label, n.planned);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.planned_ml }}");
-        j.kv("unit_of_measurement", "mL").kv("state_class", "measurement");
-        j.kv("suggested_display_precision", 1).end();
+    if (auto* j = open("planned", "sensor", on, n.planned)) {
+        j->kv("state_topic", state).kv("value_template", "{{ value_json.planned_ml }}");
+        j->kv("unit_of_measurement", "mL").kv("state_class", "measurement");
+        j->kv("suggested_display_precision", 1).end();
     }
-    if (w.open(key + "remaining", "sensor", on)) {
-        w.name(label, n.remaining);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.remaining_ml }}");
-        j.kv("unit_of_measurement", "mL").kv("device_class", "volume_storage").kv("state_class", "measurement");
-        j.kv("suggested_display_precision", 2).end();
+    if (auto* j = open("remaining", "sensor", on, n.remaining)) {
+        j->kv("state_topic", state).kv("value_template", "{{ value_json.remaining_ml }}");
+        j->kv("unit_of_measurement", "mL").kv("device_class", "volume_storage").kv("state_class", "measurement");
+        j->kv("suggested_display_precision", 2).end();
     }
     // dosed (or skipped while paused) since the container was empty, 0 after refilling;
     // an aborted dose credits its rest, so it can drop: no total_increasing
-    if (w.open(key + "since_empty", "sensor", on)) {
-        w.name(label, n.since_empty);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.since_empty_ml }}");
-        j.kv("unit_of_measurement", "mL").kv("state_class", "measurement");
-        j.kv("suggested_display_precision", 2).end();
+    if (auto* j = open("since_empty", "sensor", on, n.since_empty)) {
+        j->kv("state_topic", state).kv("value_template", "{{ value_json.since_empty_ml }}");
+        j->kv("unit_of_measurement", "mL").kv("state_class", "measurement");
+        j->kv("suggested_display_precision", 2).end();
     }
-    if (w.open(key + "days", "sensor", on)) {
-        w.name(label, n.days);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.days }}");
-        j.kv("unit_of_measurement", "d").kv("device_class", "duration").kv("state_class", "measurement");
-        j.kv("suggested_display_precision", 1).end();
+    if (auto* j = open("days", "sensor", on, n.days)) {
+        j->kv("state_topic", state).kv("value_template", "{{ value_json.days }}");
+        j->kv("unit_of_measurement", "d").kv("device_class", "duration").kv("state_class", "measurement");
+        j->kv("suggested_display_precision", 1).end();
     }
-    if (w.open(key + "next", "sensor", on)) {
-        w.name(label, n.next);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.next }}").kv("device_class", "timestamp").end();
+    if (auto* j = open("next", "sensor", on, n.next))
+        j->kv("state_topic", state).kv("value_template", "{{ value_json.next }}").kv("device_class", "timestamp").end();
+    if (auto* j = open("tube", "sensor", on, n.tube)) {
+        j->kv("state_topic", state).kv("value_template", "{{ value_json.tube_h }}");
+        j->kv("unit_of_measurement", "h").kv("device_class", "duration").kv("state_class", "total_increasing");
+        j->kv("entity_category", "diagnostic").kv("suggested_display_precision", 1).kv("icon", "mdi:pipe").end();
     }
-    if (w.open(key + "tube", "sensor", on)) {
-        w.name(label, n.tube);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.tube_h }}");
-        j.kv("unit_of_measurement", "h").kv("device_class", "duration").kv("state_class", "total_increasing");
-        j.kv("entity_category", "diagnostic").kv("suggested_display_precision", 1).kv("icon", "mdi:pipe").end();
+    if (auto* j = open("schedule", "switch", control, n.schedule)) {
+        j->kv("state_topic", state).kv("value_template", "{{ value_json.schedule }}");
+        j->kv("command_topic", t + "schedule/set").kv("icon", "mdi:calendar-clock").end();
     }
-    if (w.open(key + "schedule", "switch", on && d.control)) {
-        w.name(label, n.schedule);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.schedule }}");
-        j.kv("command_topic", t + "schedule/set").kv("icon", "mdi:calendar-clock").end();
+    if (auto* j = open("amount", "number", control, n.amount)) {
+        j->kv("state_topic", state).kv("value_template", "{{ value_json.amount_ml }}");
+        j->kv("command_topic", t + "amount/set").kv("min", 0.01, 2).kv("max", 500.0, 1).kv("step", 0.01, 2);
+        j->kv("mode", "box").kv("unit_of_measurement", "mL").end();
     }
-    if (w.open(key + "amount", "number", on && d.control)) {
-        w.name(label, n.amount);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.amount_ml }}");
-        j.kv("command_topic", t + "amount/set").kv("min", 0.01, 2).kv("max", 500.0, 1).kv("step", 0.01, 2);
-        j.kv("mode", "box").kv("unit_of_measurement", "mL").end();
-    }
-    if (w.open(key + "dose", "button", on && d.control)) {
-        w.name(label, n.dose);
-        j.kv("command_topic", t + "dose/set").kv("payload_press", "PRESS").kv("icon", "mdi:water-plus").end();
-    }
-    if (w.open(key + "stop", "button", on && d.control)) {
-        w.name(label, n.stop);
-        j.kv("command_topic", t + "stop/set").kv("payload_press", "PRESS").kv("icon", "mdi:stop-circle").end();
-    }
-}
-
-int match_prefix(const char* s, int len, const char* p) {
-    const int n = static_cast<int>(std::strlen(p));
-    return len >= n && std::memcmp(s, p, size_t(n)) == 0 ? n : -1;
-}
-
-bool equals(const char* s, int len, const char* word) {
-    return len == static_cast<int>(std::strlen(word)) && std::memcmp(s, word, size_t(len)) == 0;
+    if (auto* j = open("dose", "button", control, n.dose))
+        j->kv("command_topic", t + "dose/set").kv("payload_press", "PRESS").kv("icon", "mdi:water-plus").end();
+    if (auto* j = open("stop", "button", control, n.stop))
+        j->kv("command_topic", t + "stop/set").kv("payload_press", "PRESS").kv("icon", "mdi:stop-circle").end();
 }
 
 }  // namespace
 
-std::string discovery_topic(const std::string& prefix, const std::string& id) {
-    return prefix + "/device/" + id + "/config";
-}
-
-void write_discovery(lgal::Json& j, const DeviceInfo& d) {
-    const Names& n = d.german ? kDe : kEn;
-    j.obj();
-    j.obj("device").arr("identifiers").v(d.id.c_str()).end();
-    j.kv("name", d.name).kv("manufacturer", "LG Aquatic Life").kv("model", d.model);
-    j.kv("sw_version", d.firmware);
-    if (!d.url.empty()) j.kv("configuration_url", d.url);
-    j.end();
-    j.obj("origin").kv("name", "LGAL Doser").kv("sw_version", d.firmware).end();
-    j.kv("availability_topic", d.base + "/status");
-    j.obj("components");
-    Writer w(j, d);
-    for (int p = 0; p < kPumps; ++p) write_pump(w, d, n, p);
-    const std::string state = d.base + "/state";
-    if (w.open("critical", "binary_sensor", true)) {
-        w.name("", n.critical);
-        j.kv("state_topic", state).kv("value_template", "{{ 'ON' if value_json.critical else 'OFF' }}");
-        j.kv("device_class", "problem").kv("json_attributes_topic", state);
-        j.kv("json_attributes_template", "{{ {'conditions': value_json.conditions} | tojson }}").end();
-    }
-    if (w.open("warning", "binary_sensor", true)) {
-        w.name("", n.warning);
-        j.kv("state_topic", state).kv("value_template", "{{ 'ON' if value_json.warning else 'OFF' }}");
-        j.kv("device_class", "problem").end();
-    }
-    // only with a sense input: board v1.0 keeps its discovery as it was
-    if (d.supply && w.open("supply", "sensor", true)) {
-        w.name("", n.supply);
-        j.kv("state_topic", state).kv("value_template", "{{ value_json.supply_v }}");
-        j.kv("unit_of_measurement", "V").kv("device_class", "voltage").kv("state_class", "measurement");
-        j.kv("entity_category", "diagnostic").kv("suggested_display_precision", 1).end();
-    }
+void add_entities(lgal::ha::Entities& e, const Pump (&pumps)[kPumps]) {
+    const Names& n = e.info().german ? kDe : kEn;
+    for (int p = 0; p < kPumps; ++p) add_pump(e, n, p, pumps[p]);
     // "stop all" of firmware up to 0.1.2: removed, one pump stops at a time as in the web UI
-    w.open("stop", "button", false);
-    if (w.open("firmware", "update", d.update_source)) {
-        w.name("", n.firmware);
-        j.kv("device_class", "firmware").kv("entity_category", "config").kv("state_topic", d.base + "/update");
-        // installing only with control; it always uses the fixed update source
-        if (d.control) j.kv("command_topic", d.base + "/update/set").kv("payload_install", "install");
-        j.end();
-    }
-    j.end().end();
-}
-
-void fmt_iso_utc(int64_t utc, char (&out)[26]) {
-    const lgal::civil::DateTime t = lgal::civil::from_unix(utc);
-    std::snprintf(out, sizeof(out), "%04u-%02u-%02uT%02u:%02u:%02u+00:00", unsigned(t.year) % 10000u,
-                  unsigned(t.month) % 100u, unsigned(t.day) % 100u, unsigned(t.hour) % 100u, unsigned(t.minute) % 100u,
-                  unsigned(t.second) % 100u);
+    e.add("stop", "button", false);
 }
 
 void write_pump_state(lgal::Json& j, const PumpState& s) {
@@ -233,13 +123,8 @@ void write_pump_state(lgal::Json& j, const PumpState& s) {
     }
     if (s.days >= 0) j.kv("days", static_cast<double>(s.days), 1);
     else j.null("days");
-    if (s.has_next) {
-        char b[26];
-        fmt_iso_utc(s.next_utc, b);
-        j.kv("next", b);
-    } else {
-        j.null("next");
-    }
+    if (s.has_next) j.kv("next", lgal::ha::iso_utc(s.next_utc));
+    else j.null("next");
     j.kv("schedule", s.automatic ? "ON" : "OFF");
     j.kv("amount_ml", ml(s.amount_ul), 3).kv("tube_h", static_cast<double>(s.tube_h), 1);
     if (s.last) j.kv("last", s.last);
@@ -247,41 +132,13 @@ void write_pump_state(lgal::Json& j, const PumpState& s) {
     j.end();
 }
 
-void write_update_state(lgal::Json& j, const UpdateState& s) {
-    j.obj().kv("installed_version", s.installed);
-    j.kv("latest_version", s.available && !s.latest.empty() ? s.latest : s.installed);
-    if (!s.notes.empty()) j.kv("release_url", s.notes);
-    j.kv("in_progress", s.in_progress);
-    if (s.in_progress && s.percent >= 0) j.kv("update_percentage", s.percent);
-    else j.null("update_percentage");
-    j.end();
-}
-
-void write_device_state(lgal::Json& j, const DeviceState& s) {
-    j.obj().kv("critical", s.critical).kv("warning", s.warning).arr("conditions");
-    for (const auto& d : alarms::kDeviceConds)
-        if (s.conditions >> d.bit & 1) j.v(d.code);
-    for (int p = 0; p < kPumps; ++p)
-        for (int c = 0; c < alarms::kConds; ++c) {
-            const auto cond = static_cast<alarms::Cond>(c);
-            if (!(s.conditions & alarms::cond_bit(p, cond))) continue;
-            char b[32];
-            std::snprintf(b, sizeof(b), "pump%d_%s", p + 1, alarms::cond_code(cond));
-            j.v(b);
-        }
-    j.end();
-    if (s.supply_v >= 0.0f) j.kv("supply_v", static_cast<double>(s.supply_v), 1);
-    j.end();
-}
-
-bool parse_ml(const char* s, int len, uint32_t* ul) {
-    while (len > 0 && (*s == ' ')) ++s, --len;
-    while (len > 0 && s[len - 1] == ' ') --len;
-    if (len <= 0 || len > 16) return false;
+bool parse_ml(std::string_view s, uint32_t* ul) {
+    while (s.starts_with(' ')) s.remove_prefix(1);
+    while (s.ends_with(' ')) s.remove_suffix(1);
+    if (s.empty() || s.size() > 16) return false;
     uint64_t v = 0;
-    int i = 0, digits = 0, decimals = -1;
-    for (; i < len; ++i) {
-        const char c = s[i];
+    int digits = 0, decimals = -1;
+    for (const char c : s) {
         if (c == '.' || c == ',') {
             if (decimals >= 0) return false;
             decimals = 0;
@@ -306,37 +163,25 @@ bool valid(const Amounts& a) {
     return true;
 }
 
-bool parse_command(const std::string& base, const char* topic, int topic_len, const char* data, int data_len,
-                   bool retained, Command* out) {
-    if (!topic || topic_len <= 0 || base.empty() || retained) return false;
-    const int bl = static_cast<int>(base.size());
-    if (topic_len <= bl + 1 || std::memcmp(topic, base.data(), size_t(bl)) != 0 || topic[bl] != '/') return false;
-    const char* t = topic + bl + 1;
-    int tl = topic_len - bl - 1;
+bool parse_command(std::string_view topic, std::string_view payload, Command* out) {
+    // "pump/<n>/…", n one digit
+    if (!topic.starts_with("pump/") || topic.size() < 7 || topic[6] != '/') return false;
     Command c;
-    if (equals(t, tl, "update/set")) {
-        if (!equals(data, data_len, "install")) return false;
-        c.cmd = Cmd::Install;
-        *out = c;
-        return true;
-    }
-    const int pp = match_prefix(t, tl, "pump/");
-    if (pp < 0 || tl < pp + 2 || t[pp] < '1' || t[pp] > '0' + kPumps || t[pp + 1] != '/') return false;
-    c.pump = t[pp] - '1';
-    t += pp + 2;
-    tl -= pp + 2;
-    if (equals(t, tl, "dose/set")) {
+    c.pump = topic[5] - '1';
+    if (c.pump < 0 || c.pump >= kPumps) return false;
+    topic.remove_prefix(7);
+    if (topic == "dose/set") {
         c.cmd = Cmd::Dose;
-        if (equals(data, data_len, "PRESS")) c.press = true;
-        else if (!parse_ml(data, data_len, &c.ul)) return false;
-    } else if (equals(t, tl, "amount/set")) {
+        if (payload == "PRESS") c.press = true;
+        else if (!parse_ml(payload, &c.ul)) return false;
+    } else if (topic == "amount/set") {
         c.cmd = Cmd::Amount;
-        if (!parse_ml(data, data_len, &c.ul)) return false;
-    } else if (equals(t, tl, "schedule/set")) {
+        if (!parse_ml(payload, &c.ul)) return false;
+    } else if (topic == "schedule/set") {
         c.cmd = Cmd::Schedule;
-        if (equals(data, data_len, "ON")) c.on = true;
-        else if (!equals(data, data_len, "OFF")) return false;
-    } else if (equals(t, tl, "stop/set")) {
+        if (payload == "ON") c.on = true;
+        else if (payload != "OFF") return false;
+    } else if (topic == "stop/set") {
         c.cmd = Cmd::Stop;
     } else {
         return false;

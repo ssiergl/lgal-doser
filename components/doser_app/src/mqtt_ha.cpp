@@ -3,12 +3,9 @@
 
 #include "doser/mqtt_ha.h"
 
-#include <cctype>
 #include <cinttypes>
-#include <cmath>
-#include <cstdio>
-#include <cstring>
 #include <string>
+#include <string_view>
 
 #include "doser/dosing.h"
 #include "doser/event_cursor.h"
@@ -17,17 +14,12 @@
 #include "doser/history_json.h"
 #include "doser/hwconfig.h"
 #include "doser/scheduler.h"
-#include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "lgal/device.h"
+#include "lgal/json.h"
 #include "lgal/mqtt.h"
 #include "lgal/nvs_blob.h"
-#include "lgal/ota.h"
-#include "lgal/settings.h"
-#include "lgal/supply.h"
 #include "lgal/timesync.h"
 #include "nvs.h"
 
@@ -35,37 +27,17 @@ namespace doser::mqtt_ha {
 
 namespace {
 constexpr const char* TAG = "mqtt_ha";
-constexpr int kPollMs = 2000;
-constexpr int64_t kRefreshMs = 300000;   // states are re-sent at least every 5 min
-constexpr int64_t kDiscoveryMs = 30000;  // discovery checked for changes
 // Event stream "<base>/event" (event_cursor.h)
 constexpr size_t kEvBatch = 20;          // events per round
 constexpr size_t kEvKeep = 64;           // oldest events of a window held in RAM
 constexpr uint32_t kEvLagS = 2;          // younger events may still sit in the history queue
-constexpr int kEvBacklogMs = 250;        // next round while a backlog is being sent
 constexpr int64_t kEvSaveMs = 60000;     // cursor written to NVS at most once a minute
 constexpr const char* kEvNs = "mqtt_ev";
 constexpr const char* kAmountNs = "mqtt_ha";
 constexpr uint16_t kAmountVersion = 1;
 
-TaskHandle_t s_task = nullptr;
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
-// shared with the MQTT task (s_mux)
-bool s_resend = false;  // after a connect or a Home Assistant restart
-ha::Amounts s_amounts;  // written by the MQTT task only
-ha::DeviceState s_alarms;
-// MQTT task only (set in on_connect); no lgal::mqtt calls that lock there
-bool s_control = false;
-std::string s_base;
-std::string s_ha_status;  // "<prefix>/status"
-
-// The task sends what has changed at once, with `resend` everything again
-void wake(bool resend = false) {
-    portENTER_CRITICAL(&s_mux);
-    s_resend |= resend;
-    portEXIT_CRITICAL(&s_mux);
-    if (s_task) xTaskNotifyGive(s_task);
-}
+ha::Amounts s_amounts;  // written by the MQTT task only, read by the publishing one (s_mux)
 
 uint32_t amount(int p) {
     portENTER_CRITICAL(&s_mux);
@@ -74,20 +46,7 @@ uint32_t amount(int p) {
     return v;
 }
 
-// --- MQTT task ---------------------------------------------------------------
-
-void on_connect(lgal::mqtt::Session& s) {
-    const lgal::mqttcfg::Config& c = s.settings();
-    s_control = c.control;
-    s_base = s.base();
-    s_ha_status = std::string(c.discovery_prefix) + "/status";
-    if (c.discovery) s.subscribe(s_ha_status);
-    if (c.control) {
-        s.subscribe(s_base + "/pump/+/+/set");
-        s.subscribe(s_base + "/update/set");
-    }
-    wake(true);
-}
+// --- commands (MQTT task) ----------------------------------------------------
 
 // Saved first, as the settings: what counts is what a restart brings back
 void set_amount(int p, uint32_t ul) {
@@ -125,55 +84,23 @@ void execute(const ha::Command& c) {
             scheduler::cancel_queued(c.pump);
             dosing::stop(c.pump);
             break;
-        case ha::Cmd::Install: {
-            // only the newer release of the fixed update source; the task reports on "<base>/ota/state"
-            std::string reason;
-            const char* e = lgal::ota::start_release_install("mqtt", &reason);
-            if (e) ESP_LOGW(TAG, "Firmware update rejected (%s)", std::strcmp(e, "guard") ? e : reason.c_str());
-            else ESP_LOGW(TAG, "Firmware update from the update source started (MQTT)");
-            break;
-        }
         case ha::Cmd::None: break;
     }
 }
 
-void on_data(const char* topic, int topic_len, const char* data, int data_len, bool retained) {
-    if (topic_len == int(s_ha_status.size()) && std::memcmp(topic, s_ha_status.data(), s_ha_status.size()) == 0) {
-        if (data_len == 6 && std::memcmp(data, "online", 6) == 0) wake(true);
-        return;
-    }
+bool run_command(std::string_view topic, std::string_view payload) {
     ha::Command c;
-    if (!s_control || !ha::parse_command(s_base, topic, topic_len, data, data_len, retained, &c)) {
-        // a retained one comes again after every connect until it is deleted at the broker
-        ESP_LOGW(TAG, "Ignored %smessage on %.*s", retained ? "retained " : "", topic_len, topic);
-        return;
-    }
+    if (!ha::parse_command(topic, payload, &c)) return false;
     execute(c);
-    wake();
+    return true;
 }
 
-// --- publishing task ---------------------------------------------------------
+// --- entities and states (publishing task) -----------------------------------
 
-ha::DeviceInfo device_info(const lgal::mqttcfg::Config& c) {
-    ha::DeviceInfo d;
-    std::string sid = lgal::device::short_id();
-    d.id = "lgal_doser_" + sid;
-    for (auto& ch : sid) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-    d.name = lgal::device::name();
-    if (d.name.empty()) d.name = "LGAL Doser " + sid;
-    d.firmware = esp_app_get_description()->version;
-    d.model = LGAL_BOARD_MODEL;
-    d.url = "http://" + lgal::device::hostname() + ".local/";
-    d.base = lgal::mqtt::base_topic();
-    d.german = std::strcmp(lgal::settings::language(), "de") == 0;
-    d.control = c.control;
-    d.update_source = !lgal::ota::settings().source.empty();
-    d.supply = lgal::supply::present();
-    for (int p = 0; p < ha::kPumps; ++p) {
-        d.unfitted[p] = !hwconfig::fitted(p);
-        d.pump_names[p] = dosing::settings(p).name;
-    }
-    return d;
+void add_entities(lgal::ha::Entities& e) {
+    ha::Pump pumps[ha::kPumps];
+    for (int p = 0; p < ha::kPumps; ++p) pumps[p] = {hwconfig::fitted(p), dosing::settings(p).name};
+    ha::add_entities(e, pumps);
 }
 
 ha::PumpState pump_state(int p) {
@@ -193,34 +120,6 @@ ha::PumpState pump_state(int p) {
     st.tube_h = static_cast<float>(d.state.tube_ms) / 3600000.0f;
     st.last = d.last_result;
     return st;
-}
-
-ha::UpdateState update_state() {
-    const lgal::ota::ReleaseInfo r = lgal::ota::release_info();
-    const lgal::ota::Status st = lgal::ota::status();
-    ha::UpdateState u;
-    u.installed = lgal::ota::running_version();
-    u.latest = r.latest;
-    u.available = r.available;
-    u.notes = r.notes;
-    u.in_progress = lgal::ota::in_progress();
-    if (st.state == lgal::ota::State::Running && st.total > 0)
-        u.percent = static_cast<int>(uint64_t(st.received) * 100 / uint32_t(st.total));
-    return u;
-}
-
-struct Published {
-    std::string discovery_topic;
-    std::string discovery;
-    std::string pump[ha::kPumps];
-    std::string device;
-    std::string update;
-    int64_t at_ms = 0;
-};
-
-void send(const std::string& topic, const std::string& payload, std::string* last, bool force) {
-    if (!force && payload == *last) return;
-    if (lgal::mqtt::publish(topic, payload.data(), int(payload.size()), true)) *last = payload;
 }
 
 // --- event stream ------------------------------------------------------------
@@ -305,94 +204,27 @@ bool pump_events(Events* ev, int64_t now_ms) {
     return !stalled && budget == 0 && ev->cur.utc <= until;
 }
 
-void task(void*) {
-    Published pub;
-    Events events;
-    bool backlog = false;
-    int64_t discovery_at = -kDiscoveryMs;
-    while (true) {
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(backlog ? kEvBacklogMs : kPollMs));
-        if (!lgal::mqtt::connected()) {
-            backlog = false;
-            continue;
-        }
-        portENTER_CRITICAL(&s_mux);
-        const bool resend = s_resend;
-        s_resend = false;
-        const ha::DeviceState alarms = s_alarms;
-        portEXIT_CRITICAL(&s_mux);
-        const int64_t now = esp_timer_get_time() / 1000;
-        if (resend) events.conn_utc = 0;  // new connection: what is buffered now is a replay
-        backlog = pump_events(&events, now);
-        const bool refresh = resend || now - pub.at_ms >= kRefreshMs;
-        if (refresh) pub.at_ms = now;
-
-        if (resend || now - discovery_at >= kDiscoveryMs) {
-            discovery_at = now;
-            lgal::mqttcfg::Config c = lgal::mqtt::config();
-            const std::string topic = ha::discovery_topic(c.discovery_prefix, device_info(c).id);
-            if (c.discovery) {
-                lgal::Json j;
-                ha::write_discovery(j, device_info(c));
-                if (topic != pub.discovery_topic) pub.discovery.clear();
-                pub.discovery_topic = topic;
-                send(topic, j.c_str(), &pub.discovery, resend);
-            } else if (resend) {
-                lgal::mqtt::publish(topic, "", 0, true);  // removes the device in Home Assistant
-                pub.discovery.clear();
-            }
-            std::memset(c.password, 0, sizeof(c.password));
-        }
-        for (int p = 0; p < ha::kPumps; ++p) {
-            char sfx[16];
-            std::snprintf(sfx, sizeof(sfx), "pump/%d/state", p + 1);
-            if (!hwconfig::fitted(p)) {  // not fitted: clear a retained state from before
-                send(lgal::mqtt::topic(sfx), "", &pub.pump[p], refresh);
-                continue;
-            }
-            lgal::Json j;
-            ha::write_pump_state(j, pump_state(p));
-            send(lgal::mqtt::topic(sfx), j.c_str(), &pub.pump[p], refresh);
-        }
-        lgal::Json j;
-        ha::write_device_state(j, alarms);
-        send(lgal::mqtt::topic("state"), j.c_str(), &pub.device, refresh);
-        lgal::Json ju;
-        ha::write_update_state(ju, update_state());
-        send(lgal::mqtt::topic("update"), ju.c_str(), &pub.update, refresh);
+bool put_topics(lgal::ha::Topics& t) {
+    for (int p = 0; p < ha::kPumps; ++p) {
+        lgal::Json j;  // a pump that is not fitted: nothing, this clears a retained state from before
+        if (hwconfig::fitted(p)) ha::write_pump_state(j, pump_state(p));
+        t.put("pump/" + std::to_string(p + 1) + "/state", j.str());
     }
+    static Events events;
+    if (t.all()) events.conn_utc = 0;  // new connection: what is buffered now is a replay
+    return pump_events(&events, esp_timer_get_time() / 1000);
 }
 
 }  // namespace
 
-void init() {
-    if (s_task) return;
+lgal::ha::Device device() {
     ha::Amounts a;
     if (lgal::nvs_blob::load(kAmountNs, "amount", kAmountVersion, &a) && ha::valid(a)) s_amounts = a;
-    lgal::mqtt::set_handlers(on_connect, on_data);
-    // 6.5 KB at the deepest point: reading the history for the events, down to the flash driver
-    if (xTaskCreate(task, "mqtt_ha", 8192, nullptr, 3, &s_task) != pdPASS) ESP_LOGE(TAG, "Task not started");
-}
-
-void update_changed() { wake(); }
-
-void set_alarms(bool critical, bool warning, uint64_t conditions) {
-    portENTER_CRITICAL(&s_mux);
-    const bool changed =
-        s_alarms.critical != critical || s_alarms.warning != warning || s_alarms.conditions != conditions;
-    s_alarms.critical = critical;
-    s_alarms.warning = warning;
-    s_alarms.conditions = conditions;
-    portEXIT_CRITICAL(&s_mux);
-    if (changed && s_task) xTaskNotifyGive(s_task);
-}
-
-void set_supply(float volts) {
-    portENTER_CRITICAL(&s_mux);
-    const bool changed = std::fabs(s_alarms.supply_v - volts) >= 0.2f;
-    if (changed) s_alarms.supply_v = volts;
-    portEXIT_CRITICAL(&s_mux);
-    if (changed && s_task) xTaskNotifyGive(s_task);
+    return {.product = "LGAL Doser",
+            .entities = add_entities,
+            .topics = put_topics,
+            .commands = {ha::kCommands},
+            .command = run_command};
 }
 
 }  // namespace doser::mqtt_ha

@@ -217,7 +217,8 @@ $CXX \
     -I components/lgal_core/include \
     tests/host/test_ha.cpp \
     components/doser_app/src/ha_core.cpp \
-    components/doser_app/src/alarms.cpp \
+    components/lgal_core/src/ha_core.cpp \
+    components/lgal_core/src/ws_core.cpp \
     components/lgal_core/src/json.cpp \
     components/lgal_core/src/json_reader.cpp \
     -o "$OUT/ha"

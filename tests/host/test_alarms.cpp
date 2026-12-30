@@ -4,6 +4,7 @@
 // Host tests for the status LED alarms and the night mode window.
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "doser/alarms.h"
 #include "lgal/led_night.h"
@@ -261,11 +262,31 @@ static void test_conditions() {
     CHECK(std::string(alarms::cond_code(alarms::Cond::ContainerEmpty)) == "container_empty");
 }
 
+// The names in MQTT: the device first, then pump by pump
+static void test_condition_codes() {
+    std::printf("Alarm conditions: names in MQTT\n");
+    using alarms::Cond;
+    using alarms::cond_bit;
+    using Codes = std::vector<std::string>;
+    CHECK(alarms::condition_codes(0).empty());
+    CHECK(alarms::condition_codes((uint64_t(1) << alarms::kRtcBit) | cond_bit(0, Cond::ContainerLow) |
+                                  cond_bit(4, Cond::TubeWorn) | cond_bit(4, Cond::ContainerLow) |
+                                  cond_bit(4, Cond::ContainerEmpty)) ==
+          Codes({"rtc_fault", "pump1_container_low", "pump5_container_low", "pump5_tube_worn", "pump5_container_empty"}));
+    uint64_t device = 0;
+    for (const auto& d : alarms::kDeviceConds) device |= uint64_t(1) << d.bit;
+    CHECK(alarms::condition_codes(device) == Codes({"rtc_fault", "supply_missing", "supply_low", "eeprom_fault"}));
+    CHECK(alarms::condition_codes(cond_bit(1, Cond::Driver) | cond_bit(3, Cond::DoseMissed) |
+                                  cond_bit(4, Cond::DoseFailed)) ==
+          Codes({"pump2_driver_unavailable", "pump4_dose_missed", "pump5_dose_failed"}));
+}
+
 int main() {
     test_alarms();
     test_device();
     test_dose();
     test_conditions();
+    test_condition_codes();
     test_night();
     std::printf("%d checks, %d failures\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
