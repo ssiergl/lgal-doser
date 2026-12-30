@@ -94,7 +94,7 @@ Firmware läuft auf beiden.
 Ohne Gerät lässt sich die Weboberfläche im Browser ausprobieren:
 
 ```bash
-python3 tools/mock/webui_server.py
+python3 tools/mock/doser.py
 ```
 
 Danach `http://localhost:8767/` öffnen, Passwort `test-admin-pw`. Mehr dazu in der

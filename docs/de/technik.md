@@ -14,14 +14,14 @@ Framework: **ESP-IDF v6.1.1**, C++ (gnu++2b), FreeRTOS.
 ## Struktur
 
 ```
-components/lgal_core/   LG Aquatic Life Core als Git-Submodul (lgal-core, gemeinsam für alle Geräte): Start mit Notbetrieb, Netz, HTTP, OTA, Uhr, LED, Taster, Versorgungsspannung, Einstellungen, Log, Rahmen der Weboberfläche
+components/lgal_core/   LG Aquatic Life Core als Git-Submodul (lgal-core, gemeinsam für alle Geräte): Start mit Notbetrieb, Netz, HTTP, OTA, Uhr, LED, Taster, Versorgungsspannung, Einstellungen, Log, MQTT mit Home Assistant, Rahmen der Weboberfläche
 components/doser_hal/   Pinbelegung, sicherer Start, TMC2209-UART, Schritt-Takte, Pumpen, EEPROM
 components/doser_app/   Geräte-Logik: Hardware-Diagnose, Dosier-Engine, Zeitplan (Scheduler), Engineering und ihre REST-APIs
 components/webui/       Weboberfläche (M5): www/ mit den Seiten des Dosers (Preact + htm, ohne Build), vom Core zusammen mit seinen eigenen eingebettet und ausgeliefert
 brand/                  Marken-Repository als Git-Submodul: das Logo (nicht GPL, siehe TRADEMARKS.md) und web/, das gemeinsame Design der Seiten (GPL)
 main/                   app_main: die Schritte des Starts, die des Core (lgal/start.h) und dazwischen die des Dosers
 tools/                  provision.py, ap_password.py, ota_upload.py, release.sh, third_party_notices.py (sie starten die des Core, components/lgal_core/tools/),
-                        acceptance.py, endurance.py, mock/ (Geräte-Mock für die Weboberfläche)
+                        acceptance.py, endurance.py, mock/ (der Doser für die Weboberfläche ohne Gerät, auf dem Mock des Core)
 tests/host/             Host-Tests (TMC-Protokoll, Strom, Rampe, Dosier- und Zeitplan-Logik und ihr JSON, LED-Alarme, Historie, Datensicherung, MQTT/Home Assistant),
                         die Übernahme des Uhr-Feinabgleichs aus älterer Firmware, den Laufzustand bei Ausfall von EEPROM oder NVS,
                         die Pumpensperre beim Anlaufen einer Bewegung und das Löschen des EEPROMs während eines Schreibvorgangs (echte Threads),
@@ -29,7 +29,7 @@ tests/host/             Host-Tests (TMC-Protokoll, Strom, Rampe, Dosier- und Zei
                         der Core hat eigene Tests in components/lgal_core/tests
 tests/fuzz/             Fuzzer für die Parser des Dosers mit Eingaben von außen, auf der Engine des Core (`tests/fuzz/run.sh`)
 tests/tools/, lint/     Python-Werkzeuge und cppcheck (siehe Prüfungen)
-tests/e2e/              End-to-End-Tests der Weboberfläche in Chromium, WebKit und Firefox gegen den Mock (Playwright, siehe Prüfungen)
+tests/e2e/              End-to-End-Tests der Doser-Seiten in Chromium, WebKit und Firefox gegen den Mock (mit dem Playwright des Core, siehe Prüfungen)
 partitions*.csv         endgültige Partitionstabellen je Flash-Größe (nur per USB änderbar!)
 boards/                 Board-Definitionen (Modellname und Pin-Header je Board; Pins in components/doser_hal/include/doser/boards/)
 variants/               Konfiguration je Modulvariante (N8R8, N16R8, N32R8)
@@ -122,28 +122,31 @@ Die CI führt außerdem diese Prüfungen aus; lokal aus dem Repository-Wurzelver
 |---|---|---|
 | Übersetzungen | `python3 components/lgal_core/tools/check_translations.py` | einer `lang/*.json` des Dosers oder des Core ein Schlüssel fehlt, sie einen unbekannten hat oder andere Platzhalter (`{n}` …) als Englisch; der Code `t('…')` mit einem Schlüssel aufruft, den Englisch nicht definiert |
 | Python-Werkzeuge | `python3 -m pytest tests/tools` | die beim Provisionieren gespeicherten Pumpen falsch sind; das Abnahmeskript (`tools/acceptance.py`) gegen den Mock nicht mehr findet, was es soll (gesperrte API, ein gespeicherter Absturz, ein Treiber, der nicht antwortet, eine geänderte Einstellung, eine Testdosis, ein Update auf die andere Partition) oder der Langzeittest (`tools/endurance.py`) geplante Dosen falsch dem Verlauf zuordnet oder einen Neustart bzw. einen nicht antwortenden Treiber übersieht |
-| Mock-Vertrag | `python3 -m pytest tests/tools/test_api_contract.py` (Teil der Python-Werkzeuge) | die Webseiten einen API-Pfad oder eine Methode aufrufen, die die Firmware nicht registriert; der Mock (`tools/mock/`) eine Firmware-Route nicht beantwortet, einen Pfad kennt, den die Firmware nicht hat, oder ein Feld liefert oder einen Fehlercode sendet, der nirgends in den Firmware-Quellen vorkommt; über den WebSocket der Status-Frame und die Antworten auf Ping, Befüllen, einen unbekannten Typ und kaputtes JSON andere Felder oder eine andere Form haben als die der Firmware; eine API-Route nicht nach der Anmeldung fragt; der Mock für eine Route andere Rechte eines API-Schlüssels verlangt als die Firmware (die End-to-End-Tests laufen nur gegen den Mock; ein Mock, der von der Firmware abweicht, ließe sie bestehen, während das Gerät scheitert) |
+| Mock-Vertrag | `python3 -m pytest tests/tools/test_api_contract.py` (Teil der Python-Werkzeuge) | die Webseiten einen API-Pfad oder eine Methode aufrufen, die die Firmware nicht registriert; der Mock (`tools/mock/`) eine Firmware-Route nicht beantwortet, einen Pfad kennt, den die Firmware nicht hat, oder ein Feld liefert oder einen Fehlercode sendet, der nirgends in den Firmware-Quellen vorkommt; über den WebSocket der Status-Frame und die Antworten auf Ping, einen unbekannten Typ und kaputtes JSON andere Felder oder eine andere Form haben als die der Firmware; eine API-Route nicht nach der Anmeldung fragt; der Mock für eine Route andere Rechte eines API-Schlüssels verlangt als die Firmware (die End-to-End-Tests laufen nur gegen den Mock; ein Mock, der von der Firmware abweicht, ließe sie bestehen, während das Gerät scheitert). Diese Vergleiche kommen aus dem Core (`components/lgal_core/tests/tools/api_contract.py`). Für den Doser ergänzt die Datei, wie sein Mock antwortet: Befüllen und Leeren, Parameter außerhalb ihres Bereichs, Schwellen, Mindestdosis, Drehzahlen, die Boost-Vorschau, kein Update, solange eine Pumpe läuft |
 | Image-Größe | `python3 components/lgal_core/tools/check_image_size.py build-d5v1-N8R8` | das App-Image mehr als 85 % seines OTA-Slots belegt (ein zu großes Image lässt sich nicht per OTA einspielen, und die Slot-Größe lässt sich per OTA nicht ändern) |
 | ESLint | `npm ci --prefix components/lgal_core/tests/lint`, dann `components/lgal_core/tests/lint/node_modules/.bin/eslint -c components/lgal_core/tests/lint/eslint.config.js components/webui/www brand/web` | die Weboberfläche oder ein Skript des Brand-Repositorys einen undefinierten Namen, eine unbenutzte Variable oder einen anderen Fehler enthält, vor dem ESLint warnt (ohne Build-Schritt fände ihn sonst niemand) |
 | cppcheck | `tests/lint/cppcheck.sh` (braucht cppcheck) | die Firmware-Quellen einen Befund zu Warnungen, Performance oder Portabilität haben; geprüfte Fehlalarme stehen mit Begründung in `tests/lint/cppcheck-suppressions.txt` |
-| End-to-End (Weboberfläche) | `npm ci --prefix tests/e2e`, einmalig `npx --prefix tests/e2e playwright install chromium webkit firefox`, dann `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) oder Firefox eines davon nicht funktioniert: Anmeldung und abgelaufene Sitzung (nach der Anmeldung zurück auf dieselbe Seite), Angemeldet bleiben und Überall abmelden, die Wartezeit nach zu vielen falschen Passwörtern, Übersicht, Pumpenseite (Tagesmenge, Dosieren und Abbrechen, Halten zum Füllen, Pumpenschlauch getauscht, Schlauch leeren und füllen in Profi, Boost über dem Tageslimit), Pumpeneinstellungen (Behälter aufgefüllt, geändert oder ohne Verfolgung, die Menge seit leer und ihr Nachholen nach dem Auffüllen über Tage oder, bei einem Plan, der nicht jeden Tag läuft, über Dosen, Pause bei leerem Behälter, Name, Betrieb aus oder nur manuell, Feintuning mit seinem Hinweis in der einfachen Ansicht), was die einfache und die Profi-Ansicht zeigen, die komplette Kalibrierung (messen, übernehmen, unplausibler Wert, verwerfen), Zeitpläne (Einzelzeiten, Wochentage, alle N Tage, Nachholen, ungültige Menge, verteilte Dosen als Einzelzeiten übernommen, ein Plan über dem Tageslimit abgelehnt, Export und Import in eine andere Pumpe), Boost über Tage und über Dosen (die Vorschau zählt die Dosen; ein Plan, der nicht jeden Tag läuft, nimmt Dosen, über Tage eine Dosis oder keine), Sperrzeit-Regeln (ungültige Regeln abgelehnt, eine Regel, die mit den Zeitplänen kollidiert, mit den Dosen abgelehnt, eine Handdosis während einer Sperrzeit wird mit der Uhrzeit abgelehnt oder wartet), Board v1.1 ohne oder mit zu niedriger 24-V-Versorgung (Hinweisleiste, jeder Start abgelehnt, Spannung auf der Wartungsseite), Dialoge (modal, Fokus, Escape), Verlauf (Diagramm mit den Werten eines Tages unter dem Zeiger, der Text jeder Art von Ereignis, Ereignisliste mit Filtern, Nachladen und CSV-Export), Einstellungen (Sprache, Design, Zeit und Zeitzone, Status-LED, Admin-Passwort und API-Schlüssel (was sie dürfen, auch über einfaches HTTP kopiert), Netzwerk mit festen Adressen, WLAN-Suche und einem WLAN-Test über WLAN, MQTT mit eigener CA und Umzug der Topics), Firmware-Updates (Datei, Release, Kanal, Update-Quelle, URL, ein weiteres direkt nach einem Update, ein fehlgeschlagenes Update, Neustart, Werksreset), Sicherung und Wiederherstellung, der Engineering-Bereich gesperrt und entsperrt (Werte geprüft und gespeichert, Schläuche, Diagnose, Uhr-Aging von Hand, Aufbewahrung der Historie, EEPROM-Test, Gefahrenzone, Bestückung mit Neustart: die Pumpe ist überall weg), der Einrichtungsassistent ab Werkszustand (WLAN-Suche, ein falsches und ein richtiges Passwort, eine eigene POSIX-Zeitzone und ein Zeitserver), die Notfallseite `/recovery` (Gerätedaten, Firmware-Upload, Neustart), Gerätename und Hostname, eine abgerissene Live-Verbindung (baut sich selbst wieder auf; Füllen stoppt), ein Gerät, das nicht antwortet (die Seite sagt es, stellt immer nur eine Anfrage zugleich und fängt sich wieder), Daten direkt nach dem Laden oder das Handy-Layout (kein seitliches Scrollen, kein abgeschnittener Knopf in keiner der 9 Sprachen); eine Seite protokolliert einen Fehler oder führt ein Skript aus, das nicht mit der Firmware kam; axe-core findet auf einer Seite (auch im gesperrten und entsperrten Engineering-Bereich), der Anmeldung, der Einrichtung oder in einem Dialog ein WCAG-2.1-AA-Problem (Kontrast, fehlende Namen von Feldern und Knöpfen), im hellen oder dunklen Design |
+| End-to-End (Weboberfläche) | `npm ci --prefix components/lgal_core/tests/e2e`, einmalig `npx --prefix components/lgal_core/tests/e2e playwright install chromium webkit firefox`, dann `npx --prefix components/lgal_core/tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) oder Firefox eines davon nicht funktioniert: Übersicht, Pumpenseite (Tagesmenge, Dosieren und Abbrechen, Halten zum Füllen, Pumpenschlauch getauscht, Schlauch leeren und füllen in Profi, Boost über dem Tageslimit), Pumpeneinstellungen (Behälter aufgefüllt, geändert oder ohne Verfolgung, die Menge seit leer und ihr Nachholen nach dem Auffüllen über Tage oder, bei einem Plan, der nicht jeden Tag läuft, über Dosen, Pause bei leerem Behälter, Name, Betrieb aus oder nur manuell, Feintuning mit seinem Hinweis in der einfachen Ansicht), was die einfache und die Profi-Ansicht zeigen, die komplette Kalibrierung (messen, übernehmen, unplausibler Wert, verwerfen) und ihr Dialog (modal, Fokus, Escape), Zeitpläne (Einzelzeiten, Wochentage, alle N Tage, Nachholen, ungültige Menge, verteilte Dosen als Einzelzeiten übernommen, ein Plan über dem Tageslimit abgelehnt, Export und Import in eine andere Pumpe), Boost über Tage und über Dosen (die Vorschau zählt die Dosen; ein Plan, der nicht jeden Tag läuft, nimmt Dosen, über Tage eine Dosis oder keine), Sperrzeit-Regeln (ungültige Regeln abgelehnt, eine Regel, die mit den Zeitplänen kollidiert, mit den Dosen abgelehnt, eine Handdosis während einer Sperrzeit wird mit der Uhrzeit abgelehnt oder wartet), Board v1.1 ohne oder mit zu niedriger 24-V-Versorgung (Hinweisleiste, jeder Start abgelehnt), Verlauf (Diagramm mit den Werten eines Tages unter dem Zeiger, der Text jeder Art von Ereignis, Ereignisliste mit Filtern, Nachladen und CSV-Export), Sicherung und Wiederherstellung, der entsperrte Engineering-Bereich (Werte geprüft und gespeichert, Schläuche, Diagnose, Uhr-Aging von Hand, Aufbewahrung der Historie, EEPROM-Test, Gefahrenzone, Bestückung mit Neustart: die Pumpe ist überall weg), was der Doser auf den Seiten des Core ergänzt (Hinweis der Status-LED, MQTT-Topics, kein Update, solange eine Pumpe läuft), eine abgerissene Live-Verbindung (Füllen stoppt), ein Gerät, das nicht antwortet (der Engineering-Bereich stellt immer nur eine Anfrage zugleich), die Seiten unter dem Pfad eines Proxys oder das Handy-Layout (kein seitliches Scrollen, kein abgeschnittener Knopf in keiner der 9 Sprachen); eine Seite protokolliert einen Fehler; axe-core findet auf einer Seite oder in einem Dialog ein WCAG-2.1-AA-Problem (Kontrast, fehlende Namen von Feldern und Knöpfen), im hellen oder dunklen Design. Die Seiten des Core (Anmeldung, Einrichtung, Einstellungen, Netzwerk, Wartung und Updates, Notfallseite) werden dort geprüft (`components/lgal_core/tests/e2e`) |
 
-Die End-to-End-Tests starten eigene Mocks auf den Ports 8771 bis 8775 (8772 im Werkszustand,
-`MOCK_FACTORY=1`; 8773 und 8774 als Board v1.1 mit 8 V und 18 V Versorgung, `MOCK_BOARD_REV=1.1
-MOCK_SUPPLY=…`; 8775 mit den Seiten unter dem Pfad eines Proxys, `MOCK_PREFIX=/proxy/d1/
-MOCK_STRICT_AUTH=1`), ein Mock auf 8767 läuft also weiter. Die Test-Passwörter nehmen sie aus
-`tools/mock/sys_mock.py`. Der Mock hat einen gemeinsamen Zustand für alle Browser, daher laufen die
-Tests nacheinander, und jeder beginnt angemeldet mit Gerätesprache Englisch; was ein Test ändert,
-stellt er zurück (Fixture `cleanup`, auch nach einem Fehler oder Timeout). Haken des Mocks für die
-Tests (POST): `/mock/kill` trennt die Live-Verbindungen, `/mock/firmware` (`?rolledback=1`: nach
-einem fehlgeschlagenen Update, `?unconfirmed=1`: in der ersten Minute nach einem) und `/mock/time`
-setzen Firmware und Uhr zurück. `-c tests/e2e --project desktop` führt nur Chromium aus (Projekte:
-`desktop`, `phone`, `safari`, `iphone`, `firefox`). Nach einem Fehlschlag spielt `npx --prefix
-tests/e2e playwright show-trace tests/e2e/results/<test>/trace.zip` den Lauf Schritt für Schritt ab;
-in der CI hängt der Bericht am Lauf. Playwrights Firefox startet unter macOS 27 nicht („Could not
-find profile folder“); dort läuft das Projekt `firefox` in einem Debian-Container
-(`tests/e2e/firefox.Dockerfile`, Befehle zum Bauen und Starten in der Datei) mit eingebundenem
-Repository oder in der CI.
+Aufbau und Hilfsfunktionen der End-to-End-Tests kommen aus dem Core
+(`components/lgal_core/tests/e2e/config.js` und `fixtures.js`). Jeder Test startet einen eigenen
+[Mock](#mock-server-ohne-gerät) auf einem freien Port; deshalb laufen die Tests nebeneinander und
+müssen nichts zurückstellen, und ein Mock auf 8767 läuft weiter. Er ist eingerichtet und auf Englisch,
+der Browser ist angemeldet; braucht ein Test einen anderen Zustand, nennt er ihn, zum Beispiel Board
+v1.1 mit 8 V: `test.use({ state: { BOARD_REV: '1.1', SUPPLY: '8' } })`. `-c tests/e2e --project desktop`
+führt nur Chromium aus (Projekte: `desktop`, `phone`, `safari`, `iphone`, `firefox`). Nach einem
+Fehlschlag spielt
+`npx --prefix components/lgal_core/tests/e2e playwright show-trace tests/e2e/results/<test>/trace.zip`
+den Lauf Schritt für Schritt ab; in der CI hängt der Bericht am Lauf. Playwrights Firefox startet unter
+macOS 27 nicht („Could not find profile folder“); dort läuft das Projekt `firefox` in der CI oder in
+einem Debian-Container mit eingebundenem Repository (sein Image:
+`components/lgal_core/tests/e2e/firefox.Dockerfile`):
+
+```bash
+docker build -t lgal-e2e-firefox -f components/lgal_core/tests/e2e/firefox.Dockerfile components/lgal_core/tests/e2e
+docker run --rm -v "$PWD":/repo -w /repo lgal-e2e-firefox \
+  node components/lgal_core/tests/e2e/node_modules/@playwright/test/cli.js test -c tests/e2e --project firefox
+```
 
 ### Boards
 
@@ -567,32 +570,37 @@ gehört (Pumpenfarben, Übersicht, Pumpenseiten, …); Anmelde- und Einrichtungs
 
 ### Mock-Server (ohne Gerät)
 
-`tools/mock/` simuliert das Gerät für die Weboberfläche – nur Python-Standardbibliothek, nur
+`tools/mock/` simuliert den Doser für die Weboberfläche – nur Python-Standardbibliothek, nur
 `localhost`:
 
 ```bash
-python3 tools/mock/webui_server.py
+python3 tools/mock/doser.py
 ```
 
-Danach `http://localhost:8767/` öffnen (optional: Projektordner und Port als Argumente). Die Seiten
-kommen direkt aus `components/webui/www/` und `components/lgal_core/www/`, mit den
-Sicherheits-Headern der Firmware; nach einer Änderung reicht Neuladen. REST-API und WebSocket laufen
-mit Zustand im Speicher: Pumpen mit Dosieren, Füllen und Leeren (Totmann) und Kalibrieren,
-Zeitpläne, Verlauf, Netzwerk, Anmeldung, MQTT, Datensicherung und Engineering-Menü, dazu
-Einrichtungsassistent (`/setup`), Anmeldeseite und Notfallseite (`/recovery`). Testwerte:
-Admin-Passwort `test-admin-pw`, Engineering-Schlüssel `test-eng-key`. Er startet angemeldet; nach
-dem Abmelden sperrt er wie das Gerät: Seiten leiten zur Anmeldung um, API-Aufrufe antworten 401;
-nach fünf falschen Passwörtern wartet die Anmeldung 1, 2, 4 … s (429). Eine Adresse, die er nicht
-kennt, beantwortet er mit 404 und dem Header `X-Mock-No-Route`; so findet der Vertragstest (siehe
-Prüfungen) Firmware-Routen, die dem Mock fehlen. Der Zustand geht beim Beenden verloren. Umgebung:
-`MOCK_FACTORY=1` startet im Werkszustand; `MOCK_BOARD_REV=1.1` simuliert Platine v1.1 mit
-24-V-Messung, `MOCK_SUPPLY=<Volt>` deren Versorgung (Standard 24.1; unter 20 V antworten Dosierungen
-`supply_low`, unter 12 V `supply_missing`). `MOCK_STRICT_AUTH=1` meldet wie die Firmware pro Client
-an (Sitzungs-Cookie oder API-Schlüssel, auch `X-Engineering-Key`) statt mit einem gemeinsamen
-Zustand und startet abgemeldet; die Tests des Abnahmeskripts nutzen das. `MOCK_PREFIX=/proxy/d1/`
-liefert die Seiten nur unter diesem Pfad, wie hinter einem Proxy (Home Assistant); jede andere
-Adresse antwortet 404. `MOCK_DEMO=1` ist ein aufgeräumtes Gerät für die Bilder der Anleitungen
-(`tests/e2e/screenshots.config.js`): fünf eingerichtete und kalibrierte Pumpen, kein Fehler.
+Danach `http://localhost:8767/` öffnen (optional: ein anderer Port als Argument). Die Seiten kommen
+direkt aus `components/webui/www/` und `components/lgal_core/www/`, mit den Sicherheits-Headern der
+Firmware; nach einer Änderung reicht Neuladen. REST-API und WebSocket laufen mit Zustand im Speicher.
+Der Mock des Core (`components/lgal_core/tools/mock/`) spielt Netzwerk, Anmeldung, Uhrzeit, MQTT und
+Updates, dazu Einrichtungsassistent (`/setup`), Anmeldeseite und Notfallseite (`/recovery`). Der Doser
+ergänzt seinen Teil: Pumpen mit Dosieren, Füllen und Leeren (Totmann) und Kalibrieren, Zeitpläne,
+Verlauf, Datensicherung und Engineering-Menü. Testwerte: Admin-Passwort `test-admin-pw`,
+Engineering-Schlüssel `test-eng-key`. Er startet angemeldet; nach dem Abmelden sperrt er wie das Gerät:
+Seiten leiten zur Anmeldung um, API-Aufrufe antworten 401; nach fünf falschen Passwörtern wartet die
+Anmeldung 1, 2, 4 … s (429). Eine Adresse, die er nicht kennt, beantwortet er mit 404 und dem Header
+`X-Mock-No-Route`; so findet der Vertragstest (siehe Prüfungen) Firmware-Routen, die dem Mock fehlen.
+Der Zustand geht beim Beenden verloren.
+
+Die Umgebung bestimmt den Zustand beim Start, `components/lgal_core/tools/mock/server.py` nennt alle
+Einstellungen. `MOCK_FACTORY=1` startet im Werkszustand; `MOCK_BOARD_REV=1.1` simuliert Platine v1.1
+mit 24-V-Messung, `MOCK_SUPPLY=<Volt>` deren Versorgung (Standard 24.1; unter 20 V antworten Dosierungen
+`supply_low`, unter 12 V `supply_missing`). `MOCK_STRICT_AUTH=1` meldet wie die Firmware pro Client an
+(Sitzungs-Cookie oder API-Schlüssel, auch `X-Engineering-Key`) statt mit einem gemeinsamen Zustand und
+startet abgemeldet; die End-to-End-Tests und die des Abnahmeskripts nutzen das.
+`MOCK_PREFIX=/proxy/d1/` liefert die Seiten nur unter diesem Pfad, wie hinter einem Proxy (Home
+Assistant); jede andere Adresse antwortet 404. `MOCK_DEMO=1` ist ein aufgeräumtes Gerät für die Bilder
+der Anleitungen (`tests/e2e/screenshots.config.js`): fünf eingerichtete und kalibrierte Pumpen, kein
+Fehler. Im laufenden Mock zieht `curl -X POST 'http://localhost:8767/mock/motor?open=3'` den Motor von
+Pumpe 3 ab, sodass ihre Dosen mit einem Fehler enden; `open=0` steckt alle Motoren wieder an.
 
 ## OTA-Update
 
