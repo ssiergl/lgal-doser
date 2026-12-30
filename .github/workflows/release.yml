@@ -9,18 +9,20 @@
 # pre-releases, which "latest" skips. Every release also updates the beta
 # channel when it is newer than the channel: the pre-release "channel-beta"
 # holds only a manifest.json with the newest version, release candidate or
-# release (channel_manifest.py); devices set to the beta channel read
+# release; devices set to the beta channel read
 #   https://github.com/<owner>/<repo>/releases/download/channel-beta/manifest.json
 # The release text is the CHANGELOG.md section of the version plus every
-# commit since the previous tag (release_notes.py).
-# Every build also gets its SBOM (lgal_doser-<version>-<board>-<variant>.spdx.json, sbom.py).
-# The tools are those of the core, components/lgal_core/tools/.
+# commit since the previous tag.
+# Every build also gets its SBOM (lgal_doser-<version>-<board>-<variant>.spdx.json).
 # Nothing is published, the beta channel included, unless the whole CI (ci.yml) passed for
-# the tagged commit as well; it runs next to the build.
+# the tagged commit as well; it runs next to the build. When only publishing fails, "Re-run failed
+# jobs" goes on where it stopped.
 # The images hold no secret: every device keeps its own in the factory
 # partition (tools/provision.py).
-# The actions are pinned to commits, because this workflow publishes the firmware every device installs
-# and a tag such as v7 can be moved. For a newer one take the commit of its version from
+# The steps are building blocks of the core (components/lgal_core/.github/actions/release-*).
+# The action of GitHub is pinned to its commit, there as well as here, because this workflow publishes the
+# firmware every device installs and a tag such as v7 can be moved. For a newer one take the commit of its
+# version from
 #   git ls-remote --tags https://github.com/actions/checkout
 # and change the version behind it as well.
 name: Release
@@ -31,7 +33,6 @@ permissions:
   contents: read
 jobs:
   build:
-    # in Debian like every job: ESP-IDF from the action of the core
     runs-on: ubuntu-24.04
     container: debian:trixie
     steps:
@@ -41,25 +42,8 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          submodules: true  # brand/: the logo and the shared web design; components/lgal_core: the shared core
-      - uses: ./components/lgal_core/.github/actions/esp-idf
-      - name: Tag matches version.txt
-        run: |
-          v="$(tr -d ' \n' < version.txt)"
-          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match version.txt ($v)"; exit 1; }
-      - name: Build all boards and variants
-        shell: bash
-        env:
-          NOTES: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
-        run: |
-          . "$IDF_PATH/export.sh"
-          pip install -q esp-idf-sbom==1.5.0
-          tools/release.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: dist
-          path: dist/
-          if-no-files-found: error
+          submodules: true  # the logo and the shared web design, the core
+      - uses: ./components/lgal_core/.github/actions/release-build
   tests:
     uses: ./.github/workflows/ci.yml
   publish:
@@ -69,42 +53,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Install GitHub CLI
+      - name: Install git
         run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gh ca-certificates python3 git
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0  # tags and history for the release notes
-          submodules: true  # components/lgal_core: the tools
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: dist
-          path: dist
-      - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          pre=""
-          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
-          # the container runs as another user than the checkout: let git trust it
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          python3 components/lgal_core/tools/release_notes.py "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" --notes-file notes.md $pre
-      - name: Update the beta channel
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          repo="$GITHUB_REPOSITORY"
-          if gh release view channel-beta --repo "$repo" >/dev/null 2>&1; then
-            gh release download channel-beta --repo "$repo" --pattern manifest.json --dir current || true
-          else
-            gh release create channel-beta --repo "$repo" --prerelease --target "$GITHUB_SHA" \
-              --title "Beta channel" \
-              --notes "Update manifest of the beta channel (newest release candidate or release). Not a release of its own: devices set to the beta channel read manifest.json here."
-          fi
-          python3 components/lgal_core/tools/channel_manifest.py dist/manifest.json \
-            "https://github.com/$repo/releases/download/$GITHUB_REF_NAME" \
-            -o channel/manifest.json --current current/manifest.json
-          [ ! -f channel/manifest.json ] || gh release upload channel-beta channel/manifest.json --clobber --repo "$repo"
+          submodules: true  # the core with the tools
+      - uses: ./components/lgal_core/.github/actions/release-publish

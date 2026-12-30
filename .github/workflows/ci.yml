@@ -5,6 +5,10 @@
 # end-to-end tests of the web UI (Playwright against the mock) and the firmware of every board
 # and module variant with its size and SBOM on each push to main and each pull request. The release
 # workflow calls it too and publishes only when all of it passed.
+#
+# The steps are the building blocks of the core that all LGAL devices use
+# (components/lgal_core/.github/actions); here stands what the doser has. GitHub only offers Ubuntu
+# runners, every job itself runs in Debian. It needs git first, to check out the submodules.
 name: CI
 on:
   push:
@@ -15,80 +19,46 @@ permissions:
   contents: read
 jobs:
   host-tests:
-    # GitHub only offers Ubuntu runners; the job itself runs in Debian.
     runs-on: ubuntu-24.04
     container: debian:trixie
     steps:
-      - name: Install clang
+      - name: Install git
         run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            ca-certificates git clang libclang-rt-dev
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
-          submodules: true  # components/lgal_core: the host tests and fuzzers build its sources (needs git)
-      - name: Host tests (AddressSanitizer, UndefinedBehaviorSanitizer)
-        run: SAN=1 HOST_CXX=clang++ sh tests/host/run.sh
-      - name: Fuzz parsers (short run)
-        run: HOST_CXX=clang++ sh tests/fuzz/run.sh 20000 1
+          submodules: true  # the host tests and fuzzers build sources of the core, too
+      - uses: ./components/lgal_core/.github/actions/host-tests
   checks:
-    # translations, Python tools, web UI and firmware sources without building anything
     runs-on: ubuntu-24.04
     container: debian:trixie
     steps:
-      - name: Install tools
+      - name: Install git
         run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            ca-certificates git python3 python3-pytest nodejs npm cppcheck
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
-          submodules: true  # brand/, components/lgal_core: the mock serves files from both, the checks of the web UI and cppcheck use the core
-      - name: Translations
-        run: python3 components/lgal_core/tools/check_translations.py
-      - name: Python tools (pytest)
-        run: python3 -m pytest -q tests/tools
-      - name: ESLint (web UI)
-        run: |
-          npm ci --prefix components/lgal_core/tests/lint --ignore-scripts --no-audit --no-fund
-          components/lgal_core/tests/lint/node_modules/.bin/eslint -c components/lgal_core/tests/lint/eslint.config.js components/webui/www brand/web
-      - name: cppcheck (firmware)
-        run: sh tests/lint/cppcheck.sh
+          submodules: true  # the mock serves files of brand/ and the core
+      - uses: ./components/lgal_core/.github/actions/checks
+        with:
+          python-tests: tests/tools
+          web-ui: components/webui/www brand/web
   e2e:
     # the web UI in Chromium and WebKit (desktop and phone size) and Firefox against tools/mock/webui_server.py
     runs-on: ubuntu-24.04
     container: debian:trixie
-    env:
-      # Firefox does not start when $HOME belongs to another user (in the container it is
-      # /github/home); install and run with root's home so both find the same browsers
-      HOME: /root
     steps:
-      - name: Install tools
+      - name: Install git
         run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            ca-certificates git python3 nodejs npm
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
-          submodules: true  # brand/, components/lgal_core: the mock serves the logo, the shared web design and the core's pages
-      - name: Install Playwright, Chromium, WebKit and Firefox
-        run: |
-          npm ci --prefix tests/e2e --ignore-scripts --no-audit --no-fund
-          npx --prefix tests/e2e playwright install --with-deps chromium webkit firefox
-      - name: End-to-end tests (web UI)
-        run: npx --prefix tests/e2e playwright test -c tests/e2e
-      - name: Keep the report
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report
-          path: |
-            tests/e2e/report/
-            tests/e2e/results/
-          retention-days: 14
+          submodules: true  # the mock serves the logo, the shared web design and the pages of the core
+      - uses: ./components/lgal_core/.github/actions/e2e
   firmware:
-    # in Debian too: the espressif/idf image is based on Ubuntu, the action of the core installs
-    # ESP-IDF in Debian
     runs-on: ubuntu-24.04
     container: debian:trixie
     strategy:
@@ -102,18 +72,8 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
-          submodules: true  # brand/: the logo and the shared web design; components/lgal_core: the shared core
-      - uses: ./components/lgal_core/.github/actions/esp-idf
-      - name: Build ${{ matrix.board }} ${{ matrix.variant }}
-        shell: bash
-        run: |
-          . "$IDF_PATH/export.sh"
-          idf.py -B "build-${{ matrix.board }}-${{ matrix.variant }}" -DBOARD=${{ matrix.board }} -DVARIANT=${{ matrix.variant }} build
-      - name: Image size ${{ matrix.board }} ${{ matrix.variant }}
-        run: python3 components/lgal_core/tools/check_image_size.py "build-${{ matrix.board }}-${{ matrix.variant }}"
-      - name: SBOM ${{ matrix.board }} ${{ matrix.variant }}
-        shell: bash
-        run: |
-          . "$IDF_PATH/export.sh"
-          pip install -q esp-idf-sbom==1.5.0
-          python components/lgal_core/tools/sbom.py "build-${{ matrix.board }}-${{ matrix.variant }}" sbom.spdx.json
+          submodules: true  # the logo and the shared web design, the core
+      - uses: ./components/lgal_core/.github/actions/firmware
+        with:
+          board: ${{ matrix.board }}
+          variant: ${{ matrix.variant }}
