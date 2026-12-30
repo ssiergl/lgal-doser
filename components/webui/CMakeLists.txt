@@ -5,7 +5,7 @@
 idf_component_register(
     SRCS "src/webui.cpp"
     INCLUDE_DIRS "include"
-    REQUIRES lgal_core esp_http_server
+    REQUIRES lgal_core
     # the doser's texts on the pages of lgal_core (lgal::sysapi::add_i18n)
     EMBED_TXTFILES "core_i18n.js"
 )

@@ -26,7 +26,8 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Emergency mode: after three crashes in a row, each within 10 minutes after the start, the device starts
   without the network and goes on dosing by its schedules; the LED blinks red. After an hour it tries the
   network again, at once when the button is held for 3 seconds or after a power cut. Until now it would
-  have restarted again and again, and the pumps would hardly have dosed.
+  have restarted again and again, and the pumps would hardly have dosed. A device that is not set up yet
+  always starts with the network.
 - Web UI, pro view: a pump that has a schedule but no daily limit says so on its page. A button suggests
   a limit, twice the planned amount of a day; it can be changed before it is saved.
 - The clock module is checked every minute while the device runs. When it stops working, e.g. because it

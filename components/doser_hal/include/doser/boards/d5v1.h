@@ -3,7 +3,7 @@
 
 #pragma once
 // Board d5v1: LGAL Doser 5, five pumps. Circuit boards v1.0 (11/2026) and
-// v1.1 share the pins; v1.1 adds the 24 V sense (kSupplySense).
+// v1.1 share the pins; v1.1 adds the 24 V sense (GPIO6).
 // Source: CLAUDE.md / schematic "Dosingpump 5x Kamoer". Do not change.
 // Included through doser/pins.h only.
 //
@@ -15,14 +15,12 @@
 #include <cstdint>
 
 #include "driver/gpio.h"
-#include "lgal/base_pins.h"
 #include "lgal/supply_core.h"
 
 namespace doser::pins {
 
 // Ethernet, I²C (DS3231 0x68, AT24C32 0x57, extension J16), RGB light, button and supply sense are
-// those of every LGAL device
-using namespace lgal::base;
+// those of every LGAL device: lgal/base_pins.h, the common start (lgal/start.h) uses them
 
 constexpr int kPumpCount = 5;
 
@@ -64,7 +62,7 @@ constexpr std::array<TmcAddress, kPumpCount> kTmc = {{
 constexpr uint16_t kTmcRsenseMohm = 110;
 constexpr uint32_t kTmcBaud = 115200;
 
-// 24 V sense (kSupplySense) from board v1.1 on (lgal::device::board_rev() >= kSupplySenseRev):
+// 24 V sense (lgal::base::kSupplySense) from board v1.1 on (lgal::device::board_rev() >= kSupplySenseRev):
 // divider R15 / R16, C16. Board v1.0 leaves GPIO6 open; the firmware does not touch it there.
 constexpr uint8_t kSupplySenseRev = 11;
 // Below 12 V the board 3.3 V rail is not powered (e.g. USB power only, then the I/O pins back-feed

@@ -41,7 +41,7 @@ enum class Kind : uint8_t {
                   // done = previous version as major*10000+minor*100+patch), "restored" (value = backup
                   // parts), "time_set", "cleared" (history), "settings" (device), "channels" (value = mask),
                   // "engineering", "network", "mqtt", "password", "key_added", "key_removed", "emergency"
-                  // (started without the network, see doser/emergency.h)
+                  // (started without the network, see lgal/emergency.h)
     Drain,        // emptying the tube (backwards into the container) finished (done, result)
 };
 constexpr uint8_t kKindMax = static_cast<uint8_t>(Kind::Drain);

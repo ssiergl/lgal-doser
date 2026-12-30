@@ -3,13 +3,11 @@
 
 // LGAL Doser – entry point
 //
-// The order is safety-relevant: first the pump drivers are
-// switched off, only then does anything else start.
+// The order is safety-relevant: first the pump drivers are switched off, only then does anything
+// else start. What every LGAL device does the same way are the steps of lgal/start.h.
 
 #include <atomic>
-#include <cstdio>
 #include <cstring>
-#include <ctime>
 #include <utility>
 
 #include "doser/alarms.h"
@@ -17,7 +15,6 @@
 #include "doser/dosing.h"
 #include "doser/dosing_api.h"
 #include "doser/eeprom.h"
-#include "doser/emergency.h"
 #include "doser/engineering_api.h"
 #include "doser/history.h"
 #include "doser/history_api.h"
@@ -32,83 +29,29 @@
 #include "doser/schedule_core.h"
 #include "doser/scheduler.h"
 #include "esp_app_desc.h"
-#include "esp_attr.h"
-#include "esp_event.h"
 #include "esp_log.h"
-#include "esp_netif.h"
 #include "esp_system.h"
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "lgal/auth.h"
-#include "lgal/button.h"
-#include "lgal/captive.h"
 #include "lgal/device.h"
-#include "lgal/entropy.h"
 #include "lgal/events.h"
-#include "lgal/http.h"
-#include "lgal/i2c_bus.h"
 #include "lgal/led.h"
-#include "lgal/logbuf.h"
 #include "lgal/mqtt.h"
-#include "lgal/net.h"
-#include "lgal/netapi.h"
 #include "lgal/ota.h"
 #include "lgal/ota_manifest.h"
-#include "lgal/rtc.h"
-#include "lgal/rtc_trim.h"
 #include "lgal/settings.h"
-#include "lgal/setup.h"
+#include "lgal/start.h"
 #include "lgal/supply.h"
 #include "lgal/sysapi.h"
 #include "lgal/timesync.h"
 #include "lgal/ws.h"
 #include "nvs.h"
-#include "sdkconfig.h"
 #include "webui/webui.h"
 
 namespace {
 constexpr const char* TAG = "main";
-
-// Crashes in a row (doser/emergency.h). A restart leaves the RTC memory as it is.
-RTC_NOINIT_ATTR doser::emergency::Memory s_crashes;
-bool s_emergency = false;              // emergency mode: started without the network
-std::atomic<bool> s_go_online{false};  // the button asks for a restart with the network
-
-// What led to this start
-doser::emergency::Start start_kind() {
-    using doser::emergency::Start;
-    switch (esp_reset_reason()) {
-        case ESP_RST_PANIC:
-        case ESP_RST_INT_WDT:
-        case ESP_RST_TASK_WDT:
-        case ESP_RST_WDT:
-        case ESP_RST_CPU_LOCKUP: return Start::Crash;
-        case ESP_RST_SW: return Start::Restart;
-        default: return Start::Other;
-    }
-}
-
-void print_banner() {
-    const esp_app_desc_t* app = esp_app_get_description();
-    // Deliberately printf instead of ESP_LOG: ends up only on the serial console
-    // (first USB flash), not in the RAM log available over the network.
-    printf("\n========================================================\n");
-    printf(" LG Aquatic Life · Doser · Firmware %s\n", app->version);
-    printf(" Board       : %s v%s\n", LGAL_BOARD_ID, lgal::device::board_version().c_str());
-    printf(" MAC         : %s\n", lgal::device::mac_str().c_str());
-    printf(" Hostname    : %s.local\n", lgal::device::hostname().c_str());
-    printf(" Setup Wi-Fi : %s\n", lgal::device::setup_ssid().c_str());
-    printf(" Password    : %s   (setup Wi-Fi and first web login)\n", lgal::device::setup_password().c_str());
-    if (lgal::device::secret_created()) {
-        printf("--------------------------------------------------------\n");
-        printf(" No device secret was provisioned, this device created\n");
-        printf(" its own. Note both now, they cannot be recomputed:\n");
-        printf(" Engineering : %s\n", lgal::device::engineering_key().c_str());
-    }
-    printf("========================================================\n\n");
-}
 
 // The run state is kept in the EEPROM. Without 24 V it is off, not faulty.
 bool eeprom_ok() { return doser::eeprom::ok() || lgal::supply::state() == lgal::supply::State::Missing; }
@@ -191,7 +134,7 @@ void log_boot(const lgal::timesync::Status& ts) {
     e.code = history::code_of("boot");
     e.value = static_cast<int32_t>(esp_reset_reason());
     history::record(e);
-    if (s_emergency) {
+    if (lgal::start::emergency()) {
         e.code = history::code_of("emergency");
         e.value = 0;
         history::record(e);
@@ -277,7 +220,6 @@ void prepare_restart() {
 void prepare_factory_reset() {
     ESP_LOGW(TAG, "Factory reset: stopping pumps, clearing EEPROM");
     s_restarting = true;
-    doser::emergency::clear(s_crashes);
     doser::motion::lock(true);
     vTaskDelay(pdMS_TO_TICKS(100));
     if (!doser::eeprom::present()) return;
@@ -285,61 +227,25 @@ void prepare_factory_reset() {
     if (err != ESP_OK) ESP_LOGE(TAG, "EEPROM erase: %s", esp_err_to_name(err));
 }
 
-// 24 V supply (board with sense input): false = missing at boot. The board
-// 3.3 V rail is then only back-fed through the I/O pins (USB power only), so
-// its peripherals (TMC2209, W5500, DS3231/EEPROM) stay off.
+// 24 V supply (board with sense input): false = missing at the start. The pump drivers are among what
+// then stays off, see lgal/start.h.
 bool check_supply() {
-    using lgal::supply::State;
-    lgal::supply::Config cfg;
-    // an older board leaves the pin open: it is never touched there
-    if (lgal::device::board_rev() >= doser::pins::kSupplySenseRev) cfg.gpio = doser::pins::kSupplySense;
-    cfg.divider = doser::pins::kSupplyDivider;
+    lgal::start::Supply cfg;
     cfg.limits = doser::pins::kSupplyLimits;
-    if (!lgal::supply::init(cfg)) return true;  // no sense input: as before
-    if (lgal::supply::boot_state() != State::Missing) return true;
-    ESP_LOGW(TAG, "No 24 V supply: pump drivers, Ethernet and clock module stay off");
+    // an older board leaves the pin open: it is never touched there
+    cfg.measured = lgal::device::board_rev() >= doser::pins::kSupplySenseRev;
+    // while running (only with USB power next to it): pumps stop, drivers off
+    cfg.lost = [] {
+        doser::motion::lock(true, doser::motion::LockBy::Supply);
+        doser::release_driver_enable();
+    };
+    if (lgal::start::check_supply(cfg)) return true;
     doser::release_driver_enable();
     return false;
 }
 
-// 24 V changes while running (only with USB power next to it): missing ->
-// pumps stop, drivers off; back after it was missing -> restart, so the
-// peripherals start cleanly
-void watch_supply() {
-    using lgal::supply::State;
-    if (!lgal::supply::present()) return;
-    if (lgal::supply::poll()) {
-        const State st = lgal::supply::state();
-        ESP_LOGW(TAG, "24 V supply %s (%.1f V)", lgal::supply::state_name(st), lgal::supply::millivolts() / 1000.0);
-        if (st == State::Missing) {
-            doser::motion::lock(true, doser::motion::LockBy::Supply);
-            doser::release_driver_enable();
-        }
-    }
-    if (lgal::supply::returned() && lgal::supply::state() != State::Missing && !lgal::ota::in_progress()) {
-        ESP_LOGW(TAG, "24 V supply back - restarting");
-        vTaskDelay(pdMS_TO_TICKS(200));  // let the log out
-        esp_restart();
-    }
-}
-
-// Without crashes for a while the count starts again. The emergency mode ends after an hour, or when
-// the button asks for it: restart with the network.
-void watch_crashes() {
-    if (s_restarting) return;
-    const int64_t uptime_s = esp_timer_get_time() / 1000000;
-    if (s_go_online)
-        doser::emergency::clear(s_crashes);
-    else if (!doser::emergency::poll(s_crashes, s_emergency, uptime_s, doser::dosing::busy()))
-        return;
-    ESP_LOGW(TAG, "Restarting with the network");
-    prepare_restart();
-    esp_restart();
-}
-
 void update_status_led() {
     using lgal::led::State;
-    const auto ns = lgal::net::status();
     const auto ts = lgal::timesync::status();
     // alarms every 2 s (the schedule status computes the remaining days)
     static doser::alarms::Output al;
@@ -353,25 +259,9 @@ void update_status_led() {
         doser::mqtt_ha::set_alarms(al.critical, al.warning, conditions);
         if (lgal::supply::present()) doser::mqtt_ha::set_supply(lgal::supply::millivolts() / 1000.0f);
     }
-    lgal::led::set(State::Critical, al.critical || s_emergency);
-    lgal::led::set(State::SetupAp, ns.ap_active);
-    lgal::led::set(State::IdleLan, ns.active == lgal::net::Iface::Lan);
-    lgal::led::set(State::IdleWlan, ns.active == lgal::net::Iface::Wlan);
-    // network disconnected: neither LAN/WLAN IP nor setup AP, or no web server
-    const bool offline = ns.active == lgal::net::Iface::None && !ns.ap_active;
-    lgal::led::set(State::Warning, al.warning || offline || !lgal::http::handle());
     lgal::led::set(State::Active, doser::motion::any_running());
     lgal::led::set(State::Service, doser::dosing::service());
-
-    // night mode dims only the idle indication
-    int minute = -1;
-    if (ts.valid) {
-        const time_t t = static_cast<time_t>(ts.utc);
-        tm lt{};
-        localtime_r(&t, &lt);
-        minute = lt.tm_hour * 60 + lt.tm_min;
-    }
-    lgal::led::set_idle_brightness(lgal::led::idle_brightness(lgal::settings::led_night(), minute));
+    lgal::start::status_light(al.critical, al.warning);
 }
 
 // powered = false: no 24 V, RTC, EEPROM and drivers are not touched (the
@@ -383,11 +273,7 @@ void init_hardware(bool powered) {
 
     if (powered) {
         // I²C: RTC + EEPROM (absence does not abort startup)
-        lgal::i2c::Config bus;
-        bus.sda = doser::pins::kI2cSda;
-        bus.scl = doser::pins::kI2cScl;
-        lgal::i2c::init(bus);
-        lgal::rtc::init();
+        lgal::start::clock_module();
         doser::eeprom::init();
 
         const esp_err_t err = doser::motion::init(pumps, doser::hwconfig::fitted_mask());
@@ -411,41 +297,6 @@ bool dosing_runs(bool powered) {
     return true;
 }
 
-// Ethernet and Wi-Fi; one that does not work is only missing. false = the network did not start at all
-bool start_network(bool powered) {
-    lgal::net::EthConfig eth{};
-    eth.spi_host = doser::pins::kEthSpiHost;
-    eth.mosi = doser::pins::kEthMosi;
-    eth.miso = doser::pins::kEthMiso;
-    eth.sclk = doser::pins::kEthSclk;
-    eth.cs = doser::pins::kEthCs;
-    eth.int_gpio = doser::pins::kEthInt;
-    eth.clock_mhz = CONFIG_LGAL_ETH_SPI_CLOCK_MHZ;
-    eth.enabled = powered;
-    const esp_err_t err = lgal::net::init(eth);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Network not available: %s", esp_err_to_name(err));
-        return false;
-    }
-    lgal::captive::start();
-    return true;
-}
-
-// Without a network the time synchronisation still needs the TCP/IP stack and the event loop. They
-// only fail without memory; without the time nothing is dosed, so then a restart is the best try.
-void start_tcpip() {
-    ESP_ERROR_CHECK(esp_netif_init());
-    const esp_err_t err = esp_event_loop_create_default();
-    if (err != ESP_ERR_INVALID_STATE) ESP_ERROR_CHECK(err);  // invalid state: it runs already
-}
-
-void init_time() {
-    doser::adopt_rtc_trim();
-    lgal::rtc_trim::init();
-    // the RTC is read and written through the trim (in phase, keeps its drift measurement)
-    lgal::timesync::init(lgal::rtc_trim::hooks(), CONFIG_LGAL_TIMEZONE, CONFIG_LGAL_NTP_SERVER);
-}
-
 // An update and the way back to the previous firmware wait for the pumps and lock them
 void init_updates() {
     lgal::ota::set_guard([](std::string& reason) {
@@ -461,126 +312,65 @@ void init_updates() {
     });
 }
 
-// What needs the network: MQTT, setup Wi-Fi and the web server with its pages
-void start_services(bool powered) {
+// What needs the network: MQTT and the web server with its pages
+void start_services() {
     lgal::ota::set_change_hook(doser::mqtt_ha::update_changed);
 
     doser::mqtt_ha::init();
     if (lgal::mqtt::init() != ESP_OK) ESP_LOGE(TAG, "MQTT not available");
 
-    if (!lgal::settings::setup_completed()) {
-        // Factory state: setup AP permanently open until the setup
-        // wizard has been completed.
-        lgal::net::start_setup_ap(false);
-    } else if (!powered) {
-        // without Ethernet: reachable also without configured Wi-Fi
-        lgal::net::start_setup_ap(true);
-    }
-
-    const esp_err_t err = lgal::http::start();
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Web server not available: %s", esp_err_to_name(err));
-        return;
-    }
-    const httpd_handle_t server = lgal::http::handle();
-    lgal::auth::register_handlers(server);
-    lgal::sysapi::register_handlers(server);
-    lgal::netapi::register_handlers(server);
+    const httpd_handle_t server = lgal::start::web_server();
+    if (!server) return;
     lgal::mqtt::register_handlers(server);
-    lgal::captive::register_handlers(server);
-    lgal::setup::register_handlers(server);
     lgal::ws::register_handlers(server);
-    webui::register_handlers(server);
+    webui::add_texts();
     doser::hwtest::register_handlers(server);
     doser::dosing_api::register_handlers(server);
     doser::schedule_api::register_handlers(server);
     doser::history_api::register_handlers(server);
     doser::backup_api::register_handlers(server);
     doser::engineering::register_handlers(server);
-    lgal::ota::register_handlers(server);
-    lgal::sysapi::add_link("app", "Web interface", "/");
-    // board revision and 24 V supply (board v1.1) for the web UI
-    lgal::sysapi::add_info([](lgal::Json& j) {
-        j.kv("board_rev", lgal::device::board_version()).kv("eeprom_ok", eeprom_ok());
-        if (!lgal::supply::present()) return;
-        j.obj("supply").kv("state", lgal::supply::state_name(lgal::supply::state()));
-        j.kv("volts", lgal::supply::millivolts() / 1000.0, 1).end();
-    });
-    lgal::sysapi::add_link("setup", "Setup wizard", "/setup");
-    lgal::sysapi::set_restart_hook(prepare_restart);
+    lgal::sysapi::add_info([](lgal::Json& j) { j.kv("eeprom_ok", eeprom_ok()); });
 }
 }  // namespace
 
 extern "C" void app_main(void) {
     // 1. Safe hardware state: drivers OFF, STEP LOW
     doser::safe_init();
-    s_emergency = doser::emergency::begin(s_crashes, start_kind());
-    lgal::entropy::init();  // true random numbers also with the radio off
 
-    // 2. Status LED (boot = fade in white). GPIO45 only now, after boot.
-    lgal::led::Config led_cfg{};
-    led_cfg.red = doser::pins::kLedRed;
-    led_cfg.green = doser::pins::kLedGreen;
-    led_cfg.blue = doser::pins::kLedBlue;
-    lgal::led::init(led_cfg);
-
-    // 3. Basic services
-    lgal::logbuf::init();
-    if (s_emergency) ESP_LOGE(TAG, "%u crashes in a row: starting without the network", unsigned(s_crashes.crashes));
-    ESP_ERROR_CHECK(lgal::settings::init());
-    lgal::device::init();
-    lgal::auth::init();
+    // 2. Light, log, settings, names, sign-in
+    lgal::start::basics();
     lgal::events::set_hook(log_core_event);
-    print_banner();
     // event history on the LittleFS partition
     if (doser::history::init() != ESP_OK) ESP_LOGE(TAG, "History not available");
 
-    // 4. 24 V supply (board v1.1), pumps, RTC (drivers stay off until a move starts)
+    // 3. 24 V supply (board v1.1), pumps, RTC (drivers stay off until a move starts)
     doser::dosing::set_start_guard(start_blocked);
     lgal::settings::set_factory_reset_hook(prepare_factory_reset);
+    lgal::sysapi::set_restart_hook(prepare_restart);
     const bool powered = check_supply();
     init_hardware(powered);
 
-    // 5. Network and time. Without a network (it does not start, emergency mode) the device goes on dosing
-    const bool online = !s_emergency && start_network(powered);
-    if (!online) start_tcpip();
-    init_time();
+    // 4. Network and time. Without a network (it does not start, emergency mode) the device goes on dosing
+    const bool online = lgal::start::network();
+    doser::adopt_rtc_trim();
+    lgal::start::time_sync();
     doser::dosing::settle_interrupted();  // a dose that a power cut ended: needs the clock
     // Schedules: needs the dosing engine and the time zone
     if (doser::scheduler::init() != ESP_OK) ESP_LOGE(TAG, "Scheduler not ready");
 
-    // 6. Updates, MQTT, web server
+    // 5. Updates, MQTT, web server. A new image only counts as valid once it can dose and the device is
+    // reachable.
     init_updates();
-    if (online) start_services(powered);
+    if (online) start_services();
+    lgal::start::confirm_update([powered] { return dosing_runs(powered); });
 
-    // A new image only counts as valid once it can dose and the device is reachable.
-    lgal::ota::start_rollback_guard([powered] {
-        const auto ns = lgal::net::status();
-        return dosing_runs(powered) && lgal::http::handle() != nullptr &&
-               (ns.active != lgal::net::Iface::None || ns.ap_active);
-    });
-
-    // 7. Button: 3 s = setup AP, 10 s = factory reset. The setup AP needs the web server: without one
-    // (emergency mode, or it did not start) the device restarts with the network instead.
-    lgal::button::Config btn{};
-    btn.gpio = doser::pins::kButton;
-    btn.on_setup_ap = [] {
-        if (lgal::http::handle())
-            lgal::net::start_setup_ap(true);
-        else
-            s_go_online = true;
-    };
-    btn.on_factory_reset = lgal::settings::factory_reset;
-    lgal::button::init(btn);
-
-    vTaskDelay(pdMS_TO_TICKS(1500));  // let the boot fade-in finish
-    lgal::led::set(lgal::led::State::Boot, false);
-    ESP_LOGI(TAG, "System ready (board %s v%s, %s)", LGAL_BOARD_ID, lgal::device::board_version().c_str(),
-             LGAL_BOARD_MODEL);
+    // 6. Button: 3 s = setup AP, 10 s = factory reset
+    lgal::start::watch_button();
+    lgal::start::ready();
 
     for (uint32_t i = 0;; ++i) {
-        watch_supply();
-        watch_crashes();
+        lgal::start::poll(doser::dosing::busy());
         update_status_led();
         watch_run_state();
         if (i % 120 == 0 && !eeprom_ok()) doser::eeprom::recheck();  // every minute

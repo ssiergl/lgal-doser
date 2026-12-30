@@ -25,7 +25,6 @@ $CXX \
     components/doser_hal/src/tmc2209_proto.cpp \
     components/doser_hal/src/ramp.cpp \
     components/doser_app/src/dosing_core.cpp \
-    components/doser_app/src/emergency.cpp \
     -o "$OUT/core"
 "$OUT/core"
 

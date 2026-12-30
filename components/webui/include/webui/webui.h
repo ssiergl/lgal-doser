@@ -6,11 +6,9 @@
 // its files (lgal/webfiles.h): the pages of the doser from www/, the frame around them from
 // components/lgal_core/www/. The maintenance page stays reachable at /recovery.
 
-#include "esp_err.h"
-#include "esp_http_server.h"
-
 namespace webui {
 
-esp_err_t register_handlers(httpd_handle_t server);
+// The doser's texts for the pages of the core (login, setup, maintenance)
+void add_texts();
 
 }  // namespace webui
