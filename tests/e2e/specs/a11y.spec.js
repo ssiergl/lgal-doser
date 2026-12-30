@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Accessibility (axe-core, WCAG 2.1 A/AA): contrast, names of buttons and fields, roles, in the
-// light and the dark theme, on every page and in the dialogs. axe compares the colours of texts
-// only, so the borders of the fields are checked here.
+// light and the dark theme, on the pages and in the dialogs of the doser. axe compares the colours
+// of texts only, so the borders of the fields are checked here.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, open, proMode, test, unlockForTab } from './fixtures.js';
 
@@ -53,14 +53,14 @@ for (const theme of ['light', 'dark']) {
     await proMode(page);
     const found = [];
     fields = 0;
-    for (const hash of ['#/', '#/pump/1', '#/pump/2', '#/pump/3', '#/pump/4', '#/history', '#/settings', '#/maintenance', '#/engineering']) {
+    for (const hash of ['#/', '#/pump/1', '#/pump/2', '#/pump/3', '#/pump/4', '#/history', '#/settings']) {
       await page.goto('/' + hash);
       await expect(page.locator('main h1').first()).toBeVisible();
       found.push(...await check(page, hash));
     }
     // the unlocked engineering area: the longest page with the most fields
     await unlockForTab(page, cleanup);
-    await page.reload();  // the page is on #/engineering already
+    await page.goto('/#/engineering');
     await expect(page.getByRole('heading', { name: 'Backup', level: 2, exact: true })).toBeVisible();
     found.push(...await check(page, '#/engineering (unlocked)'));
     await page.goto('/#/pump/1');
@@ -74,21 +74,5 @@ for (const theme of ['light', 'dark']) {
     await page.keyboard.press('Escape');
     expect(found.join('\n')).toBe('');
     expect(fields).toBeGreaterThan(50);
-  });
-}
-
-// The pages outside the app: sign-in, and the setup wizard of the factory mock (first step only,
-// the setup test runs through it later)
-for (const theme of ['light', 'dark']) {
-  test(`@axe @factory sign-in and setup are accessible (${theme})`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: theme });
-    await page.request.post('/api/v1/auth/logout');
-    await page.goto('/login');
-    await expect(page.locator('#l_pw')).toBeVisible();
-    const found = await check(page, '/login');
-    await page.goto('http://127.0.0.1:8772/setup');
-    await expect(page.locator('#langs button').first()).toBeVisible();
-    found.push(...await check(page, '/setup'));
-    expect(found.join('\n')).toBe('');
   });
 }

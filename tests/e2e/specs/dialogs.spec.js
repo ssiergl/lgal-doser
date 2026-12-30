@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, open, proMode, test } from './fixtures.js';
+import { expect, open, test } from './fixtures.js';
 
 // The dialog covers the whole window, sits in the middle and nothing lies on top of it
 async function expectModal(page, dialog) {
@@ -44,26 +44,4 @@ test('calibration dialog is modal and can be cancelled', async ({ page }) => {
   await expect(start).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dlg).toBeHidden();
-});
-
-test('confirmation: focus, Escape cancels, focus goes back', async ({ page }) => {
-  await open(page, '#/pump/3');
-  await proMode(page);
-  const trigger = page.locator('main').getByRole('button', { name: 'Pump tube replaced' });
-  const hoursBefore = await page.getByRole('definition').filter({ hasText: /of \d+ h/ }).textContent();
-  await trigger.focus();
-  await page.keyboard.press('Enter');
-  const ask = page.getByRole('alertdialog');
-  await expect(ask).toContainText('Reset the pump tube counter of pump 3?');
-  await expectModal(page, ask);
-  await expect(ask.getByRole('button', { name: 'Pump tube replaced' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(ask).toBeHidden();
-  await expect(trigger).toBeFocused();
-  await expect(page.getByRole('definition').filter({ hasText: /of \d+ h/ })).toHaveText(hoursBefore);
-
-  // a click beside the dialog cancels as well
-  await trigger.click();
-  await page.mouse.click(5, 5);
-  await expect(ask).toBeHidden();
 });

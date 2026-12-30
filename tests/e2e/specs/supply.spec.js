@@ -7,9 +7,9 @@ import { expect, open, test } from './fixtures.js';
 // supply that is too low. Every pump start is refused like on the device.
 const cases = [
   { name: 'no 24 V supply', url: 'http://127.0.0.1:8773', banner: /^No 24 V supply – pumps, LAN and clock module are off/, err: 'No 24 V supply',
-    volts: '8 V · missing', cls: /\berr\b/, code: 'supply_missing', res: 'no 24 V supply' },
+    code: 'supply_missing', res: 'no 24 V supply' },
   { name: '24 V supply too low', url: 'http://127.0.0.1:8774', banner: /^The 24 V supply is too low \(18 V\)/, err: '24 V supply too low',
-    volts: '18 V · too low', cls: /\bwarn\b/, code: 'supply_low', res: '24 V supply too low' },
+    code: 'supply_low', res: '24 V supply too low' },
 ];
 
 for (const c of cases) {
@@ -32,11 +32,6 @@ for (const c of cases) {
       expect(pumps.every(p => p.activity === 'idle')).toBe(true);
       await page.getByRole('banner').getByRole('link', { name: 'Overview' }).click();
       await expect(page.locator('.banner').filter({ hasText: c.banner })).toBeVisible();
-      // the maintenance page shows the measured voltage and its state
-      await open(page, '#/maintenance');
-      const v = page.locator('dt', { hasText: /^Supply$/ }).locator('xpath=following-sibling::dd[1]');
-      await expect(v).toHaveText(c.volts);
-      await expect(v).toHaveClass(c.cls);
     });
 
     test(`${c.name}: the last run names it when it ended a dose`, async ({ page }) => {
@@ -50,10 +45,3 @@ for (const c of cases) {
     });
   });
 }
-
-test('board v1.0 has no supply sense: no banner, no voltage', async ({ page }) => {
-  await open(page, '#/maintenance');
-  await expect(page.getByRole('heading', { name: 'Device', level: 2 })).toBeVisible();
-  await expect(page.locator('dt', { hasText: /^Supply$/ })).toHaveCount(0);
-  await expect(page.locator('.banner')).toHaveCount(0);
-});

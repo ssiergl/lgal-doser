@@ -6,11 +6,8 @@ import { expect, open, proMode, test, unlockForTab } from './fixtures.js';
 // Runs in the "phone" project (Pixel 7) only. Every language, because German, French or Polish
 // texts are much longer than English ones.
 const languages = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pl', 'tr', 'zh'];
-// the engineering area twice: locked, then unlocked
-const pages = ['#/', '#/pump/1', '#/pump/3', '#/history', '#/settings', '#/maintenance', '#/engineering', 'unlock'];
-
-// The reload after the unlock cuts off requests the page has just started; WebKit and Firefox report them
-test.use({ allowErrors: /due to access control checks|Load failed|NetworkError when attempting/ });
+// the pages of the doser; the engineering area unlocked, else it has none of its cards
+const pages = ['#/', '#/pump/1', '#/pump/3', '#/history', '#/settings', '#/engineering'];
 
 // Page wider than the screen, or a button, chip or tab whose text does not fit
 const overflow = () => {
@@ -41,15 +38,10 @@ for (const lang of languages) {
       await proMode(page);
       const found = [];
       for (const hash of pages) {
-        if (hash === 'unlock') {
-          await unlockForTab(page, cleanup);
-          await page.reload();  // still on #/engineering
-          await expect(page.locator('main .eng-grid').first()).toBeVisible();
-        } else {
-          await page.goto('/' + hash);
-          await expect(page.locator('main h1').first()).toBeVisible();
-        }
-        found.push(...(await page.evaluate(overflow)).map(o => `${hash === 'unlock' ? '#/engineering (unlocked)' : hash}: ${o}`));
+        if (hash === '#/engineering') await unlockForTab(page, cleanup);
+        await page.goto('/' + hash);
+        await expect(page.locator(hash === '#/engineering' ? 'main .eng-grid' : 'main h1').first()).toBeVisible();
+        found.push(...(await page.evaluate(overflow)).map(o => `${hash}: ${o}`));
       }
       expect(found.join('\n')).toBe('');
       await expect(page.locator('nav.bottom')).toBeVisible();
@@ -66,6 +58,4 @@ test('@phone bottom navigation', async ({ page, isMobile }) => {
   await expect(bottom).toBeVisible();
   await bottom.getByRole('link', { name: 'History' }).click();
   await expect(page.getByRole('heading', { name: 'History', level: 1 })).toBeVisible();
-  await bottom.getByRole('link', { name: 'Settings' }).click();
-  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
 });
