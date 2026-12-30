@@ -9,6 +9,10 @@ All notable changes to the LGAL Doser firmware. The format follows
 
 ## Unreleased – 0.1.8
 
+**Before the update:** bring the Home Assistant integration LG Aquatic Life to 0.7.3 or later. With an
+older one Home Assistant can lose the device for half a minute again and again, as long as the router
+still names the IPv6 address the device had with 0.1.7.
+
 ### Added
 
 - Motor not connected: with a loose motor plug or a broken wire a pump counted its doses as pumped.
@@ -153,7 +157,9 @@ All notable changes to the LGAL Doser firmware. The format follows
   (`fe80::…`), and Home Assistant may pick that one. Such an address is only valid together with the
   network interface to send to; that part gets lost in Home Assistant, so the ping did not arrive. Now
   the device has IPv4 only again and says so when a program asks for IPv6, so the web UI still opens by
-  its name without a wait.
+  its name without a wait. A router that answers for the name as well, e.g. a Fritz!Box, may go on naming
+  an address the device no longer has, such as its old one on Wi-Fi. The ping then still fails at times,
+  until the old entry of the device is deleted in the router.
 
 ## 0.1.7 – 2026-12-28
 
