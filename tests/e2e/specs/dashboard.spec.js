@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, open, proMode, test } from './fixtures.js';
+import { expect, open, proMode, test } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
 test('overview shows all pumps and leads to a pump', async ({ page }) => {
   await open(page);
@@ -44,7 +44,7 @@ test('main navigation reaches every page', async ({ page }) => {
   }
   await page.getByRole('link', { name: /Maintenance and firmware update/ }).click();
   await expect(page.getByRole('heading', { name: 'Maintenance', level: 1 })).toBeVisible();
-  await page.goto('/#/nowhere');
+  await page.goto('./#/nowhere');
   await expect(page.getByText('Page not found')).toBeVisible();
 });
 
@@ -68,8 +68,7 @@ for (const pro of [false, true]) {
     if (pro) await proMode(page);
     for (const hash of ['#/', '#/pump/1', '#/pump/2', '#/pump/3', '#/pump/4', '#/pump/5', '#/history', '#/history/2',
       '#/settings', '#/maintenance']) {
-      await page.goto('/' + hash);
-      await expect(page.locator('main h1').first()).toBeVisible();
+      await open(page, hash);
     }
   });
 }

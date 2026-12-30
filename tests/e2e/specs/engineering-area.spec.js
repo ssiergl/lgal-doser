@@ -2,19 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The unlocked engineering area: every form checks its values, saves them and fills itself again
-// from the device. Each test puts back what it changed and locks the area again.
-import { engineeringKey, expect, open, test, unlockEngineering } from './fixtures.js';
+// from the device
+import { card, expect, fillLogin, get, open, test, unlockEngineering } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
-const card = (page, title) => page.locator('form.card, section.card')
-  .filter({ has: page.getByRole('heading', { name: title, level: 2, exact: true }) });
-const get = async (page, path) => (await page.request.get(path)).json();
-const dosing = page => get(page, '/api/v1/engineering/dosing');
-const hw = page => get(page, '/api/v1/hw/status');
+// What the device refuses on purpose: values that do not fit together, a driver that does not answer
+test.use({ allowErrors: /status of 409 .*\/api\/v1\/(engineering|hw)\// });
 
-async function unlock(page, cleanup) {
-  await unlockEngineering(page, cleanup);
-  await expect(page.getByText(/^unlocked · \d+ min left$/)).toBeVisible();
-}
+const dosing = page => get(page, 'engineering/dosing');
+const hw = page => get(page, 'hw/status');
 
 // Saves a card and waits for its message
 async function save(c, text = 'Saved.') {
@@ -22,11 +17,9 @@ async function save(c, text = 'Saved.') {
   await expect(c.getByRole('status')).toHaveText(text);
 }
 
-test('dosing physics: values are checked, speeds must rise, saved values stay', async ({ page, cleanup }) => {
-  await unlock(page, cleanup);
+test('dosing physics: values are checked, speeds must rise, saved values stay', async ({ page }) => {
+  await unlockEngineering(page);
   const before = await dosing(page);
-  cleanup(() => page.request.post('/api/v1/engineering/dosing?' + new URLSearchParams({
-    retract_rev: before.retract_rev, tier3_rpm: before.tier_rpm[2] })));
   const c = card(page, 'Dosing physics (all pumps)');
   const save_ = c.getByRole('button', { name: 'Save', exact: true });
   await expect(save_).toBeDisabled();
@@ -52,10 +45,9 @@ test('dosing physics: values are checked, speeds must rise, saved values stay', 
   await expect(card(page, 'Dosing physics (all pumps)').getByRole('textbox', { name: /^Speed fast/ })).toHaveValue('320');
 });
 
-test('stepper driver: limits, hold not above run, a driver that does not answer', async ({ page, cleanup }) => {
-  await unlock(page, cleanup);
+test('stepper driver: limits, hold not above run, a driver that does not answer', async ({ page }) => {
+  await unlockEngineering(page);
   const before = (await hw(page)).pumps[1].config;
-  cleanup(() => page.request.post(`/api/v1/hw/pump/config?pump=2&run_ma=${before.run_ma}&hold_ma=${before.hold_ma}`));
   const c = card(page, 'Stepper driver');
   await c.getByRole('radio', { name: '2 Calcium' }).click();
   await expect(c.getByText('driver OK')).toBeVisible();
@@ -83,14 +75,10 @@ test('stepper driver: limits, hold not above run, a driver that does not answer'
   await expect(c.getByText(/^No answer on the UART bus/)).toBeVisible();
 });
 
-test('speeds and microsteps must fit: refused either way, with the highest speed', async ({ page, cleanup }) => {
-  await unlock(page, cleanup);
+test('speeds and microsteps must fit: refused either way, with the highest speed', async ({ page }) => {
+  await unlockEngineering(page);
   const before = await dosing(page);
   const micro = (await hw(page)).pumps[1].config.microsteps;
-  cleanup(async () => {
-    await page.request.post(`/api/v1/engineering/dosing?tier3_rpm=${before.tier_rpm[2]}`);
-    await page.request.post(`/api/v1/hw/pump/config?pump=2&microsteps=${micro}`);
-  });
   const c = card(page, 'Stepper driver');
   await c.getByRole('radio', { name: '2 Calcium' }).click();
   const steps = c.getByRole('combobox', { name: 'Microsteps' });
@@ -114,8 +102,8 @@ test('speeds and microsteps must fit: refused either way, with the highest speed
   expect((await dosing(page)).tier_rpm[2]).toBe(468);
 });
 
-test('channel population: at least one pump, asks before the restart', async ({ page, cleanup }) => {
-  await unlock(page, cleanup);
+test('channel population: at least one pump, asks before the restart', async ({ page }) => {
+  await unlockEngineering(page);
   const c = card(page, 'Channel population');
   const apply = c.getByRole('button', { name: 'Save and restart' });
   await expect(apply).toBeDisabled();
@@ -133,23 +121,12 @@ test('channel population: at least one pump, asks before the restart', async ({ 
 });
 
 test.describe('with a restart', () => {
-  // While the device restarts, requests fail and the live connection drops
-  test.use({ allowErrors: /ERR_|WebSocket|network connection was lost|Connection terminated unexpectedly|Could not connect|Load failed|NetworkError when attempting|access control checks/ });
+  // While the device restarts, requests fail and the live connection drops; then the session is gone
+  test.use({ allowErrors: /ERR_|WebSocket|establish a connection|network connection was lost|Connection terminated unexpectedly|Could not connect|Load failed|NetworkError when attempting|access control checks|status of 401/ });
 
-  test('channel population: saved, the device restarts, the pump is gone everywhere', async ({ page, cleanup }) => {
+  test('channel population: saved, the device restarts, the pump is gone everywhere', async ({ page }) => {
     test.slow();
-    await unlock(page, cleanup);
-    // all five back, with a restart of its own (the change takes effect only then)
-    cleanup(async () => {
-      await page.request.post('/api/v1/auth/engineering', { data: { key: engineeringKey } });
-      await page.request.post('/api/v1/hw/channels?pumps=1,2,3,4,5');
-      await page.request.post('/api/v1/system/reboot');
-      await expect.poll(async () => (await page.request.get('/api/v1/system/language').catch(() => null))?.ok() ?? false,
-        { timeout: 30_000 }).toBe(true);
-      await page.request.post('/api/v1/auth/engineering', { data: { key: engineeringKey } });  // the restart locked it
-      expect((await hw(page)).fitted).toEqual([1, 2, 3, 4, 5]);
-      await page.request.delete('/api/v1/auth/engineering');
-    });
+    await unlockEngineering(page);
     const c = card(page, 'Channel population');
     await c.getByRole('switch').nth(4).uncheck();
     await c.getByRole('button', { name: 'Save and restart' }).click();
@@ -157,24 +134,23 @@ test.describe('with a restart', () => {
     await expect(ask).toContainText('Save the channel population and restart the device?');
     await ask.getByRole('button', { name: 'Save and restart' }).click();
     await expect(c.getByRole('status')).toHaveText(/^Waiting for the device/, { timeout: 15_000 });
-    // the page reloads; the restart locks the engineering area
-    await expect(page.getByText('The engineering area is locked.')).toBeVisible({ timeout: 30_000 });
+    // the page comes back; the restart ended the session and locked the engineering area
+    await expect(page).toHaveURL(/\/login\?next=/, { timeout: 30_000 });
+    await fillLogin(page);
+    await expect(page.getByText('The engineering area is locked.')).toBeVisible();
 
     await open(page, '#/');
     await expect(page.locator('a.pump-card')).toHaveCount(4);
-    await page.goto('/#/pump/5');  // no heading on this page
+    await page.goto('./#/pump/5');  // no heading on this page
     await expect(page.getByText('Pump 5 is not fitted.')).toBeVisible();
-    await page.goto('/#/pump/9');
+    await page.goto('./#/pump/9');
     await expect(page.getByText('There is no pump 9.')).toBeVisible();
   });
 });
 
-test('clock module without a time server: the aging offset is set by hand', async ({ page, cleanup }) => {
-  cleanup(() => page.request.post('/mock/time'));
-  expect((await page.request.put('/api/v1/system/time', { data: { ntp_server: '' } })).ok()).toBe(true);
-  await unlock(page, cleanup);
-  // after the unlock, so it runs before the area is locked again (cleanups run in reverse order)
-  cleanup(() => page.request.post('/api/v1/hw/rtc/aging?offset=0'));
+test('clock module without a time server: the aging offset is set by hand', async ({ page }) => {
+  expect((await page.request.put('api/v1/system/time', { data: { ntp_server: '' } })).ok()).toBe(true);
+  await unlockEngineering(page);
   const c = card(page, 'Clock module (DS3231)');
   await expect(c.getByText('No time server: the aging offset is set by hand here.')).toBeVisible();
   const aging = c.getByRole('textbox', { name: /^Aging offset/ });
@@ -188,15 +164,12 @@ test('clock module without a time server: the aging offset is set by hand', asyn
   await expect(c.locator('dd').filter({ hasText: /^-12$/ })).toBeVisible();
 });
 
-test('history kept longer; EEPROM self test', async ({ page, cleanup }) => {
-  const before = (await get(page, '/api/v1/history/settings')).keep_days;
-  const longer = before < 60 ? 60 : 59;
-  await unlock(page, cleanup);
-  cleanup(() => page.request.post(`/api/v1/history/settings?keep_days=${before}`));  // while unlocked
+test('how long the history is kept; EEPROM self test', async ({ page }) => {
+  await unlockEngineering(page);
   const hist = card(page, 'History');
-  await hist.getByRole('textbox', { name: /^Keep events for/ }).fill(String(longer));
+  await hist.getByRole('textbox', { name: /^Keep events for/ }).fill('60');
   await save(hist);
-  expect((await get(page, '/api/v1/history/settings')).keep_days).toBe(longer);
+  expect((await get(page, 'history/settings')).keep_days).toBe(60);
 
   const tel = card(page, 'System telemetry');
   await expect(tel.getByText('Stack reserve per task')).toBeVisible();
@@ -206,16 +179,9 @@ test('history kept longer; EEPROM self test', async ({ page, cleanup }) => {
   await expect(tel.getByRole('status')).toHaveText('EEPROM self test passed.');
 });
 
-test('limits, container thresholds and history: checked and saved', async ({ page, cleanup }) => {
-  await unlock(page, cleanup);
+test('limits, container thresholds and history: checked and saved', async ({ page }) => {
+  await unlockEngineering(page);
   const before = await dosing(page);
-  const sch = await get(page, '/api/v1/engineering/scheduler');
-  cleanup(async () => {
-    await page.request.post('/api/v1/engineering/dosing?' + new URLSearchParams({ prime_max_s: before.prime_max_s,
-      limit_mode: before.limit_mode, warn_days: before.warn_days, low_days: before.low_days }));
-    await page.request.post('/api/v1/engineering/scheduler?' + new URLSearchParams({ max_delay_min: sch.max_delay_min }));
-  });
-
   const lim = card(page, 'Timeouts, minimum dose and grid');
   await lim.getByRole('textbox', { name: /^Smallest single dose/ }).fill('0');
   await lim.getByRole('button', { name: 'Save', exact: true }).click();
@@ -226,7 +192,7 @@ test('limits, container thresholds and history: checked and saved', async ({ pag
   await lim.getByRole('radio', { name: 'Rolling 24 h' }).click();
   await save(lim);
   expect(await dosing(page)).toMatchObject({ prime_max_s: 120, limit_mode: 'rolling_24h' });
-  expect((await get(page, '/api/v1/engineering/scheduler')).max_delay_min).toBe(90);
+  expect((await get(page, 'engineering/scheduler')).max_delay_min).toBe(90);
 
   const thr = card(page, 'Container thresholds');
   await thr.getByRole('textbox', { name: /^Warning when/ }).fill('5');
@@ -237,7 +203,6 @@ test('limits, container thresholds and history: checked and saved', async ({ pag
   await save(thr);
   expect(await dosing(page)).toMatchObject({ warn_days: 5, low_days: 2 });
 
-  // shortening the history deletes days, so only the check is tried here
   const hist = card(page, 'History');
   await hist.getByRole('textbox', { name: /^Keep events for/ }).fill('29');
   await hist.getByRole('button', { name: 'Save', exact: true }).click();
@@ -245,16 +210,10 @@ test('limits, container thresholds and history: checked and saved', async ({ pag
 });
 
 test.describe('time grid and minimum dose', () => {
-  test.use({ allowErrors: /status of 409 .*\/api\/v1\/engineering\/(scheduler|dosing)/ });
-
-  test('one that a saved schedule does not fit is refused with the pump and the grid', async ({ page, cleanup }) => {
-    await unlock(page, cleanup);
-    const plan = await get(page, '/api/v1/pumps/schedule?pump=5');
-    cleanup(async () => {
-      await page.request.post('/api/v1/engineering/scheduler?grid_min=5');
-      await page.request.put('/api/v1/pumps/schedule?pump=5', { data: plan });
-    });
-    expect((await page.request.put('/api/v1/pumps/schedule?pump=5', {
+  test('one that a saved schedule does not fit is refused with the pump and the grid', async ({ page }) => {
+    await unlockEngineering(page);
+    const plan = await get(page, 'pumps/schedule?pump=5');
+    expect((await page.request.put('api/v1/pumps/schedule?pump=5', {
       data: { ...plan, times: [{ time: '12:00', ml: 1 }, { time: '12:05', ml: 1 }] },
     })).ok()).toBe(true);
     const lim = card(page, 'Timeouts, minimum dose and grid');
@@ -262,21 +221,17 @@ test.describe('time grid and minimum dose', () => {
     await grid.selectOption('15');
     await lim.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(lim.getByRole('status')).toHaveText('Pump 5: Times must be on the 15-minute grid');
-    expect((await get(page, '/api/v1/engineering/scheduler')).grid_min).toBe(5);
+    expect((await get(page, 'engineering/scheduler')).grid_min).toBe(5);
     await grid.selectOption('1');
     await save(lim);
-    expect((await get(page, '/api/v1/engineering/scheduler')).grid_min).toBe(1);
+    expect((await get(page, 'engineering/scheduler')).grid_min).toBe(1);
   });
 
-  test('a minimum dose above one of a saved schedule is refused with the pump', async ({ page, cleanup }) => {
-    await unlock(page, cleanup);
-    const plan = await get(page, '/api/v1/pumps/schedule?pump=5');
+  test('a minimum dose above one of a saved schedule is refused with the pump', async ({ page }) => {
+    await unlockEngineering(page);
+    const plan = await get(page, 'pumps/schedule?pump=5');
     const before = await dosing(page);
-    cleanup(async () => {
-      await page.request.post(`/api/v1/engineering/dosing?min_dose_ml=${before.min_dose_ml}`);
-      await page.request.put('/api/v1/pumps/schedule?pump=5', { data: plan });
-    });
-    expect((await page.request.put('/api/v1/pumps/schedule?pump=5', {
+    expect((await page.request.put('api/v1/pumps/schedule?pump=5', {
       data: { ...plan, times: [{ time: '12:00', ml: 0.2 }] },
     })).ok()).toBe(true);
     const lim = card(page, 'Timeouts, minimum dose and grid');
@@ -291,11 +246,9 @@ test.describe('time grid and minimum dose', () => {
   });
 });
 
-test('saving one card keeps what is typed in another', async ({ page, cleanup }) => {
-  await unlock(page, cleanup);
+test('saving one card keeps what is typed in another', async ({ page }) => {
+  await unlockEngineering(page);
   const before = await dosing(page);
-  cleanup(() => page.request.post('/api/v1/engineering/dosing?' + new URLSearchParams({
-    prime_max_s: before.prime_max_s, warn_days: before.warn_days })));
   const thr = card(page, 'Container thresholds');
   const warn = thr.getByRole('textbox', { name: /^Warning when/ });
   const typed = String(before.warn_days + 3);
@@ -311,14 +264,8 @@ test('saving one card keeps what is typed in another', async ({ page, cleanup })
   await expect(thr.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
 });
 
-test('tubes: set and reset a counter, lifetime', async ({ page, cleanup }) => {
-  await unlock(page, cleanup);
-  const hours = Math.floor((await get(page, '/api/v1/pumps')).pumps[0].tube.hours);  // the counter is set in whole hours
-  const life = (await dosing(page)).tube_life_h;
-  cleanup(async () => {
-    await page.request.post(`/api/v1/pumps/tube?pump=1&hours=${hours}`);
-    await page.request.post(`/api/v1/engineering/dosing?tube_life_h=${life}`);
-  });
+test('tubes: set and reset a counter, lifetime', async ({ page }) => {
+  await unlockEngineering(page);
   const c = card(page, 'Pump tubes');
   const row = c.getByRole('row').filter({ hasText: 'KH' });
   const set = row.getByRole('button', { name: 'Set', exact: true });
@@ -343,11 +290,10 @@ test('tubes: set and reset a counter, lifetime', async ({ page, cleanup }) => {
   expect((await dosing(page)).tube_life_h).toBe(1500);
 });
 
-test('raw stepper test, driver diagnosis, clock module', async ({ page, cleanup }) => {
-  await unlock(page, cleanup);
-  cleanup(async () => { for (const n of [1, 2, 3, 4, 5]) await page.request.post('/api/v1/hw/pump/stop?mode=hard&pump=' + n); });
+test('raw stepper test, driver diagnosis, clock module', async ({ page }) => {
+  await unlockEngineering(page);
   // the ramp is the driver configuration's, as in the card
-  expect((await page.request.post('/api/v1/hw/pump/run?pump=1&steps=100&sps=100&accel=500')).status()).toBe(400);
+  expect((await page.request.post('api/v1/hw/pump/run?pump=1&steps=100&sps=100&accel=500')).status()).toBe(400);
   const raw = card(page, 'Raw stepper test');
   await expect(raw.getByText('= 1 rev ≈ 0.27 ml (nominal) · 2 s')).toBeVisible();  // 3200 steps at 1600/s
   await raw.getByRole('textbox', { name: /^Frequency/ }).fill('0');
@@ -384,12 +330,12 @@ test('raw stepper test, driver diagnosis, clock module', async ({ page, cleanup 
   await expect(rtc.getByRole('textbox')).toHaveCount(0);
 });
 
-test('danger zone asks first; lock now', async ({ page, cleanup }) => {
-  await unlock(page, cleanup);
+test('danger zone asks first; lock now', async ({ page }) => {
+  await unlockEngineering(page);
   const dz = card(page, 'Danger zone');
   await dz.getByRole('button', { name: 'Delete history' }).click();
   await expect(dz.getByText('Really?')).toBeVisible();
-  await dz.getByRole('button', { name: 'Cancel' }).click();  // keeps the history for the other tests
+  await dz.getByRole('button', { name: 'Cancel' }).click();
   await expect(dz.getByText('Really?')).toBeHidden();
   await dz.getByRole('button', { name: 'Reset network settings' }).click();
   await dz.getByRole('button', { name: 'Yes, do it' }).click();
@@ -397,5 +343,5 @@ test('danger zone asks first; lock now', async ({ page, cleanup }) => {
 
   await page.getByRole('button', { name: 'Lock now' }).click();
   await expect(page.getByText('The engineering area is locked.')).toBeVisible();
-  expect((await page.request.get('/api/v1/engineering/dosing')).status()).toBe(403);
+  expect((await page.request.get('api/v1/engineering/dosing')).status()).toBe(403);
 });

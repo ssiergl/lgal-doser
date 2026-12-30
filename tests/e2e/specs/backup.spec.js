@@ -5,7 +5,7 @@
 // with secrets says so in its name; restoring asks first and leaves network and passwords out
 // unless chosen. (The schedule export of one pump: schedule.spec.js.)
 import { readFileSync, writeFileSync } from 'node:fs';
-import { expect, test, unlockEngineering } from './fixtures.js';
+import { expect, test, unlockEngineering } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
 const card = page => page.locator('section.card.backup');
 const today = () => new Date().toISOString().slice(0, 10);
@@ -24,8 +24,8 @@ async function load(c, file) {
 const parts = c => c.locator('.bk-restore label.check');
 const part = (c, name) => c.locator('.bk-restore').getByRole('checkbox', { name });
 
-test('export with and without secrets', async ({ page, cleanup }) => {
-  await unlockEngineering(page, cleanup);
+test('export with and without secrets', async ({ page }) => {
+  await unlockEngineering(page);
   const c = card(page);
   const plain = await download(page, c);
   await expect(c.getByRole('status')).toHaveText('Backup downloaded');
@@ -45,8 +45,8 @@ test('export with and without secrets', async ({ page, cleanup }) => {
   expect(full.network.wlan_password).toBeTruthy();
 });
 
-test('restore: wrong files, chosen parts, asks first', async ({ page, cleanup }, info) => {
-  await unlockEngineering(page, cleanup);
+test('restore: wrong files, chosen parts, asks first', async ({ page }, info) => {
+  await unlockEngineering(page);
   const c = card(page);
   const restore = c.getByRole('button', { name: 'Restore' });
 
@@ -111,8 +111,8 @@ test('restore: wrong files, chosen parts, asks first', async ({ page, cleanup },
 test.describe('schedules that would not fit', () => {
   test.use({ allowErrors: /status of 409 .*\/api\/v1\/backup/ });
 
-  test('nothing is restored, the reason names the pump, the grid and the doses', async ({ page, cleanup }) => {
-    await unlockEngineering(page, cleanup);
+  test('nothing is restored, the reason names the pump, the grid and the doses', async ({ page }) => {
+    await unlockEngineering(page);
     const c = card(page);
     let error;
     await page.route('**/api/v1/backup?parts=*', r => r.fulfill({ status: 409, json: { error } }));
@@ -137,8 +137,8 @@ test.describe('signed out', () => {
   // WebKit reports the requests that the move to the sign-in page cuts off
   test.use({ allowErrors: /access control checks|Load failed|NetworkError when attempting|network connection was lost/ });
 
-  test('restoring the passwords signs everyone out', async ({ page, cleanup }) => {
-    await unlockEngineering(page, cleanup);
+  test('restoring the passwords signs everyone out', async ({ page }) => {
+    await unlockEngineering(page);
     const c = card(page);
     await c.getByRole('checkbox', { name: /^Include Wi-Fi and MQTT password/ }).check();
     const { file } = await download(page, c);
@@ -148,9 +148,12 @@ test.describe('signed out', () => {
     for (const p of ['Device name', 'Pumps', 'Service values', 'MQTT']) await part(c, new RegExp('^' + p)).uncheck();
     await part(c, 'Admin password and API keys').check();
     await expect(c.getByText(/^Everyone is signed out, including you/)).toBeVisible();
+    // the cards above ask every few seconds, and the first refusal would lead to the sign-in page at once
+    await page.route(/\/api\/v1\/(hw\/status|engineering\/telemetry)$/, () => {});
     await c.getByRole('button', { name: 'Restore' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
     await expect(c.getByRole('status')).toHaveText('Restored: Admin password and API keys. Please sign in again.');
-    await page.waitForURL(/\/login$/, { waitUntil: 'commit' });
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.locator('#f_login')).toBeVisible();  // it stays: the session is gone
   });
 });

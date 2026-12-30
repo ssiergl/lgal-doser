@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Mock of the history endpoints: 90 days of generated events (test data only)
-import os, random, time
+import datetime, random, time
 
-import params
+import params, sys_mock
 
 KEEP = 90  # maximum retention
 KEEP_MIN = 30  # minimum retention
@@ -25,8 +25,7 @@ def add_now(kind, pump, source, code, **extra):
     if kind == "boost" and code != "started": extra["done_ml"] = done
     _add(time.time(), kind, pump, source, code, target, done, **extra)
 
-# MOCK_DEMO=1 (screenshots of the docs): all five pumps dose, without faults, skipped or missed doses
-DEMO = os.environ.get("MOCK_DEMO") == "1"
+DEMO = sys_mock.DEMO  # all five pumps dose, without faults, skipped or missed doses
 
 def _gen():
     rnd = random.Random(7)
@@ -96,13 +95,9 @@ def _gen():
     EV.sort(key=lambda e: e["utc"])
 _gen()
 
-def _err(h, code="invalid_param", msg="x", status=400):
-    h.send(status, {"error": {"code": code, "message": msg}})
-
 # from_date/to_date (YYYY-MM-DD, local days, both inclusive, at most KEEP days) -> (first, last)
 # as datetime.date; None: not given
 def _dates(q):
-    import datetime
     if "from_date" not in q and "to_date" not in q: return None
     try:
         a = datetime.date.fromisoformat(q.get("from_date", ""))
@@ -133,63 +128,15 @@ def _filter(q):
     if kinds: out = [e for e in out if e["kind"] in kinds]
     return list(reversed(out))
 
-def _backup(secrets):
-    import time as _t
-    pumps = []
-    for i in range(5):
-        pumps.append({"pump": i + 1, "name": ["KH", "Calcium", "Magnesium", "", "Spurenelemente"][i], "mode": "auto" if i != 3 else "disabled",
-                      "tier": 1, "daily_limit_ml": [80, 0, 20, 0, 5][i], "retract_mrev": -1 if i == 0 else 0,
-                      "capacity_ml": [2000, 2000, 1000, 0, 500][i], "ul_per_rev": 370.0, "calibrated_at": int(_t.time()) - 86400 * 20,
-                      "warn_days": 0, "low_days": 0,
-                      "schedule": {"kind": "none", "power_loss": "skip_missed", "catch_up_min": 60}})
-    import sys_mock
-    doc = {"format": "lgal-doser-backup", "version": 1, "firmware": "0.5.0-dev", "device": sys_mock.hostname(), "exported_utc": int(_t.time()),
-           "system": {"language": "de", "timezone": "CET-1CEST,M3.5.0,M10.5.0/3", "ntp_server": "pool.ntp.org",
-                      "led_night": {"enabled": False, "start": "22:00", "end": "07:00", "brightness": 0},
-                      "name": sys_mock.DEVICE["name"], "own_hostname": sys_mock.DEVICE["own"]},
-           "network": {"mode": "auto", "lan": {"dhcp": True, "ip": "", "netmask": "", "gateway": "", "dns1": "", "dns2": ""},
-                       "wlan": {"ssid": "HomeNet", "password_set": True, "dhcp": True, "ip": "", "netmask": "", "gateway": "", "dns1": "", "dns2": ""}},
-           "pumps": pumps, "locks": {"manual": "reject", "rules": [{"pumps": [1, 2], "gap_min": 5}]},
-           "engineering": {"dosing": {"retract_mrev": 250, "calib_ml": 10.0, "tier_rpm": [100, 200, 300], "prime_max_s": 60,
-                                      "prime_heartbeat_ms": 500, "min_dose_ml": 0.02, "tube_life_h": 1000, "limit_mode": "calendar_day",
-                                      "warn_days": 7, "low_days": 4},
-                           "scheduler": {"grid_min": 5, "max_delay_min": 30},
-                           "hardware": {"pumps": [{"run_ma": 600, "hold_ma": 0, "microsteps": 16, "invert": False, "full_steps": 200, "accel": 0, "v_start": 0}] * 5},
-                           "history": {"keep_days": SET["keep"]}}}
-    import mqtt_mock
-    m = {k: v for k, v in mqtt_mock.CFG.items() if k != "password"}
-    m["password_set"] = bool(mqtt_mock.CFG["password"]); m["ca_pem"] = mqtt_mock.CA["pem"]
-    doc["mqtt"] = m
-    if secrets:
-        if mqtt_mock.CFG["password"]: doc["mqtt"]["password"] = mqtt_mock.CFG["password"]
-        doc["network"]["wlan_password"] = "test-wlan-pw"
-        doc["auth"] = {"password": "00" * 56, "keys": "00" * 264}
-    return doc
-
-def route(h, method, path, q, eng_ok):
-    if path == "/api/v1/backup":
-        if not eng_ok(): _err(h, "engineering_locked", status=403); return True
-        if method == "GET": h.send(200, _backup(params.whole(q, "secrets", 0, 1, 0))); return True
-        if method == "POST":
-            body = getattr(h, "_json_body", {}) or {}
-            every = ("system", "network", "pumps", "engineering", "mqtt", "auth")
-            parts = q["parts"].split(",") if q.get("parts") else [] if "parts" in q else every
-            if any(p not in every for p in parts): raise params.Invalid("parts")
-            if body.get("format") != "lgal-doser-backup": _err(h, "invalid_format", "x"); return True
-            present = [p for p in every if body.get(p) is not None]
-            todo = [p for p in present if p in parts]
-            if not todo: _err(h, "nothing_to_restore"); return True
-            h.send(200, {"status": "ok", "applied": todo, "network_changed": "network" in todo, "signed_out": "auth" in todo}); return True
+def route(h, method, path, q):
     if path == "/api/v1/history/settings":
         if method == "POST":
-            if not eng_ok(): _err(h, "engineering_locked", status=403); return True
             v = params.whole(q, "keep_days", KEEP_MIN, KEEP, params.REQUIRED)
             SET["keep"] = v
             cut = time.time() - (v + 1) * 86400
             EV[:] = [e for e in EV if e["utc"] >= cut]
         h.send(200, {"keep_days": SET["keep"], "min_days": KEEP_MIN, "max_days": KEEP}); return True
     if path == "/api/v1/history" and method == "DELETE":
-        if not eng_ok(): _err(h, "engineering_locked", status=403); return True
         EV.clear()
         for f in ON_CLEAR: f()
         h.send(200, {"status": "ok"}); return True
@@ -210,7 +157,6 @@ def route(h, method, path, q, eng_ok):
     if path == "/api/v1/history/daily":
         days = params.whole(q, "days", 1, KEEP, 14)
         span = _dates(q)
-        import datetime
         today = time.strftime("%Y-%m-%d")
         first, last = span or (datetime.date.today() - datetime.timedelta(days=days - 1), datetime.date.today())
         out = []

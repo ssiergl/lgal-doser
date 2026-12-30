@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // What the doser adds to the pages of the core (their own tests are in components/lgal_core/tests/e2e)
-import { expect, open, proMode, test } from './fixtures.js';
-
-const card = (page, title) => page.locator('form.card, section.card')
-  .filter({ has: page.getByRole('heading', { name: title, level: 2, exact: true }) });
+import { card, expect, open, proMode, test } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
 test('status LED: a warning says where to look for the pump', async ({ page }) => {
   await open(page, '#/settings');
@@ -32,6 +29,18 @@ test('MQTT: the topics of the pumps, control via MQTT adds their commands and wa
 test('the time format of the settings holds for the pump pages', async ({ page }) => {
   await open(page, '#/settings');
   await page.getByRole('button', { name: '12 hours (AM/PM)' }).click();
-  await page.goto('/#/pump/1');
+  await open(page, '#/pump/1');
   await expect(page.getByText(/\d{1,2}:\d\d (AM|PM)/).first()).toBeVisible();
+});
+
+test('no update while a pump runs', async ({ page }) => {
+  expect((await page.request.post('api/v1/pumps/dose?pump=3&ml=20')).ok()).toBe(true);
+  await open(page, '#/maintenance');
+  const wait = card(page, 'Updates').getByText('A pump is running – the update is possible once it has finished.');
+  const install = card(page, 'Updates').getByRole('button', { name: 'Install 0.6.0' });
+  await expect(wait).toBeVisible();
+  await expect(install).toBeDisabled();
+  await page.request.post('api/v1/pumps/stop?pump=3');
+  await expect(install).toBeEnabled();
+  await expect(wait).toHaveCount(0);
 });

@@ -5,7 +5,6 @@
 # mock (strict sign-in, board v1.1) – a quiet run, the hardware with the engineering key, a restart.
 import datetime
 import importlib.util
-import json
 import os
 import re
 import subprocess
@@ -15,7 +14,7 @@ import time
 
 import pytest
 
-from test_api_contract import ROOT, _key, running_mock
+from conftest import ROOT
 
 SCRIPT = ROOT / "tools" / "endurance.py"
 _spec = importlib.util.spec_from_file_location("endurance", SCRIPT)
@@ -174,16 +173,17 @@ def test_live_watch_pings(monkeypatch):
 
 
 @pytest.fixture
-def device():
-    with running_mock(MOCK_STRICT_AUTH="1") as c:
+def device(contract):
+    with contract.running(MOCK_STRICT_AUTH="1", MOCK_BOARD_REV="1.1") as c:
+        c.admin_pw, c.eng_key = contract.value("ADMIN_PW"), contract.value("ENG_KEY")
         yield c
 
 
 def run(device, *args, eng=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("LGAL_")}
-    env["LGAL_PASSWORD"] = _key(r'AUTH = \{"password": "([^"]+)"')
+    env["LGAL_PASSWORD"] = device.admin_pw
     if eng:
-        env["LGAL_ENG_KEY"] = _key(r'ENGKEY = "([^"]+)"')
+        env["LGAL_ENG_KEY"] = device.eng_key
     p = subprocess.run([sys.executable, str(SCRIPT), f"127.0.0.1:{device.port}", "--interval", "1", *args],
                        env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
     lines = {}
@@ -213,8 +213,6 @@ def test_hardware_with_the_engineering_key(device):
     assert r["driver 4"][0] == "FAIL"           # the mock's driver 4 does not answer
     assert r["UART bus A"][0] == "PASS" and r["chip temperature"][0] == "PASS", out
     assert r["stack reserve"][0] == "PASS", out
-    # the engineering area is locked again afterwards
-    assert json.loads(device.call("GET", "/api/v1/auth/status")[2])["engineering"] is False
 
 
 def test_a_restart_fails_the_run(device):

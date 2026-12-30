@@ -1,42 +1,33 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, open, proMode, test } from './fixtures.js';
+import { card, expect, get, open, proMode, test } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
-const schedule = page => page.locator('section, .card').filter({ has: page.getByRole('heading', { name: 'Schedule', level: 2 }) }).last();
+const pumpOf = async (page, n) => (await get(page, 'pumps')).pumps[n - 1];
 
-test('change the daily amount, save, reload', async ({ page, cleanup }) => {
+test('change the daily amount, save, reload', async ({ page }) => {
   await open(page, '#/pump/2');
   const amount = page.getByRole('textbox', { name: 'Daily amount ml' });
-  const save = async value => {
-    await amount.fill(value);
-    const done = page.waitForResponse(r => r.url().includes('/api/v1/pumps/schedule') && r.request().method() === 'PUT');
-    await schedule(page).getByRole('button', { name: 'Save' }).click();
-    expect((await done).ok()).toBe(true);
-    await expect(page.getByRole('status').filter({ hasText: 'Schedule saved' })).toBeVisible();
-  };
-  const mlOf = async () => (await (await page.request.get('/api/v1/pumps/schedule?pump=2')).json()).ml;
-  const before = await amount.inputValue();
-  const restore = cleanup(() => save(before));
-  await save('24');
-  expect(await mlOf()).toBe(24);
+  await amount.fill('24');
+  await card(page, 'Schedule').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Schedule saved' })).toBeVisible();
+  expect((await get(page, 'pumps/schedule?pump=2')).ml).toBe(24);
   await expect(page.getByText(/\b4 ml/).first()).toBeVisible();  // 6 doses × 4 ml
   await page.reload();
   await expect(amount).toHaveValue('24');
-  await restore();
-  expect(String(await mlOf())).toBe(before);
 });
 
 test('pro view: unsaved changes can be discarded', async ({ page }) => {
   await open(page, '#/pump/1');
   await proMode(page);
   const amount = page.getByRole('textbox', { name: 'Amount per day ml' });
-  const save = schedule(page).getByRole('button', { name: 'Save' });
+  const schedule = card(page, 'Schedule');
+  const save = schedule.getByRole('button', { name: 'Save' });
   await expect(save).toBeDisabled();
   await amount.fill('66');
   await expect(save).toBeEnabled();
-  await expect(schedule(page).getByText('Unsaved')).toBeVisible();
-  await schedule(page).getByRole('button', { name: 'Discard' }).click();
+  await expect(schedule.getByText('Unsaved')).toBeVisible();
+  await schedule.getByRole('button', { name: 'Discard' }).click();
   await expect(amount).toHaveValue('60');
   await expect(save).toBeDisabled();
 });
@@ -62,16 +53,13 @@ test('hold to fill primes only while held', async ({ page }) => {
   await hold.hover();
   await page.mouse.down();
   await expect(hold).toHaveClass(/held/);
-  await expect.poll(async () => (await (await page.request.get('/api/v1/pumps')).json()).pumps[4].activity).toBe('priming');
+  await expect.poll(async () => (await pumpOf(page, 5)).activity).toBe('priming');
   await page.mouse.up();
   await expect(hold).not.toHaveClass(/held/);
-  await expect.poll(async () => (await (await page.request.get('/api/v1/pumps')).json()).pumps[4].activity).toBe('idle');
+  await expect.poll(async () => (await pumpOf(page, 5)).activity).toBe('idle');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
 });
-
-const card = (page, title) => page.locator('section.card').filter({ has: page.getByRole('heading', { name: title, level: 2, exact: true }) });
-const pumpOf = async (page, n) => (await (await page.request.get('/api/v1/pumps')).json()).pumps[n - 1];
 
 test('a running dose can be stopped', async ({ page }) => {
   await open(page, '#/pump/3');
@@ -105,7 +93,6 @@ test('a dose that failed or was missed is an alarm of the pump', async ({ page }
     const j = await (await route.fetch()).json();
     j.pumps[0].last = { result: last, activity: 'dosing', target_ml: 5, done_ml: 5, at: 1794000000 };
     j.pumps[0].mode = mode;
-    j.pumps[0].calibration.tube_changed = false;  // other tests replace its tube
     await route.fulfill({ json: j });
   });
   await page.route('**/api/v1/schedule/status', async route => {
@@ -120,7 +107,7 @@ test('a dose that failed or was missed is an alarm of the pump', async ({ page }
   await open(page);
   await expect(page.locator('main a.pump-card').first().getByLabel('1 error')).toBeVisible();
 
-  const show = async set => { set(); await page.goto('/#/pump/1'); await page.reload(); };
+  const show = async set => { set(); await page.goto('./#/pump/1'); await page.reload(); };
   await show(() => { alarm = { level: 'warning', reason: 'missed' }; skipped = 3; skip = 'missed'; });
   await expect(yellow).toHaveText(['Dose failed: missed (device off) – alarm until a dose runs again', '3 doses skipped today']);
   await expect(red).toHaveCount(0);
@@ -140,9 +127,8 @@ test('a dose that failed or was missed is an alarm of the pump', async ({ page }
 });
 
 // The driver notices it some revolutions after the start (the mock after a second)
-test('a motor that is not connected stops the dose, and the page says so', async ({ page, cleanup }) => {
-  const connect = cleanup(() => page.request.post('/mock/motor?open=0'));
-  await page.request.post('/mock/motor?open=3');
+test('a motor that is not connected stops the dose, and the page says so', async ({ page }) => {
+  await page.request.post('mock/motor?open=3');
   await open(page, '#/pump/3');
   await proMode(page);
   const c = card(page, 'Dose now');
@@ -152,12 +138,12 @@ test('a motor that is not connected stops the dose, and the page says so', async
   await expect(notice).toContainText('Last run stopped: motor not connected');
   await expect(card(page, 'Consumption').getByText('Dose · 0 ml · motor not connected')).toBeVisible();
   await open(page, '#/history/3');
-  const row = page.locator('.hi-list li').filter({ hasText: '0 of 4.5 ml' }).first();  // each browser leaves one
+  const row = page.locator('.hi-list li').filter({ hasText: '0 of 4.5 ml' });
   await expect(row.locator('.hi-c')).toHaveText('motor not connected');
   await expect(row.locator('.hi-c')).toHaveClass(/err/);
 
   // connected again: the next dose runs, and the cause of the fault is gone with it
-  await connect();
+  await page.request.post('mock/motor?open=0');
   await open(page, '#/pump/3');
   await c.getByRole('textbox', { name: 'Amount ml', exact: true }).fill('0.5');
   await c.getByRole('button', { name: 'Dose', exact: true }).click();
@@ -165,10 +151,8 @@ test('a motor that is not connected stops the dose, and the page says so', async
   await expect(notice).toHaveCount(0);
 });
 
-test('tube replaced (pro view): asks first, then resets the counter', async ({ page, cleanup }) => {
-  const hours = Math.floor((await pumpOf(page, 2)).tube.hours);  // the counter is set in whole hours
-  cleanup(async () => { await page.request.post(`/api/v1/pumps/tube?pump=2&hours=${hours}`); });
-  await page.request.post('/api/v1/pumps/tube?pump=2&hours=120');
+test('tube replaced (pro view): asks first, then resets the counter', async ({ page }) => {
+  await page.request.post('api/v1/pumps/tube?pump=2&hours=120');
   await open(page, '#/pump/2');
   await proMode(page);
   const c = card(page, 'Consumption');
@@ -217,12 +201,10 @@ test('empty and fill the tube (pro view)', async ({ page }) => {
   await expect(empty).toBeVisible();
 });
 
-test('a boost above the daily limit warns before it starts', async ({ page, cleanup }) => {
-  const limit = (await pumpOf(page, 1)).daily.limit_ml;
-  cleanup(() => page.request.post(`/api/v1/pumps/settings?pump=1&daily_limit_ml=${limit}`));
-  const planned = (await (await page.request.get('/api/v1/schedule/status')).json()).pumps[0].planned_today_ml;
+test('a boost above the daily limit warns before it starts', async ({ page }) => {
+  const planned = (await get(page, 'schedule/status')).pumps[0].planned_today_ml;
   expect(planned).toBeGreaterThan(0);
-  const setLimit = ml => page.request.post(`/api/v1/pumps/settings?pump=1&daily_limit_ml=${+ml.toFixed(2)}`);
+  const setLimit = ml => page.request.post(`api/v1/pumps/settings?pump=1&daily_limit_ml=${+ml.toFixed(2)}`);
   await setLimit(planned + 5);
   await open(page, '#/pump/1');
   const c = card(page, 'Boost');

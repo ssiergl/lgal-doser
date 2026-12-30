@@ -22,7 +22,7 @@ components/webui/       web UI (M5): www/ with the doser's pages (Preact + htm, 
 brand/                  brand repository as Git submodule: the logo (not GPL, see TRADEMARKS.md) and web/, the shared design of the pages (GPL)
 main/                   app_main: the steps of the start, those of the core (lgal/start.h) and those of the doser between them
 tools/                  provision.py, ap_password.py, ota_upload.py, release.sh, third_party_notices.py (they start those of the core, components/lgal_core/tools/),
-                        acceptance.py, endurance.py, mock/ (device mock for the web UI)
+                        acceptance.py, endurance.py, mock/ (the doser for the web UI without a device, on the mock of the core)
 tests/host/             host tests (TMC protocol, current, ramp, dosing and schedule logic and their JSON, LED alarms, history, backup, MQTT/Home Assistant),
                         the clock trim taken over from older firmware, the run state while EEPROM or NVS fail,
                         the pump lock while a move starts and the EEPROM erased during a write (real threads),
@@ -30,7 +30,7 @@ tests/host/             host tests (TMC protocol, current, ramp, dosing and sche
                         the core has its own tests in components/lgal_core/tests
 tests/fuzz/             fuzzer for the doser's parsers of external input, on the engine of the core (`tests/fuzz/run.sh`)
 tests/tools/, lint/     Python tools and cppcheck (see Checks)
-tests/e2e/              end-to-end tests of the web UI in Chromium, WebKit and Firefox against the mock (Playwright, see Checks)
+tests/e2e/              end-to-end tests of the doser's pages in Chromium, WebKit and Firefox against the mock (with the Playwright of the core, see Checks)
 partitions*.csv         final partition tables per flash size (can only be changed over USB!)
 boards/                 board definitions (model name and pin header per board; pins in components/doser_hal/include/doser/boards/)
 variants/               configuration per module variant (N8R8, N16R8, N32R8)
@@ -121,26 +121,30 @@ The CI also runs these checks; locally from the repository root:
 |---|---|---|
 | Translations | `python3 components/lgal_core/tools/check_translations.py` | a `lang/*.json` of the doser or of the core misses a key, has an unknown one or other placeholders (`{n}` …) than English; the code calls `t('…')` with a key English does not define |
 | Python tools | `python3 -m pytest tests/tools` | the pumps stored at provisioning are wrong; the acceptance script (`tools/acceptance.py`) no longer finds against the mock what it should (locked API, a stored crash, a driver that does not answer, a changed setting, a test dose, an update to the other partition), or the long-term test (`tools/endurance.py`) matches the planned doses with the history wrongly or misses a restart or a driver that does not answer |
-| Mock contract | `python3 -m pytest tests/tools/test_api_contract.py` (part of the Python tools) | the web pages call an API path or method the firmware does not register; the mock (`tools/mock/`) does not answer a firmware route, knows a path the firmware does not have, or answers a field or sends an error code that occurs nowhere in the firmware sources; over the WebSocket the status frame and the replies to ping, priming, an unknown type and broken JSON have other fields or another shape than the firmware's; an API route does not ask for the sign-in; the mock wants another access of an API key for a route than the firmware (the end-to-end tests run against the mock only, so a mock that drifts from the firmware would let them pass while the device fails) |
+| Mock contract | `python3 -m pytest tests/tools/test_api_contract.py` (part of the Python tools) | the web pages call an API path or method the firmware does not register; the mock (`tools/mock/`) does not answer a firmware route, knows a path the firmware does not have, or answers a field or sends an error code that occurs nowhere in the firmware sources; over the WebSocket the status frame and the replies to ping, an unknown type and broken JSON have other fields or another shape than the firmware's; an API route does not ask for the sign-in; the mock wants another access of an API key for a route than the firmware (the end-to-end tests run against the mock only, so a mock that drifts from the firmware would let them pass while the device fails). These comparisons come from the core (`components/lgal_core/tests/tools/api_contract.py`). For the doser the file adds how its mock answers: priming and draining, parameters out of range, thresholds, minimum dose, speeds, the boost preview, no update while a pump runs |
 | Image size | `python3 components/lgal_core/tools/check_image_size.py build-d5v1-N8R8` | the app image fills more than 85 % of its OTA slot (an image too large cannot be installed over the air, and the slot size cannot be changed by OTA) |
 | ESLint | `npm ci --prefix components/lgal_core/tests/lint`, then `components/lgal_core/tests/lint/node_modules/.bin/eslint -c components/lgal_core/tests/lint/eslint.config.js components/webui/www brand/web` | the web UI or a script of the brand repository uses an undefined name, has an unused variable or another error ESLint recommends against (no build step would find it) |
 | cppcheck | `tests/lint/cppcheck.sh` (needs cppcheck) | the firmware sources have a warning, performance or portability finding; findings checked and found false are listed with their reason in `tests/lint/cppcheck-suppressions.txt` |
-| End-to-end (web UI) | `npm ci --prefix tests/e2e`, once `npx --prefix tests/e2e playwright install chromium webkit firefox`, then `npx --prefix tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) or Firefox one of these does not work: overview, pump page (daily amount, dose and stopping it, hold to fill, pump tube replaced, emptying and filling the tube in pro, a boost above the daily limit), pump settings (container refilled or changed or not tracked, the amount since empty and making it up after refilling over days or, for a plan that does not run every day, over doses, pausing at an empty container, name, operation off or manual only, fine-tuning with its hint in the simple view), what the simple and the pro view show, the complete calibration (measure, apply, implausible value, discard) and its dialog (modal, focus, Escape), schedules (single times, weekdays, every N days, catch-up, invalid amount, spread doses turned into single times, a plan above the daily limit refused, export and import into another pump), boost over days and over doses (the preview counts the doses; a plan that does not run every day takes doses, over days one dose or none), lock time rules (invalid rules refused, a rule that collides with the schedules refused with the doses, a manual dose during a lock is refused with the time or waits), board v1.1 without or with too low 24 V supply (banner, every start refused), history (chart with the values of a day under the pointer, the text of every kind of event, event list with filters, paging and CSV export), backup and restore, the unlocked engineering area (values checked and saved, tubes, diagnosis, clock aging by hand, history retention, EEPROM test, danger zone, channel population with restart: the pump is gone everywhere), what the doser adds to the pages of the core (hint of the status LED, MQTT topics), a lost live connection (priming stops), a device that does not answer (the engineering area asks one question at a time), the pages under a proxy path, or the phone layout (no sideways scrolling, no clipped button in any of the 9 languages); a page logs an error; axe-core finds a WCAG 2.1 AA problem (contrast, missing names of fields and buttons) on a page or in a dialog, in the light or the dark theme. The pages of the core (sign-in, setup, settings, network, maintenance and updates, emergency page) are tested there (`components/lgal_core/tests/e2e`) |
+| End-to-end (web UI) | `npm ci --prefix components/lgal_core/tests/e2e`, once `npx --prefix components/lgal_core/tests/e2e playwright install chromium webkit firefox`, then `npx --prefix components/lgal_core/tests/e2e playwright test -c tests/e2e` | in Chromium, WebKit (Safari, iPhone) or Firefox one of these does not work: overview, pump page (daily amount, dose and stopping it, hold to fill, pump tube replaced, emptying and filling the tube in pro, a boost above the daily limit), pump settings (container refilled or changed or not tracked, the amount since empty and making it up after refilling over days or, for a plan that does not run every day, over doses, pausing at an empty container, name, operation off or manual only, fine-tuning with its hint in the simple view), what the simple and the pro view show, the complete calibration (measure, apply, implausible value, discard) and its dialog (modal, focus, Escape), schedules (single times, weekdays, every N days, catch-up, invalid amount, spread doses turned into single times, a plan above the daily limit refused, export and import into another pump), boost over days and over doses (the preview counts the doses; a plan that does not run every day takes doses, over days one dose or none), lock time rules (invalid rules refused, a rule that collides with the schedules refused with the doses, a manual dose during a lock is refused with the time or waits), board v1.1 without or with too low 24 V supply (banner, every start refused), history (chart with the values of a day under the pointer, the text of every kind of event, event list with filters, paging and CSV export), backup and restore, the unlocked engineering area (values checked and saved, tubes, diagnosis, clock aging by hand, history retention, EEPROM test, danger zone, channel population with restart: the pump is gone everywhere), what the doser adds to the pages of the core (hint of the status LED, MQTT topics, no update while a pump runs), a lost live connection (priming stops), a device that does not answer (the engineering area asks one question at a time), the pages under a proxy path, or the phone layout (no sideways scrolling, no clipped button in any of the 9 languages); a page logs an error; axe-core finds a WCAG 2.1 AA problem (contrast, missing names of fields and buttons) on a page or in a dialog, in the light or the dark theme. The pages of the core (sign-in, setup, settings, network, maintenance and updates, emergency page) are tested there (`components/lgal_core/tests/e2e`) |
 
-The end-to-end tests start their own mocks on ports 8771 and 8773 to 8775 (8773 and 8774 as board
-v1.1 with 8 V and 18 V supply, `MOCK_BOARD_REV=1.1 MOCK_SUPPLY=…`; 8775 with the pages under a proxy
-path, `MOCK_PREFIX=/proxy/d1/ MOCK_STRICT_AUTH=1`), so a mock on 8767 keeps running. They take the
-test passwords from `tools/mock/sys_mock.py`. The mock keeps one state for all browsers, so the
-tests run one after another and each starts signed in with the device language English; what a test
-changes it puts back (the `cleanup` fixture, also after a failure or a timeout). Hooks of the mock
-for the tests (POST): `/mock/kill` drops the live connections, `/mock/firmware` (`?rolledback=1`:
-after a failed update, `?unconfirmed=1`: in the first minute after one) and `/mock/time` put
-firmware and clock back. `-c tests/e2e --project desktop` runs only Chromium (projects: `desktop`,
-`phone`, `safari`, `iphone`, `firefox`). After a failure `npx --prefix tests/e2e playwright
-show-trace tests/e2e/results/<test>/trace.zip` replays the run step by step; in the CI the report is
-attached to the run. Playwright's Firefox does not start on macOS 27 ("Could not find profile
-folder"); there the `firefox` project runs in a Debian container (`tests/e2e/firefox.Dockerfile`,
-build and run command in the file) with the repository mounted, or in the CI.
+Set-up and helpers of the end-to-end tests come from the core
+(`components/lgal_core/tests/e2e/config.js` and `fixtures.js`). Every test starts a
+[mock](#mock-server-without-a-device) of its own on a free port, so the tests run side by side, need
+to put nothing back, and a mock on 8767 keeps running. It is set up, in English, and the browser is
+signed in; a test that needs another state names it, for example board v1.1 with 8 V:
+`test.use({ state: { BOARD_REV: '1.1', SUPPLY: '8' } })`. `-c tests/e2e --project desktop` runs only
+Chromium (projects: `desktop`, `phone`, `safari`, `iphone`, `firefox`). After a failure
+`npx --prefix components/lgal_core/tests/e2e playwright show-trace tests/e2e/results/<test>/trace.zip`
+replays the run step by step; in the CI the report is attached to the run. Playwright's Firefox does
+not start on macOS 27 ("Could not find profile folder"); there the `firefox` project runs in the CI,
+or in a Debian container with the repository mounted (its image:
+`components/lgal_core/tests/e2e/firefox.Dockerfile`):
+
+```bash
+docker build -t lgal-e2e-firefox -f components/lgal_core/tests/e2e/firefox.Dockerfile components/lgal_core/tests/e2e
+docker run --rm -v "$PWD":/repo -w /repo lgal-e2e-firefox \
+  node components/lgal_core/tests/e2e/node_modules/@playwright/test/cli.js test -c tests/e2e --project firefox
+```
 
 ### Boards
 
@@ -547,30 +551,35 @@ changed in the brand repository or the core, never overridden here.
 
 ### Mock server (without a device)
 
-`tools/mock/` simulates the device for the web UI – Python standard library only, `localhost`
+`tools/mock/` simulates the doser for the web UI – Python standard library only, `localhost`
 only:
 
 ```bash
-python3 tools/mock/webui_server.py
+python3 tools/mock/doser.py
 ```
 
-Then open `http://localhost:8767/` (optional: project folder and port as arguments). The pages
-come straight from `components/webui/www/` and `components/lgal_core/www/`, with the security headers
-of the firmware; after a change a reload is enough. REST API and WebSocket run with state in memory: pumps with dosing, priming and draining (dead-man) and calibration,
-schedules, history, network, sign-in, MQTT, backup and engineering menu, plus setup wizard
-(`/setup`), sign-in page and emergency page (`/recovery`). Test values: admin password
-`test-admin-pw`, engineering key `test-eng-key`. It starts signed in; after signing out it
-locks like the device: pages redirect to the sign-in, API calls answer 401; after five wrong
-passwords the sign-in waits 1, 2, 4 … s (429). An address it does not know answers 404 with
-the header `X-Mock-No-Route`, so the contract test (see Checks) finds firmware routes the mock
-lacks. The state is lost on exit. Environment: `MOCK_FACTORY=1` starts in factory state; `MOCK_BOARD_REV=1.1` simulates
-board v1.1 with 24 V sense, `MOCK_SUPPLY=<volts>` its supply (default 24.1; below 20 V doses
-answer `supply_low`, below 12 V `supply_missing`). `MOCK_STRICT_AUTH=1` signs in per client like
-the firmware (session cookie or API key, also `X-Engineering-Key`) instead of one shared state and
-starts signed out; the tests of the acceptance script use it. `MOCK_PREFIX=/proxy/d1/` serves the
-pages only under this path, as behind a proxy (Home Assistant); every other address answers 404.
-`MOCK_DEMO=1` is a clean device for the screenshots of the guides (`tests/e2e/screenshots.config.js`):
-five pumps set up and calibrated, no fault.
+Then open `http://localhost:8767/` (optional: another port as argument). The pages come straight from
+`components/webui/www/` and `components/lgal_core/www/`, with the security headers of the firmware;
+after a change a reload is enough. REST API and WebSocket run with state in memory. The mock of the
+core (`components/lgal_core/tools/mock/`) plays network, sign-in, time, MQTT and updates, plus setup
+wizard (`/setup`), sign-in page and emergency page (`/recovery`). The doser adds its part to it: pumps
+with dosing, priming and draining (dead-man) and calibration, schedules, history, backup and
+engineering menu. Test values: admin password `test-admin-pw`, engineering key `test-eng-key`. It
+starts signed in; after signing out it locks like the device: pages redirect to the sign-in, API calls
+answer 401; after five wrong passwords the sign-in waits 1, 2, 4 … s (429). An address it does not
+know answers 404 with the header `X-Mock-No-Route`, so the contract test (see Checks) finds firmware
+routes the mock lacks. The state is lost on exit.
+
+The environment sets the state in which it starts, `components/lgal_core/tools/mock/server.py` lists
+all settings. `MOCK_FACTORY=1` starts in factory state; `MOCK_BOARD_REV=1.1` simulates board v1.1 with
+24 V sense, `MOCK_SUPPLY=<volts>` its supply (default 24.1; below 20 V doses answer `supply_low`, below
+12 V `supply_missing`). `MOCK_STRICT_AUTH=1` signs in per client like the firmware (session cookie or
+API key, also `X-Engineering-Key`) instead of one shared state and starts signed out; the end-to-end
+tests and those of the acceptance script use it. `MOCK_PREFIX=/proxy/d1/` serves the pages only under
+this path, as behind a proxy (Home Assistant); every other address answers 404. `MOCK_DEMO=1` is a
+clean device for the screenshots of the guides (`tests/e2e/screenshots.config.js`): five pumps set up
+and calibrated, no fault. While it runs, `curl -X POST 'http://localhost:8767/mock/motor?open=3'` takes
+the motor off pump 3, so that its doses end with a fault; `open=0` connects all motors again.
 
 ## OTA update
 

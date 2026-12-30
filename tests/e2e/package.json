@@ -1,16 +1,6 @@
 {
   "private": true,
-  "description": "End-to-end tests of the web UI against the device mock (Playwright), see playwright.config.js",
+  "description": "Browser tests of the web UI, see playwright.config.js; Playwright is installed in the core",
   "license": "GPL-3.0-or-later",
-  "type": "module",
-  "scripts": {
-    "test": "playwright test"
-  },
-  "devDependencies": {
-    "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.66.1"
-  },
-  "overrides": {
-    "axe-core": "4.14.1"
-  }
+  "type": "module"
 }

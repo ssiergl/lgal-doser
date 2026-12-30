@@ -1,17 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, open, proMode, test } from './fixtures.js';
+import { card, expect, get, open, proMode, test } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
-const card = page => page.locator('form.locks');
-const locksOf = async page => (await (await page.request.get('/api/v1/schedule/locks')).json());
+const form = page => page.locator('form.locks');
+const locksOf = page => get(page, 'schedule/locks');
 
-test('lock time rules: add, refuse invalid ones, save, delete', async ({ page, cleanup }) => {
+test('lock time rules: add, refuse invalid ones, save, delete', async ({ page }) => {
   await open(page, '#/settings');
   await proMode(page);
   const before = await locksOf(page);
-  const c = card(page);
-  const restore = cleanup(() => page.request.put('/api/v1/schedule/locks', { data: before }));
+  const c = form(page);
   await expect(c.getByRole('combobox', { name: 'Rule 1: first pump' })).toHaveValue('1');
   await c.getByRole('button', { name: '+ Add rule' }).click();
   const a = c.getByRole('combobox', { name: 'Rule 2: first pump' });
@@ -47,56 +46,48 @@ test('lock time rules: add, refuse invalid ones, save, delete', async ({ page, c
   await c.getByRole('button', { name: 'Save' }).click();
   await expect(c.getByRole('status')).toHaveText('Lock times saved');
   expect((await locksOf(page)).rules).toHaveLength(before.rules.length);
-  await restore();
 });
 
 // The mock keeps the lock times like the device: Calcium (pump 2) doses, then KH (pump 1) is
 // locked while it runs and for the lock time of rule 1 (5 min from the minute in which it ended)
-const doseCard = page => page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Dose now', level: 2 }) });
-const queuedOf = async (page, n) => (await (await page.request.get('/api/v1/schedule/status')).json()).pumps[n - 1].queued;
+const queuedOf = async (page, n) => (await get(page, 'schedule/status')).pumps[n - 1].queued;
 
-async function lockByCalcium(page, cleanup) {
-  await page.request.post('/mock/locks');
-  const before = await locksOf(page);
-  cleanup(async () => {
-    await page.request.put('/api/v1/schedule/locks', { data: before });
-    for (const n of [1, 2, 3, 4, 5]) await page.request.post('/api/v1/pumps/stop?pump=' + n);  // also discards a queued dose
-    await page.request.post('/mock/locks');
-  });
-  expect(before.rules).toContainEqual({ pumps: [1, 2], gap_min: 5 });
-  expect((await page.request.post('/api/v1/pumps/dose?pump=2&ml=20')).status()).toBe(200);
-  return before;
+async function lockByCalcium(page) {
+  const locks = await locksOf(page);
+  expect(locks.rules).toContainEqual({ pumps: [1, 2], gap_min: 5 });
+  expect((await page.request.post('api/v1/pumps/dose?pump=2&ml=20')).status()).toBe(200);
+  return locks;
 }
 
 test.describe('manual dose during a lock time', () => {
   test.use({ allowErrors: /status of (409|400) .*\/api\/v1\/pumps\/dose/ });
-  test('is refused with the time or waits', async ({ page, cleanup }) => {
-    const before = await lockByCalcium(page, cleanup);
+  test('is refused with the time or waits', async ({ page }) => {
+    const before = await lockByCalcium(page);
     await open(page, '#/pump/1');
-    const c = doseCard(page);
+    const c = card(page, 'Dose now');
     await c.getByRole('textbox', { name: 'Amount ml', exact: true }).fill('1');
     const dose = c.getByRole('button', { name: 'Dose', exact: true });
     await dose.click();
     await expect(c.locator('.msg.err')).toHaveText('Lock time – another pump is still running');
-    await page.request.post('/api/v1/pumps/stop?pump=2');
+    await page.request.post('api/v1/pumps/stop?pump=2');
     await dose.click();
     await expect(c.locator('.msg.err')).toHaveText(/^Lock time to another pump until (tomorrow )?\d{1,2}:\d\d/);  // before midnight: "tomorrow 00:02"
 
-    await page.request.put('/api/v1/schedule/locks', { data: { ...before, manual: 'queue' } });
+    await page.request.put('api/v1/schedule/locks', { data: { ...before, manual: 'queue' } });
     await dose.click();
     await expect(c.getByRole('status')).toHaveText('Lock time running – the dose starts afterwards');
     expect(await queuedOf(page, 1)).toMatchObject({ ml: 1 });
-    expect((await page.request.post('/api/v1/pumps/dose?pump=1&ml=2')).status()).toBe(409);  // one per pump
+    expect((await page.request.post('api/v1/pumps/dose?pump=1&ml=2')).status()).toBe(409);  // one per pump
     // stop discards it
-    await page.request.post('/api/v1/pumps/stop?pump=1');
+    await page.request.post('api/v1/pumps/stop?pump=1');
     expect(await queuedOf(page, 1)).toBeNull();
   });
 
-  test('"Ask": cancel, wait or dose anyway', async ({ page, cleanup }) => {
+  test('"Ask": cancel, wait or dose anyway', async ({ page }) => {
     await open(page, '#/settings');
     await proMode(page);
-    const before = await lockByCalcium(page, cleanup);
-    const lc = card(page);
+    const before = await lockByCalcium(page);
+    const lc = form(page);
     await lc.getByRole('radio', { name: 'Ask' }).click();
     await expect(lc.getByText('When dosing you choose whether to cancel, wait or dose anyway.', { exact: false })).toBeVisible();
     await lc.getByRole('button', { name: 'Save' }).click();
@@ -104,7 +95,7 @@ test.describe('manual dose during a lock time', () => {
     expect((await locksOf(page)).manual).toBe('ask');
 
     await open(page, '#/pump/1');
-    const c = doseCard(page);
+    const c = card(page, 'Dose now');
     await c.getByRole('textbox', { name: 'Amount ml', exact: true }).fill('1');
     const dose = c.getByRole('button', { name: 'Dose', exact: true });
     const dialog = page.getByRole('alertdialog', { name: 'Lock time running' });
@@ -121,7 +112,7 @@ test.describe('manual dose during a lock time', () => {
     expect(doses).toEqual([null]);
 
     // wait: queued until the lock time ends
-    await page.request.post('/api/v1/pumps/stop?pump=2');
+    await page.request.post('api/v1/pumps/stop?pump=2');
     await dose.click();
     await expect(dialog).toContainText(/The lock time to Calcium runs until (tomorrow )?\d{1,2}:\d\d\./);
     await dialog.getByRole('button', { name: /^Dose at / }).click();
@@ -139,8 +130,8 @@ test.describe('manual dose during a lock time', () => {
     await expect(ev.locator('.hi-d')).toHaveText('1 ml · lock time to Calcium passed over');
 
     // a choice is refused with any other policy
-    await page.request.put('/api/v1/schedule/locks', { data: before });
-    expect((await page.request.post('/api/v1/pumps/dose?pump=1&ml=1&lock=override')).status()).toBe(400);
+    await page.request.put('api/v1/schedule/locks', { data: before });
+    expect((await page.request.post('api/v1/pumps/dose?pump=1&ml=1&lock=override')).status()).toBe(400);
   });
 });
 
@@ -148,12 +139,11 @@ test.describe('manual dose during a lock time', () => {
 test.describe('collisions', () => {
   test.use({ allowErrors: /status of 409 .*\/api\/v1\/schedule\/locks/ });
 
-  test('a rule that collides with the schedules is refused with the doses', async ({ page, cleanup }) => {
+  test('a rule that collides with the schedules is refused with the doses', async ({ page }) => {
     await open(page, '#/settings');
     await proMode(page);
     const before = await locksOf(page);
-    cleanup(() => page.request.put('/api/v1/schedule/locks', { data: before }));
-    const c = card(page);
+    const c = form(page);
     await c.getByRole('button', { name: '+ Add rule' }).click();
     const n = before.rules.length + 1;
     await c.getByRole('combobox', { name: `Rule ${n}: first pump` }).selectOption('1');

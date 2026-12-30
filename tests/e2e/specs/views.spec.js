@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, open, proMode, test } from './fixtures.js';
+import { expect, open, proMode, test } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
 // The reload at the end cuts off requests the settings page has just started; WebKit and Firefox report them
 test.use({ allowErrors: /due to access control checks|Load failed|NetworkError when attempting/ });
@@ -25,14 +25,12 @@ const proOnly = {
 test('the simple view hides the pro functions, the pro view shows them', async ({ page }) => {
   await open(page);
   for (const [hash, items] of Object.entries(proOnly)) {
-    await page.goto('/' + hash);
-    await expect(page.locator('main h1').first()).toBeVisible();
+    await open(page, hash);
     for (const item of items) await expect(item(page), `${hash} in the simple view`).toHaveCount(0);
   }
   await proMode(page);
   for (const [hash, items] of Object.entries(proOnly)) {
-    await page.goto('/' + hash);
-    await expect(page.locator('main h1').first()).toBeVisible();
+    await open(page, hash);
     for (const item of items) await expect(item(page).first(), `${hash} in the pro view`).toBeVisible();
   }
   // the choice stays in this browser

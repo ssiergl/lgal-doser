@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // History: daily amounts for everyone; in the pro view the event list with filters, paging and
-// CSV export. The mock generates 90 days of events; the tests here use kinds that no other test
-// adds (alarms, container, system), so their counts are fixed.
+// CSV export. The mock generates 90 days of events.
 import { readFileSync } from 'node:fs';
-import { expect, open, proMode, test } from './fixtures.js';
+import { card, expect, open, proMode, test } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
 test('history: period and chart type', async ({ page }) => {
   await open(page, '#/history');
@@ -61,8 +60,7 @@ test('history: a period of its own, back as far as the history is kept', async (
   await expect(from).toHaveCount(0);
 });
 
-const events = page => page.locator('section.card')
-  .filter({ has: page.getByRole('heading', { name: 'Events', level: 2, exact: true }) });
+const events = page => card(page, 'Events');
 
 test('events (pro view): paging, filters, empty period', async ({ page }) => {
   await open(page, '#/history');
@@ -119,7 +117,7 @@ test('events (pro view): paging, filters, empty period', async ({ page }) => {
 });
 
 test('events: a pump from the address, CSV export with the filter', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await proMode(page);
   await open(page, '#/history/2');
   const c = events(page);
@@ -137,7 +135,7 @@ test('events: a pump from the address, CSV export with the filter', async ({ pag
 });
 
 test('events: a late answer does not overwrite a newer filter', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   await proMode(page);
   await open(page, '#/history');
   const c = events(page);
@@ -206,7 +204,7 @@ test('events: the text of every kind', async ({ page }) => {
     [ev('system', 0, '', 'updated', { version: '0.2.0' }), 'System', '0.2.0', 'firmware updated', 'mut'],
   ];
   await page.route(/\/api\/v1\/history\?/, route => route.fulfill({ json: { events: rows.map(r => r[0]), more: false } }));
-  await page.goto('/');
+  await page.goto('./');
   await proMode(page);
   await open(page, '#/history');
   const list = events(page).locator('.hi-list > li');

@@ -14,14 +14,15 @@ import time
 
 import pytest
 
-from test_api_contract import ROOT, _key, running_mock
+from conftest import ROOT
 
 SCRIPT = ROOT / "tools" / "acceptance.py"
 
 
 @pytest.fixture(scope="module")
-def device():
-    with running_mock(MOCK_STRICT_AUTH="1") as c:
+def device(contract):
+    with contract.running(MOCK_STRICT_AUTH="1", MOCK_BOARD_REV="1.1") as c:
+        c.admin_pw, c.eng_key = contract.value("ADMIN_PW"), contract.value("ENG_KEY")
         yield c
 
 
@@ -30,9 +31,9 @@ def run(device, *args, key=None, eng=False, password=True):
     if key:
         env["LGAL_API_KEY"] = key
     elif password:
-        env["LGAL_PASSWORD"] = _key(r'AUTH = \{"password": "([^"]+)"')
+        env["LGAL_PASSWORD"] = device.admin_pw
     if eng:
-        env["LGAL_ENG_KEY"] = _key(r'ENGKEY = "([^"]+)"')
+        env["LGAL_ENG_KEY"] = device.eng_key
     p = subprocess.run([sys.executable, str(SCRIPT), f"127.0.0.1:{device.port}", *args], env=env,
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180)
     lines = {}
@@ -98,7 +99,7 @@ def test_api_key_with_engineering_key(device, tmp_path):
 
 
 def test_key_that_only_reads(device):
-    device.login()  # every run tries a wrong password, and only a right one ends the count
+    device.login(device.admin_pw)  # every run tries a wrong password, and only a right one ends the count
     assert device.call("DELETE", "/api/v1/system/coredump")[0] == 200
     key = new_key(device, "read")
     code, r, out = run(device, key=key)  # enough for the checks
@@ -109,7 +110,7 @@ def test_key_that_only_reads(device):
 
 
 def test_wrong_api_key(device):
-    device.login()
+    device.login(device.admin_pw)
     code, r, out = run(device, key="lgal_wrong")
     assert code == 1 and r["signed in"] == ("FAIL", "the device does not take the sign-in"), out
 
@@ -135,8 +136,8 @@ def test_update(device, tmp_path):
 
 
 def test_failed_update_is_a_warning(device):
-    device.login()  # the update restarted the mock
-    assert device.call("POST", "/api/v1/auth/engineering", {"key": _key(r'ENGKEY = "([^"]+)"')})[0] == 200
+    device.login(device.admin_pw)  # the update restarted the mock
+    assert device.call("POST", "/api/v1/auth/engineering", {"key": device.eng_key})[0] == 200
     assert device.call("POST", "/api/v1/ota/url", {"url": "https://example.com/gone"})[0] == 202
     device.call("DELETE", "/api/v1/auth/engineering")
     for _ in range(50):

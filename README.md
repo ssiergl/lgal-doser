@@ -94,7 +94,7 @@ mock. Circuit boards v1.0 (11/2026) and v1.1 (12/2026) are built, the firmware r
 You can try the web UI in the browser without a device:
 
 ```bash
-python3 tools/mock/webui_server.py
+python3 tools/mock/doser.py
 ```
 
 Then open `http://localhost:8767/`, password `test-admin-pw`. More in the

@@ -41,7 +41,7 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# Answered without a sign-in, like the firmware (and tools/mock/webui_server.py OPEN)
+# Answered without a sign-in, like the firmware (and components/lgal_core/tools/mock/server.py OPEN)
 PUBLIC_GET = {"/api/v1/auth/status", "/api/v1/system/language"}
 # A start the device logs as a crash
 CRASH_RESETS = {"PANIC", "INT_WDT", "TASK_WDT", "WDT", "BROWNOUT"}

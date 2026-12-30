@@ -46,7 +46,7 @@ jobs:
           python-tests: tests/tools
           web-ui: components/webui/www brand/web
   e2e:
-    # the web UI in Chromium and WebKit (desktop and phone size) and Firefox against tools/mock/webui_server.py
+    # the doser's pages in Chromium and WebKit (desktop and phone size) and Firefox against tools/mock/doser.py
     runs-on: ubuntu-24.04
     container: debian:trixie
     steps:

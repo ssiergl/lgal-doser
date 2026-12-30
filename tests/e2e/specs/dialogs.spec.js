@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, open, test } from './fixtures.js';
+import { expect, open, test } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
 // The dialog covers the whole window, sits in the middle and nothing lies on top of it
 async function expectModal(page, dialog) {

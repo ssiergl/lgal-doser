@@ -1,16 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Lars Greiss / LG Aquatic Life
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, open, proMode, test } from './fixtures.js';
+import { card, expect, open, proMode, test } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
 // refused on purpose: the implausible measurement with 400, applying while the pump runs with 409
 test.use({ allowErrors: /status of (400|409) .*\/api\/v1\/pumps\/calibrate/ });
 
-const card = page => page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Calibration', level: 2 }) });
+const calibration = page => card(page, 'Calibration');
 
 // Start with a small target amount (pro view), the mock delivers it in a few seconds
 async function run(page, target) {
-  const c = card(page);
+  const c = calibration(page);
   await c.getByRole('textbox', { name: 'Target amount ml' }).fill(target);
   await c.getByRole('button', { name: 'Start calibration' }).click();
   const dlg = page.getByRole('dialog', { name: 'Calibrate pump 5' });
@@ -22,15 +22,10 @@ async function run(page, target) {
   return c;
 }
 
-test('calibration: measure, apply, out of range, discard', async ({ page, request, cleanup }) => {
-  // an open run would hide "Start calibration" from the tests after this one
-  cleanup(async () => {
-    await page.request.post('/api/v1/pumps/stop?pump=5');
-    await page.request.post('/api/v1/pumps/calibrate?pump=5&action=cancel');
-  });
+test('calibration: measure, apply, out of range, discard', async ({ page }) => {
   await open(page, '#/pump/5');
   await proMode(page);
-  const before = await card(page).getByText(/^Calibrated: /).textContent();
+  const before = await calibration(page).getByText(/^Calibrated: /).textContent();
 
   // 1.10 ml measured for 1.00 ml: the pump delivers 10 % more per revolution than assumed
   let c = await run(page, '1.00');
@@ -48,12 +43,12 @@ test('calibration: measure, apply, out of range, discard', async ({ page, reques
   c = await run(page, '1.00');
   const progress = page.getByText(/^[\d.]+ of 3 ml$/);
   await c.getByRole('textbox', { name: 'Measured amount' }).fill('1');
-  expect((await request.post('/api/v1/pumps/dose?pump=5&ml=3')).ok()).toBeTruthy();
+  expect((await page.request.post('api/v1/pumps/dose?pump=5&ml=3')).ok()).toBe(true);
   await expect(progress).toBeVisible();
   await c.getByRole('button', { name: 'Apply' }).click();
   await expect(c.locator('.msg.err')).toHaveText('Pump is busy');
   await expect(c.getByRole('textbox', { name: 'Measured amount' })).toHaveValue('1');
-  await request.post('/api/v1/pumps/stop?pump=5');
+  await page.request.post('api/v1/pumps/stop?pump=5');
   await expect(progress).toHaveCount(0);
 
   // an implausible measurement (more than four times the nominal flow) is refused, the run can
@@ -68,5 +63,5 @@ test('calibration: measure, apply, out of range, discard', async ({ page, reques
 
 test('calibration: a pump that is off cannot be calibrated', async ({ page }) => {
   await open(page, '#/pump/4');
-  await expect(card(page).getByRole('button', { name: 'Start calibration' })).toBeDisabled();
+  await expect(calibration(page).getByRole('button', { name: 'Start calibration' })).toBeDisabled();
 });
