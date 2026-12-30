@@ -32,7 +32,7 @@ tests/fuzz/             fuzzer for the doser's parsers of external input, on the
 tests/tools/, lint/     Python tools and cppcheck (see Checks)
 tests/e2e/              end-to-end tests of the web UI in Chromium, WebKit and Firefox against the mock (Playwright, see Checks)
 partitions*.csv         final partition tables per flash size (can only be changed over USB!)
-boards/                 board definitions (model name per board; pins in components/doser_hal/include/doser/boards/)
+boards/                 board definitions (model name and pin header per board; pins in components/doser_hal/include/doser/boards/)
 variants/               configuration per module variant (N8R8, N16R8, N32R8)
 .github/workflows/      CI (tests, fuzzers, all variants) and release build per git tag
 docs/                   documentation, German versions in docs/de/
@@ -105,7 +105,10 @@ reproduced with the same seed.
 tests/fuzz/run.sh 1000000 2
 ```
 
-After changes to `sdkconfig.defaults`, `sdkconfig` must be regenerated
+The ESP-IDF settings come from three files, what comes later wins: those of all LGAL devices
+(`components/lgal_core/sdkconfig.defaults`), those of the doser (`sdkconfig.defaults`) and those of the
+[module variant](#module-variants). `components/lgal_core/cmake/device.cmake` puts them together, the
+`CMakeLists.txt` of the doser includes it. After changes to them, `sdkconfig` must be regenerated
 (`rm sdkconfig && idf.py build`). The IRAM options of the step clocks are checked at build time.
 
 Both test scripts take another compiler with `HOST_CXX=clang++` (the CI uses that).
@@ -162,7 +165,7 @@ not have. The serial banner, the start log, `/api/v1/hw/status` and `/api/v1/sys
 A board consists of two files:
 
 - `boards/<id>.cmake` sets `LGAL_BOARD_MODEL` (model name in the web UI, system info and Home
-  Assistant).
+  Assistant) and `LGAL_BOARD_HEADER`, the header of the second file (`doser/boards/<id>.h`).
 - `components/doser_hal/include/doser/boards/<id>.h` defines the pins in `doser::pins`: number of
   pumps (1–5), STEP pin, TMC2209 bus and address per pump, 1 or 2 UART buses and EN. Ethernet,
   I²C, LED, button and supply sense come from the core (`lgal/base_pins.h`), they are the same on

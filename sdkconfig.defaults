@@ -2,33 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # ---------------------------------------------------------------------------
-# LGAL Doser – base configuration (ESP32-S3-DEV-KIT-N16R8)
-# Bootloader-relevant options (rollback, flash, partitions) only take effect
-# via the first USB flash and must be final from M0 on.
+# LGAL Doser – settings of its own. Those of all LGAL devices (flash, partitions,
+# PSRAM, rollback, crash report, watchdogs, network, web server) are read before
+# this file: components/lgal_core/sdkconfig.defaults. What stands here wins.
 # ---------------------------------------------------------------------------
 CONFIG_IDF_TARGET="esp32s3"
-
-# Flash 16 MB, QIO 80 MHz
-CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
-CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
-CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
-
-# Partitions
-CONFIG_PARTITION_TABLE_CUSTOM=y
-CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
-CONFIG_PARTITION_TABLE_OFFSET=0x8000
-
-# Octal PSRAM 8 MB
-CONFIG_SPIRAM=y
-CONFIG_SPIRAM_MODE_OCT=y
-CONFIG_SPIRAM_SPEED_80M=y
-
-# TLS (update check, OTA download, MQTT over TLS) allocates in PSRAM: the update
-# check alone took up to ~75 KB of internal RAM, together with a lasting MQTT TLS
-# connection (~35 KB) little would be left. The network stack (lwIP, Wi-Fi,
-# W5500) stays in internal RAM: faster, and the W5500 driver hands its buffers
-# to SPI DMA. Docs: "Memory" in docs/technical.md.
-CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 
 # Device identity in lgal_core: host name lgal-doser-xxxx, MQTT namespace
 # lg-aquatic-life/doser/…, mDNS service name until the device has a name, and the
@@ -39,57 +17,14 @@ CONFIG_LGAL_LED_ACTIVE_NAME="dosing"
 # Folder of the pages the doser adds to the web UI of the core
 CONFIG_LGAL_WEB_UI_DIR="components/webui/www"
 
-# OTA: rollback on failed boot (bootloader feature!)
-CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
-
 # Update source (factory setting): releases of this repository, and the
 # beta channel the admin can choose instead (newest release candidate). A
 # build from a fork sets its own addresses here (or "" for none).
 CONFIG_LGAL_OTA_SOURCE="https://github.com/ssiergl/lgal-doser/releases/latest/download/manifest.json"
 CONFIG_LGAL_OTA_SOURCE_BETA="https://github.com/ssiergl/lgal-doser/releases/download/channel-beta/manifest.json"
 
-# Crash analysis without USB: core dump into its own flash partition
-CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
-CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
-
-# Watchdogs: a hanging task leads to a reboot. The idle tasks of both cores are watched, and the
-# tasks that make the pumps dose (motion, dosing, sched)
-CONFIG_ESP_TASK_WDT_EN=y
-CONFIG_ESP_TASK_WDT_PANIC=y
-CONFIG_ESP_TASK_WDT_TIMEOUT_S=10
-
-# Buffer overflows on the stack: a check value behind the buffers of a function is tested before it
-# returns. Damaged = crash report and restart, pumps off first, instead of running on with it. The
-# check of FreeRTOS only sees the end of a stack, and only at the next task switch. Costs 23 KB flash.
-CONFIG_COMPILER_STACK_CHECK_MODE_NORM=y
-
-# FreeRTOS
-CONFIG_FREERTOS_HZ=1000
 # uxTaskGetSystemState: stack reserve of every task in the telemetry (engineering_api.cpp)
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
-CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
-
-# Network: DNS servers follow the active interface (LAN or WLAN)
-CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF=y
-
-# Sockets: budget see lgal_core/src/http.cpp (default 10 was too few,
-# accept() failed with ENFILE; 16 too few for two browsers loading at once)
-CONFIG_LWIP_MAX_SOCKETS=25
-# TCP connections (default 16): the HTTP server's 20 plus MQTT and the update check
-# or OTA download. With 16 lwIP refused new connections before the server reached
-# its own limit, so the LRU purge never ran (budget see lgal_core/src/http.cpp)
-CONFIG_LWIP_MAX_ACTIVE_TCP=24
-# SO_LINGER: a WebSocket client that stopped reading is reset instead of closed
-# gracefully, so its unsent frames do not hold RAM for minutes (lgal_core/src/ws.cpp)
-CONFIG_LWIP_SO_LINGER=y
-
-# HTTP server
-CONFIG_HTTPD_WS_SUPPORT=y
-CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT=y
-CONFIG_HTTPD_MAX_URI_LEN=256
-
-# Compiler
-CONFIG_COMPILER_OPTIMIZATION_PERF=y
 
 # Step clocks keep running during flash writes (NVS, OTA).
 # Checked in stepgen.cpp via #error – after changing: "rm sdkconfig".
