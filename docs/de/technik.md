@@ -14,12 +14,12 @@ Framework: **ESP-IDF v6.1.1**, C++ (gnu++2b), FreeRTOS.
 ## Struktur
 
 ```
-components/lgal_core/   LG Aquatic Life Core als Git-Submodul (lgal-core, gemeinsam für alle Geräte): Netz, HTTP, OTA, Uhr, LED, Taster, Versorgungsspannung, Einstellungen, Log, Rahmen der Weboberfläche
+components/lgal_core/   LG Aquatic Life Core als Git-Submodul (lgal-core, gemeinsam für alle Geräte): Start mit Notbetrieb, Netz, HTTP, OTA, Uhr, LED, Taster, Versorgungsspannung, Einstellungen, Log, Rahmen der Weboberfläche
 components/doser_hal/   Pinbelegung, sicherer Start, TMC2209-UART, Schritt-Takte, Pumpen, EEPROM
 components/doser_app/   Geräte-Logik: Hardware-Diagnose, Dosier-Engine, Zeitplan (Scheduler), Engineering und ihre REST-APIs
 components/webui/       Weboberfläche (M5): www/ mit den Seiten des Dosers (Preact + htm, ohne Build), vom Core zusammen mit seinen eigenen eingebettet und ausgeliefert
 brand/                  Marken-Repository als Git-Submodul: das Logo (nicht GPL, siehe TRADEMARKS.md) und web/, das gemeinsame Design der Seiten (GPL)
-main/                   Verdrahtung der Komponenten (app_main)
+main/                   app_main: die Schritte des Starts, die des Core (lgal/start.h) und dazwischen die des Dosers
 tools/                  provision.py, ap_password.py, ota_upload.py, release.sh, third_party_notices.py (sie starten die des Core, components/lgal_core/tools/),
                         acceptance.py, endurance.py, mock/ (Geräte-Mock für die Weboberfläche)
 tests/host/             Host-Tests (TMC-Protokoll, Strom, Rampe, Dosier- und Zeitplan-Logik und ihr JSON, LED-Alarme, Historie, Datensicherung, MQTT/Home Assistant),
@@ -31,7 +31,7 @@ tests/fuzz/             Fuzzer für die Parser des Dosers mit Eingaben von auße
 tests/tools/, lint/     Python-Werkzeuge und cppcheck (siehe Prüfungen)
 tests/e2e/              End-to-End-Tests der Weboberfläche in Chromium, WebKit und Firefox gegen den Mock (Playwright, siehe Prüfungen)
 partitions*.csv         endgültige Partitionstabellen je Flash-Größe (nur per USB änderbar!)
-boards/                 Board-Definitionen (Modellname je Board; Pins in components/doser_hal/include/doser/boards/)
+boards/                 Board-Definitionen (Modellname und Pin-Header je Board; Pins in components/doser_hal/include/doser/boards/)
 variants/               Konfiguration je Modulvariante (N8R8, N16R8, N32R8)
 .github/workflows/      CI (Tests, Fuzzer, alle Varianten) und Release-Build per Git-Tag
 docs/                   Dokumentation (englisch), deutsche Fassungen in docs/de/
@@ -106,9 +106,11 @@ demselben Seed reproduzierbar.
 tests/fuzz/run.sh 1000000 2
 ```
 
-Nach Änderungen an `sdkconfig.defaults` muss `sdkconfig` neu erzeugt werden
-(`rm sdkconfig && idf.py build`). Die IRAM-Optionen der Schritt-Takte werden
-beim Bauen geprüft.
+Die ESP-IDF-Einstellungen kommen aus drei Dateien, was später kommt, gilt: die aller LGAL-Geräte
+(`components/lgal_core/sdkconfig.defaults`), die des Dosers (`sdkconfig.defaults`) und die der
+[Modulvariante](#modulvarianten). `components/lgal_core/cmake/device.cmake` fügt sie zusammen, die
+`CMakeLists.txt` des Dosers bindet sie ein. Nach Änderungen daran muss `sdkconfig` neu erzeugt werden
+(`rm sdkconfig && idf.py build`). Die IRAM-Optionen der Schritt-Takte werden beim Bauen geprüft.
 
 Beide Test-Skripte nehmen mit `HOST_CXX=clang++` einen anderen Compiler (die CI nutzt das).
 
@@ -164,7 +166,8 @@ nicht hat. Serielles Banner, Start-Log, `/api/v1/hw/status` und `/api/v1/system/
 Ein Board besteht aus zwei Dateien:
 
 - `boards/<id>.cmake` setzt `LGAL_BOARD_MODEL` (Modellname in Weboberfläche,
-  Systeminfo und Home Assistant).
+  Systeminfo und Home Assistant) und `LGAL_BOARD_HEADER`, den Header der zweiten Datei
+  (`doser/boards/<id>.h`).
 - `components/doser_hal/include/doser/boards/<id>.h` legt die Pins in `doser::pins` fest:
   Pumpenzahl (1–5), STEP-Pin, TMC2209-Bus und -Adresse je Pumpe, 1 oder 2 UART-Busse und EN.
   Ethernet, I²C, LED, Taster und Spannungsmessung kommen aus dem Core (`lgal/base_pins.h`), sie
@@ -239,8 +242,9 @@ committen, Tag `v<Version>` pushen. Der Workflow prüft, dass Tag und `version.t
 übereinstimmen, baut alles und lässt gleichzeitig die gesamte CI (`ci.yml`) auf dem
 getaggten Commit laufen. Erst wenn beides grün ist, veröffentlicht er das Release; ein
 fehlgeschlagener Test hinterlässt weder ein Release noch einen geänderten Beta-Kanal (ein
-Release dauert so lange wie der langsamste CI-Job, etwa 20 Minuten). Die Images enthalten kein
-Geheimnis (siehe [Erstinbetriebnahme](#erstinbetriebnahme-einmalig-per-usb-vor-dem-einbau)),
+Release dauert so lange wie der langsamste CI-Job, etwa 30 Minuten). Scheitert nur das
+Veröffentlichen, macht „Re-run failed jobs“ auf GitHub dort weiter, wo es stehen blieb
+(`publish_release.py`). Die Images enthalten kein Geheimnis (siehe [Erstinbetriebnahme](#erstinbetriebnahme-einmalig-per-usb-vor-dem-einbau)),
 der Workflow braucht deshalb keine Repository-Secrets. Tags mit
 Vorabversion (`v1.0.0-rc.1`) werden Vorab-Releases, die `releases/latest` überspringt.
 Als Update-Quelle der Geräte dient dann
@@ -291,9 +295,9 @@ neuere Vorabversion draußen ist, lässt es unverändert. Geräte im Beta-Kanal 
 `.github/workflows/ci.yml` führt bei jedem Push auf `main`, jedem Pull Request und jedem
 Release die Host-Tests unter beiden Sanitizern, einen kurzen Fuzz-Lauf, die Prüfungen, die
 End-to-End-Tests der Weboberfläche und den Build aller drei Varianten aus. Jeder Job läuft in
-einem Debian-Container (GitHub bietet nur Ubuntu-Runner an); die Builds bekommen ESP-IDF 6.1.1
-von der Action des Core (`components/lgal_core/.github/actions/esp-idf`), auch im
-Release-Workflow.
+einem Debian-Container (GitHub bietet nur Ubuntu-Runner an). Die Schritte beider Workflows sind
+Bausteine, die der Core für alle LGAL-Geräte hat (`components/lgal_core/.github/actions/`,
+beschrieben in seiner README); einer davon installiert ESP-IDF 6.1.1.
 
 ## Erstinbetriebnahme (einmalig per USB, vor dem Einbau)
 
@@ -893,7 +897,7 @@ idf.py coredump-info -c coredump.elf
 | Überwachung | alle 100 ms während der Fahrt: SG_RESULT, PWM_SCALE, DRV_STATUS (Kurzschluss/Übertemperatur → Stopp). Reihum jede Sekunde: Treiber vorhanden, GSTAT. Ein Treiber, der 30 s lang nicht antwortet oder seine Konfiguration nicht annimmt, ist ein Alarm (`driver_unavailable`). |
 | Watchdog | Motorsteuerung, Dosier-Engine und Scheduler stehen unter dem Task-Watchdog, wie die Idle-Tasks beider Kerne: Hängt einer davon 10 s lang, stoppen die Pumpen, das Gerät schreibt einen Absturzbericht und startet neu (Grund `watchdog` in der [Historie](#historie-m6)). |
 | Speicherprüfung | Schreibt eine Funktion über das Ende eines Puffers auf ihrem Stack hinaus, gibt es einen Absturzbericht und einen Neustart, die Pumpen zuerst aus, statt mit beschädigten Daten weiterzulaufen (`CONFIG_COMPILER_STACK_CHECK_MODE_NORM`). |
-| Notbetrieb | Ein Gerät, das immer wieder abstürzt, dosiert kaum noch. Nach drei Abstürzen in Folge (oder Neustarts durch den Watchdog, jeweils weniger als 10 min nach dem Start) startet es ohne Netzwerk und alles, was daran hängt (LAN, WLAN, Webserver, MQTT, Updates), und dosiert nach seinen Zeitplänen weiter; die LED blinkt rot, in der Historie steht `emergency`. Nach einer Stunde, sobald keine Pumpe etwas zu tun hat, startet es mit Netzwerk neu. Noch ein Absturz führt sofort zurück in den Notbetrieb, 10 min ohne Absturz beenden das Zählen. Stürzt es ohne Netzwerk auch dreimal ab, liegt es nicht daran, und es startet wieder mit Netzwerk. Strom weg oder der Taster, 3 s gehalten, beendet den Notbetrieb sofort. Der Zähler liegt im RTC-Speicher, den ein Neustart so lässt, wie er ist (`doser/emergency.h`, Host-getestet). |
+| Notbetrieb | Ein Gerät, das immer wieder abstürzt, dosiert kaum noch. Nach drei Abstürzen in Folge (oder Neustarts durch den Watchdog, jeweils weniger als 10 min nach dem Start) startet es ohne Netzwerk und alles, was daran hängt (LAN, WLAN, Webserver, MQTT, Updates), und dosiert nach seinen Zeitplänen weiter; die LED blinkt rot, in der Historie steht `emergency`. Nach einer Stunde, sobald keine Pumpe etwas zu tun hat, startet es mit Netzwerk neu. Noch ein Absturz führt sofort zurück in den Notbetrieb, 10 min ohne Absturz beenden das Zählen. Stürzt es ohne Netzwerk auch dreimal ab, liegt es nicht daran, und es startet wieder mit Netzwerk. Strom weg oder der Taster, 3 s gehalten, beendet den Notbetrieb sofort. Ein Gerät, das noch nicht eingerichtet ist, geht nie hinein: Es hat keine Zeitpläne, nach denen es weiter dosieren könnte, und die Einrichtung braucht das Netzwerk. Der Zähler liegt im RTC-Speicher, den ein Neustart so lässt, wie er ist (`lgal/emergency.h` und `lgal/start.h` des Core, Host-getestet). |
 | Motor nicht angeschlossen | Ein Lauf endet mit dem Fehler `motor_open`, wenn ein Motor nicht eingesteckt oder eine seiner Leitungen gebrochen ist. Das Open-Load-Flag des Treibers allein sagt das nicht, es kann auch bei einem drehenden Motor gesetzt sein; zusätzlich muss die Stromregelung an ihre Grenze gegangen sein (PWM_SCALE_SUM = 255, ein angeschlossener Motor braucht etwa 150 bei 600 U/min und 1 A), fünf Messungen in Folge. Laut Datenblatt dauert das bis etwa 2 ml; kleinere Dosen zählen zusammen, dann stoppt eine der nächsten. Was die Schritte seit dem Setzen des Flags gemacht haben, zählt nicht als dosiert. Eine erzwungene Fahrt des [Engineering-Menüs](#engineering-menü-m6) läuft auch ohne Motor. Ein verstopfter Schlauch oder ein blockierter Motor wird nicht erkannt. |
 | Uhr | DS3231 speichert UTC. Start: Zeit aus RTC. NTP stellt die RTC nach, und zwar phasengenau zum Sekundenbeginn und erst ab 0,5 s Abweichung oder solange ihr Oszillator-Stopp-Flag gesetzt ist (das Stellen löscht das Flag; solange es gesetzt ist, traut ein Start der RTC-Zeit nicht). Dazwischen misst die Firmware bei jedem NTP-Abgleich die Abweichung an der Sekundenflanke; nach mindestens einem Tag ergibt das die Drift in ppm, die den Aging-Offset korrigiert (etwa 0,1 ppm pro Schritt). Ohne Zeitserver gibt es keine Referenz: dann wird der Aging-Offset im Engineering von Hand gesetzt, mit Zeitserver lehnt die Firmware einen Handwert ab (409 `ntp_active`). Hatte das Uhrenmodul beim Start die Zeit verloren (Oszillator stand, obwohl die Firmware die Uhr schon einmal gestellt hatte), meldet `rtc_lost` in `/api/v1/system/time`: Pufferbatterie prüfen. Findet der erste NTP-Abgleich danach die RTC-Zeit weniger als 0,5 s daneben, lief die RTC weiter und nur ihr Flag war gesetzt: `rtc_lost` wird wieder gelöscht. Im Betrieb fragt das Gerät das Modul jede Minute: Nach drei Fehlern in Folge wird `rtc_ok` false und der Alarm `rtc_fault` beginnt, die erste gute Antwort beendet ihn. All das steckt im Core (`lgal/rtc.h`, `lgal/rtc_trim.h`), sein Zustand im NVS (`lgal`/`rtctrim`); der Zustand von Firmware bis 0.1.6 (`hw`/`rtctrim`) wird beim ersten Start übernommen (`doser/rtc_trim_adopt.h`) und bleibt für einen Rollback erhalten. Ohne NTP stündlicher Abgleich aus der RTC. Zeitzone POSIX (`CET-1CEST,M3.5.0,M10.5.0/3`) und NTP-Server (Standard `pool.ntp.org`, leer = aus) über `/api/v1/system/time` einstellbar, gespeichert in NVS. |
 | EEPROM | AT24C32 auf 0x57 (Adresspins A0–A2 offen) mit Seitenschreiben + ACK-Polling. Hält Laufzustand und Zeitplan-Fortschritt jeder Pumpe (siehe unten). Ein Zugriff macht mehrere Versuche, und jedes Schreiben wird zurückgelesen. Solange der Baustein nicht arbeitet, warnt das Gerät (`eeprom_fault`, LED gelb) und prüft ihn jede Minute erneut. Beim Start listet das Log alle I²C-Adressen, die antworten. |
