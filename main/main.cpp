@@ -46,7 +46,6 @@
 #include "lgal/supply.h"
 #include "lgal/sysapi.h"
 #include "lgal/timesync.h"
-#include "lgal/ws.h"
 #include "nvs.h"
 #include "webui/webui.h"
 
@@ -321,8 +320,6 @@ void start_services() {
 
     const httpd_handle_t server = lgal::start::web_server();
     if (!server) return;
-    lgal::mqtt::register_handlers(server);
-    lgal::ws::register_handlers(server);
     webui::add_texts();
     doser::hwtest::register_handlers(server);
     doser::dosing_api::register_handlers(server);

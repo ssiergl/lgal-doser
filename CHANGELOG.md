@@ -7,6 +7,18 @@ All notable changes to the LGAL Doser firmware. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The current version is in `version.txt`.
 
+## Unreleased
+
+### Changed
+
+- Firmware: the parts that the doser shares with the other LG Aquatic Life devices come from
+  [LGAL Core 3.3.0](https://github.com/ssiergl/lgal-core/blob/v3.3.0/CHANGELOG.md) now.
+
+### Fixed
+
+- Maintenance page (`/recovery`): the field for the firmware file has a name, so a screen reader says what
+  it is for.
+
 ## 0.1.8 – 2026-12-30
 
 **Before the update:** bring the Home Assistant integration LG Aquatic Life to 0.7.3 or later. With an
