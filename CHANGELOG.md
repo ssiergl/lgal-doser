@@ -14,6 +14,8 @@ All notable changes to the LGAL Doser firmware. The format follows
 - Web UI: in the engineering area the values of the system telemetry stay inside their card. They ran out of
   it on the right once the counters had grown, in German after about a day, in the languages with longer words
   right after the start, and with a narrow window in nearly every language.
+- Firmware: the system tasks `ipc0` and `ipc1` get 256 bytes more stack each. The telemetry showed them in
+  orange all the time, although nothing was wrong with them.
 
 ## 0.1.10 – 2027-01-01
 
