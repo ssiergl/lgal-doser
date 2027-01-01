@@ -804,7 +804,7 @@ setup and `/recovery` pages and in the settings of the web UI.
 | POST / DELETE | `/api/v1/auth/engineering` | `{"key"}` unlock / lock |
 | GET | `/api/v1/system/info` | model and board, version, partition, OTA status, network, memory, time, language, links; `board_rev` (`"1.1"`), `eeprom_ok` (`false` = the EEPROM does not answer) and on a board with 24 V sense `supply` (`{"state":"ok"\|"low"\|"missing","volts"}`) |
 | GET / POST | `/api/v1/system/language?lang=en\|de\|fr\|es\|it\|nl\|pl\|tr\|zh` | UI language |
-| GET / PUT | `/api/v1/system/led` | shown state (`shown`) and night mode / `{"night":{"enabled","start":"22:00","end":"07:00","brightness":0..100}}` (missing fields stay, 400 `invalid_param` with `field`) |
+| GET / PUT | `/api/v1/system/led` | shown state (`shown`), its name while a pump runs (`active_name`: `"dosing"`) and night mode / `{"night":{"enabled","start":"22:00","end":"07:00","brightness":0..100}}` (missing fields stay, 400 `invalid_param` with `field`) |
 | GET / PUT | `/api/v1/system/time` | time, source, time zone, NTP server / `{"timezone"?,"ntp_server"?,"utc"?}` or instead of `utc` `"local":"2026-11-10T18:30"` (local time of the device; everything checked before anything is applied; 400 `invalid_param` with `field`) |
 | GET | `/setup` | initial setup (page without sign-in) |
 | GET / PUT | `/api/v1/system/device` | `name`, `hostname` (in use), `own_hostname` (`""` = from the name), `default_hostname` / `{"name","own_hostname"}` partially; 400 `invalid_param` with `field` |

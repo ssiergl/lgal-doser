@@ -7,6 +7,22 @@ All notable changes to the LGAL Doser firmware. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The current version is in `version.txt`.
 
+## Unreleased
+
+### Changed
+
+- Firmware: the parts that the doser shares with the other LG Aquatic Life devices come from
+  [LGAL Core 3.5.0](https://github.com/ssiergl/lgal-core/blob/v3.5.0/CHANGELOG.md) now.
+- API: `GET /api/v1/system/led` also tells the name that the state of the LED has while a pump runs
+  (`active_name`).
+
+### Fixed
+
+- Web UI: the green and red messages in the cards have enough contrast in the light theme, too (WCAG AA,
+  4.5:1).
+- Setup: a language that is picked while the page still loads counts. On a slow connection the wizard went
+  back to the first step, and the language had to be picked again.
+
 ## 0.1.9 – 2026-12-30
 
 **Before an update from 0.1.7 or earlier:** bring the Home Assistant integration LG Aquatic Life to 0.7.3 or
