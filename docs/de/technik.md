@@ -833,7 +833,7 @@ Anmelde-, Einrichtungs- und `/recovery`-Seite sowie in den Einstellungen der Web
 | POST / DELETE | `/api/v1/auth/engineering` | `{"key"}` freischalten / sperren |
 | GET | `/api/v1/system/info` | Modell und Board, Version, Partition, OTA-Status, Netz, Speicher, Zeit, Sprache, Links; `board_rev` (`"1.1"`), `eeprom_ok` (`false` = das EEPROM antwortet nicht) und auf einer Platine mit 24-V-Messung `supply` (`{"state":"ok"\|"low"\|"missing","volts"}`) |
 | GET / POST | `/api/v1/system/language?lang=en\|de\|fr\|es\|it\|nl\|pl\|tr\|zh` | Sprache der Oberfläche |
-| GET / PUT | `/api/v1/system/led` | angezeigter Zustand (`shown`) und Nachtmodus / `{"night":{"enabled","start":"22:00","end":"07:00","brightness":0..100}}` (fehlende Felder bleiben, 400 `invalid_param` mit `field`) |
+| GET / PUT | `/api/v1/system/led` | angezeigter Zustand (`shown`), dessen Name bei laufender Pumpe (`active_name`: `"dosing"`) und Nachtmodus / `{"night":{"enabled","start":"22:00","end":"07:00","brightness":0..100}}` (fehlende Felder bleiben, 400 `invalid_param` mit `field`) |
 | GET / PUT | `/api/v1/system/time` | Uhrzeit, Quelle, Zeitzone, NTP-Server / `{"timezone"?,"ntp_server"?,"utc"?}` oder statt `utc` `"local":"2026-11-10T18:30"` (Ortszeit des Geräts; alles geprüft, bevor etwas übernommen wird; 400 `invalid_param` mit `field`) |
 | GET | `/setup` | Ersteinrichtung (Seite ohne Anmeldung) |
 | GET / PUT | `/api/v1/system/device` | `name`, `hostname` (in Gebrauch), `own_hostname` (`""` = aus dem Namen), `default_hostname` / `{"name","own_hostname"}` teilweise; 400 `invalid_param` mit `field` |
