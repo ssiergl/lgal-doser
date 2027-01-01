@@ -7,6 +7,14 @@ All notable changes to the LGAL Doser firmware. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The current version is in `version.txt`.
 
+## Unreleased
+
+### Fixed
+
+- Web UI: in the engineering area the values of the system telemetry stay inside their card. They ran out of
+  it on the right once the counters had grown, in German after about a day, in the languages with longer words
+  right after the start, and with a narrow window in nearly every language.
+
 ## 0.1.10 – 2027-01-01
 
 **Before an update from 0.1.7 or earlier:** bring the Home Assistant integration LG Aquatic Life to 0.7.3 or

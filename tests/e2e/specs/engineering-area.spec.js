@@ -3,7 +3,7 @@
 
 // The unlocked engineering area: every form checks its values, saves them and fills itself again
 // from the device
-import { card, expect, fillLogin, get, open, test, unlockEngineering } from '../../../components/lgal_core/tests/e2e/fixtures.js';
+import { card, expect, fillLogin, get, open, test, unlockEngineering, unlockForTab } from '../../../components/lgal_core/tests/e2e/fixtures.js';
 
 // What the device refuses on purpose: values that do not fit together, a driver that does not answer
 test.use({ allowErrors: /status of 409 .*\/api\/v1\/(engineering|hw)\// });
@@ -178,6 +178,31 @@ test('how long the history is kept; EEPROM self test', async ({ page }) => {
   await tel.getByRole('button', { name: 'Run test' }).click();
   await expect(tel.getByRole('status')).toHaveText('EEPROM self test passed.');
 });
+
+// The counters grow with the uptime, and these languages have the longest names and words: each value
+// stays in its row, each row in its card, in the narrowest window with two columns and in a wide one
+for (const lang of ['de', 'es', 'nl']) {
+  test.describe(lang, () => {
+    test.use({ state: { LANGUAGE: lang } });
+    test(`no value runs out of its card (${lang})`, async ({ page }) => {
+      await page.route('**/api/v1/hw/status', async route => {
+        const answer = await route.fetch(), json = await answer.json();
+        for (const bus of json.uart) bus.transfers = 377_500_000;  // about a year
+        await route.fulfill({ response: answer, json });
+      });
+      await open(page);
+      await unlockForTab(page);
+      await open(page, '#/engineering');
+      await expect(page.locator('.eng-grid dd', { hasText: '377' })).toHaveCount(2);
+      for (const width of [1000, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await page.locator('.eng-grid dl').evaluateAll(lists => lists.flatMap(l => [...l.querySelectorAll('dt, dd')])
+          .filter(e => e.getBoundingClientRect().right > e.closest('dl > div, .card').getBoundingClientRect().right + 0.5)
+          .map(e => e.textContent)), `${width} px`).toEqual([]);
+      }
+    });
+  });
+}
 
 test('limits, container thresholds and history: checked and saved', async ({ page }) => {
   await unlockEngineering(page);

@@ -487,9 +487,9 @@ function HistCard({ tel }) {
   const st = tel && tel.storage;
   return html`<form class="card w2" novalidate onSubmit=${submit}>
     <h2>${t('sv.hist')}</h2>
-    ${st && html`<dl class="stats">
-      <dt>${t('sv.hist.size')}</dt><dd class="num">${counted(st.history_days, 'sv.hist.v1', 'sv.hist.v', { d: st.history_days, b: fmtBytes(st.history_bytes) })}</dd>
-      <dt>${t('sv.dropped')}</dt><dd class="num">${num(st.history_dropped)}</dd></dl>`}
+    ${st && html`<dl class="pairs">
+      <div><dt>${t('sv.hist.size')}</dt><dd class="num">${counted(st.history_days, 'sv.hist.v1', 'sv.hist.v', { d: st.history_days, b: fmtBytes(st.history_bytes) })}</dd></div>
+      <div><dt>${t('sv.dropped')}</dt><dd class="num">${num(st.history_dropped)}</dd></div></dl>`}
     <${Num} f=${f} d=${d} set=${x => setD(x)} bad=${!!bad} hint=${t('sv.hist.h')}/>
     <${Save} busy=${busy} dirty=${parse(d.keep_days) !== cur.keep_days}/>
     ${msg.node}
@@ -607,19 +607,19 @@ function TelemetryCard({ tel, hw, paused }) {
   }
   return html`<section class="card w4">
     <h2>${t('sv.tel')}</h2>
-    ${!tel ? html`<p class="mut">${t('sv.loading')}</p>` : html`<dl class="stats two">
-      ${rows.map(([k, v]) => html`<dt>${t(k)}</dt><dd class="num">${v}</dd>`)}
+    ${!tel ? html`<p class="mut">${t('sv.loading')}</p>` : html`<dl class="pairs two">
+      ${rows.map(([k, v]) => html`<div><dt>${t(k)}</dt><dd class="num">${v}</dd></div>`)}
       ${hw.uart.map((u, b) => {
         const e = u.timeouts + u.crc_errors + u.echo_errors;
-        return html`<dt>${t('sv.uart', { b: String.fromCharCode(65 + b) })}</dt>
-          <dd class="num">${counted(e, 'sv.uart.v1', 'sv.uart.v', { n: num(u.transfers), e: num(e) })}</dd>`;
+        return html`<div><dt>${t('sv.uart', { b: String.fromCharCode(65 + b) })}</dt>
+          <dd class="num">${counted(e, 'sv.uart.v1', 'sv.uart.v', { n: num(u.transfers), e: num(e) })}</dd></div>`;
       })}
     </dl>`}
     ${tel && tel.stacks && html`<div class="sub">
       <b>${t('sv.stack')}</b>
-      <dl class="stats two">
-        ${(allStacks ? tel.stacks : tel.stacks.slice(0, kStackShown)).map(s => html`<dt>${s.task}</dt>
-          <dd class=${'num' + (s.free < kStackLow ? ' warn' : '')}>${t('sv.stack.v', { b: num(s.free) })}</dd>`)}
+      <dl class="pairs two">
+        ${(allStacks ? tel.stacks : tel.stacks.slice(0, kStackShown)).map(s => html`<div><dt>${s.task}</dt>
+          <dd class=${'num' + (s.free < kStackLow ? ' warn' : '')}>${t('sv.stack.v', { b: num(s.free) })}</dd></div>`)}
       </dl>
       <p class="small mut">${t('sv.stack.h')}</p>
       ${tel.stacks.length > kStackShown && html`<button type="button" class="sec" onClick=${() => setAllStacks(!allStacks)}>

@@ -258,3 +258,14 @@ label.check input { margin-top: 3px; flex: none; }
 .eng-toggles.cols { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); column-gap: 24px; }
 .dz-grid { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
 .dz-grid > .sub { margin-top: 0; border-top: 0; padding-top: 0; }
+/* Names and values, each pair in a row of its own (.two: two of them side by side where the card is
+   wide). In the shared columns of .stats the longest name and the longest value add up, and a table
+   with both runs out of its card. Where a row is too narrow, the name wraps first. */
+.eng-grid .pairs { display: grid; gap: 8px 16px; margin: 0; font-size: 14px; }
+.pairs > div { display: grid; grid-template-columns: 1fr auto; gap: 16px; }
+.pairs dt { color: var(--mut); }
+.pairs dd { margin: 0; text-align: right; }
+@media (min-width: 1000px) {
+  .pairs.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pairs.two > div:nth-child(odd) { padding-right: 16px; border-right: 1px solid var(--line); }
+}
