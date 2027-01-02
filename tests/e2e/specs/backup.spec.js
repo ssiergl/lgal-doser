@@ -148,8 +148,9 @@ test.describe('signed out', () => {
     for (const p of ['Device name', 'Pumps', 'Service values', 'MQTT']) await part(c, new RegExp('^' + p)).uncheck();
     await part(c, 'Admin password and API keys').check();
     await expect(c.getByText(/^Everyone is signed out, including you/)).toBeVisible();
-    // the cards above ask every few seconds, and the first refusal would lead to the sign-in page at once
-    await page.route(/\/api\/v1\/(hw\/status|engineering\/telemetry)$/, () => {});
+    // the page goes on asking, and the first refusal would lead to the sign-in page at once (/login?next=...):
+    // only the restore and the sign-in get an answer
+    await page.route(/\/api\/v1\/(?!auth\/|backup\b|system\/language\b)/, () => {});
     await c.getByRole('button', { name: 'Restore' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
     await expect(c.getByRole('status')).toHaveText('Restored: Admin password and API keys. Please sign in again.');
