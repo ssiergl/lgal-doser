@@ -7,7 +7,14 @@ All notable changes to the LGAL Doser firmware. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow
 [Semantic Versioning](https://semver.org/). The current version is in `version.txt`.
 
-## Unreleased
+## 1.0.0 – 2027-01-02
+
+**Before an update from 0.1.7 or earlier:** bring the Home Assistant integration LG Aquatic Life to 0.7.3 or
+later first. The notes on [0.1.8](https://github.com/ssiergl/lgal-doser/releases/tag/v0.1.8) say why.
+
+Version 1.0.0 stands for the state the firmware has reached in daily use: the long-term tests on the device
+ran without a fault. Apart from the two corrections below it is the firmware of 0.1.10. Settings, schedules
+and the connection to Home Assistant stay as they are.
 
 ### Fixed
 
